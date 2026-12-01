@@ -51,10 +51,10 @@ The official Brud OS core system and Foundation-maintained components are design
 The following information is handled locally under the intended operation of these components:
 
 - **Source Code and Project Files:** Files read, created, modified, or deleted within an authorized project directory remain on the host machine unless an explicitly configured external integration transmits them.
-- **Session History and Operational Ledgers:** Records of changes, snapshots, execution history, and rollback information are maintained in local storage.
+- **Session History and Activity Logs:** Records of changes, snapshots, execution history, and rollback information are maintained in local storage.
 - **Terminal and Command Execution:** Commands executed through official terminal integrations, including their standard output and error streams, are handled locally.
-- **Security Tokens and Configuration:** Locally generated cryptographic identity tokens, capability grants, and runtime configuration are created, stored, and verified on the host device.
-- **Local Runtime State:** Internal operational state, temporary execution records, and other runtime artifacts are maintained within the local environment.
+- **Security Keys and Configuration:** Locally generated identity keys, permission rules, and runtime configuration are created, stored, and verified on the host device.
+- **Local Runtime State:** Internal operational state, temporary files, and other local data are maintained within the local environment.
 
 The handling of these records remains subject to the host operating system, storage configuration, and explicitly configured external integrations.
 
@@ -118,8 +118,8 @@ The intended safeguards include:
 
 - **In-Memory Protection:** Where supported by the operating system and runtime implementation, sensitive credentials held in memory may be locked to reduce the risk of paging into disk swap space.
 - **Automatic Output Redaction:** Official execution traces, logging pipelines, and diagnostic streams are designed to detect and redact registered sensitive credentials before storage or display.
-- **Namespace Isolation:** Local storage mechanisms enforce component-level boundaries intended to prevent unauthorized access to credentials belonging to other components.
-- **Capability-Based Access:** Access to protected resources is governed by the applicable capability grants and authorization mechanisms.
+- **Component-Level Separation:** Local storage mechanisms enforce boundaries intended to prevent unauthorized access to credentials belonging to other components.
+- **Permission-Based Access:** Access to protected resources is governed by explicit permission rules and authorization checks.
 
 The effectiveness of these protections depends on the underlying operating system, runtime configuration, and implementation.
 
@@ -135,10 +135,10 @@ Official Brud OS sandboxing mechanisms are designed to restrict the capabilities
 
 The intended security boundaries include:
 
-- **Isolated Execution:** Where supported by the applicable execution environment, untrusted third-party code operates within a sandboxed virtual instruction environment.
-- **No Ambient Authority:** Sandboxed tools do not receive unrestricted operating system access by default.
-- **Explicit Capabilities:** Filesystem access, network communication, process execution, and other privileged operations require the corresponding permissions where enforced by the runtime.
-- **Workspace Confinement:** Official filesystem drivers enforce project-directory restrictions where applicable, rejecting unauthorized access outside the permitted project root.
+- **Isolated Execution:** Where supported by the applicable execution environment, untrusted third-party code operates inside an isolated sandbox.
+- **No Default System Access:** Sandboxed tools do not receive unrestricted operating system access by default.
+- **Explicit Permissions:** Filesystem access, network communication, process execution, and other privileged operations require explicit permission where enforced by the runtime.
+- **Project-Folder Restrictions:** Official filesystem drivers enforce project-directory restrictions where applicable, rejecting unauthorized access outside the permitted project folder.
 
 ### Limitations of Sandboxing
 
