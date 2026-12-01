@@ -46,6 +46,7 @@
     "release:prepare": "node scripts/release/prepare.mjs",
     "release:tag": "node scripts/release/tag.mjs",
     "release:pack": "node scripts/release/pack.mjs",
+    "release:docs": "bash scripts/release-docs.sh",
     "test:release-cli": "node --test \"scripts/release-cli/test/*.test.mjs\"",
     "release:cli:verify": "node scripts/release-cli/verify.mjs",
     "release:cli:prepare": "node scripts/release-cli/prepare.mjs",

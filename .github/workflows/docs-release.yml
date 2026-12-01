@@ -1,0 +1,35 @@
+name: Publish Docs Bundle
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'docs-next/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Package docs-next into brud-docs.zip
+        run: zip -r brud-docs.zip docs-next/
+
+      - name: Update docs-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view docs-latest >/dev/null 2>&1; then
+            gh release upload docs-latest brud-docs.zip --clobber
+          else
+            gh release create docs-latest brud-docs.zip \
+              --title "BrudOS Docs (Latest)" \
+              --notes "Latest documentation bundle (docs-next/)." \
+              --latest=false
+          fi

@@ -23,3 +23,6 @@ RELEASE_PLAYBOOK.local.md
 # CLI release pipeline output
 /dist-release-cli/
 /dist-release-participant/
+
+# Local Production Software Architect ledger
+.system/
