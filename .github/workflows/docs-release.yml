@@ -1,25 +1,59 @@
-name: Publish Docs Bundle
+name: Publish Versioned Docs Bundle
 
 on:
   push:
-    branches:
-      - main
-    paths:
-      - 'docs-next/**'
+    tags:
+      - 'docs-v[0-9]*'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing docs tag to publish (for example docs-v0.0.2)'
+        required: true
+        type: string
 
 permissions:
   contents: write
+
+env:
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
 
 jobs:
   publish-docs:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Validate tag format
+        run: |
+          if ! [[ "$TAG" =~ ^docs-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$TAG' is not a valid docs release tag (expected docs-v1.2.3)"
+            exit 1
+          fi
+
+      - name: Checkout tag
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && github.ref || format('refs/tags/{0}', inputs.tag) }}
 
       - name: Package docs-next into brud-docs.zip
         run: zip -r brud-docs.zip docs-next/
+
+      - name: Publish versioned release (${{ env.TAG }})
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${TAG#docs-v}"
+          NOTES_FILE="docs/release-notes/${TAG}.md"
+          if [[ ! -f "$NOTES_FILE" ]]; then
+            echo "::error::Missing release notes file: $NOTES_FILE"
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" brud-docs.zip --clobber
+          else
+            gh release create "$TAG" brud-docs.zip \
+              --title "BrudOS Docs ${VERSION}" \
+              --notes-file "$NOTES_FILE" \
+              --latest=false
+          fi
 
       - name: Update docs-latest release
         env:
