@@ -4,7 +4,7 @@
 
 Clean automated release of `@brud/db` — safe, built-in data and secrets storage for BrudOS apps.
 
-## What's New
+## Changes
 
 - **Private storage per caller:** Every caller automatically gets its own isolated storage space, so one caller can never read, modify, or delete another caller's data or secrets.
 - **Encrypted secrets storage:** Passwords, API keys, and tokens are encrypted before being saved and are never exposed in listings or error messages.
