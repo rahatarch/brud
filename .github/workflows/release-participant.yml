@@ -92,7 +92,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Build (participants build against the real kernel, so it is built first)
-        run: npm run build:protocol && npm run build:kernel && npm run build:sdk && npm run build:services
+        run: npm run build:protocol && npm run build:kernel && npm run build:sdk && npm run build:services && npm run build --workspace "@brud/${{ needs.verify.outputs.name }}"
       - name: Checks
         run: npm run check:boundaries
       - name: Pack the tarball (once; this exact file is tested and published)
