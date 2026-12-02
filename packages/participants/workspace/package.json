@@ -26,23 +26,24 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc -p ../../services/tsconfig.json",
-    "typecheck": "tsc -p ../../services/tsconfig.json --noEmit"
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test \"__tests__/**/*.test.ts\""
   },
-  "dependencies": {
-    "@brud/kernel": "*",
-    "@brud/filesystem": "*",
-    "@brud/settings": "*",
-    "@brud/validation": "*"
+  "peerDependencies": {
+    "@brud/kernel": "^0.0.2",
+    "@brud/sdk": "^0.0.2"
   },
   "devDependencies": {
-    "@types/node": "22.x"
+    "@types/node": "22.x",
+    "tsx": "^4.23.13",
+    "typescript": "^5.9.3"
   },
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rahatarch/brud.git",
-    "directory": "packages/services/WorkspaceService"
+    "directory": "packages/participants/workspace"
   },
   "homepage": "https://github.com/rahatarch/brud/tree/main/docs-next",
   "bugs": {
