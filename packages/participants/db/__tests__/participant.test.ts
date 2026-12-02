@@ -7,6 +7,7 @@ import { createService } from '../src/participant.js';
 import type { DbExposure, SecretsExposure } from '../src/contracts/types.js';
 
 const DB_PARTICIPANT_PATH = resolve(fileURLToPath(new URL('../src/participant.ts', import.meta.url)));
+process.env.BRUD_DB_SECRET_KEY ??= 'test-vault-key';
 
 const reports = (): Record<string, Record<string, unknown>> =>
   ((globalThis as { __dbTest?: Record<string, Record<string, unknown>> }).__dbTest ??= {});
@@ -51,8 +52,8 @@ describe('@brud/db Participant Descriptor & Kernel Integration', () => {
     // Check brud.db handle for Caller 1 vs Caller 2
     const dbBinding = provideExposure('brud.db', 1);
     assert.ok(dbBinding);
-    const db1 = dbBinding.projection(instance, { callerId: 'agent-1' }) as DbExposure;
-    const db2 = dbBinding.projection(instance, { callerId: 'agent-2' }) as DbExposure;
+    const db1 = dbBinding.projection(instance, { identity: 'agent-1', callerId: 'agent-1' }) as DbExposure;
+    const db2 = dbBinding.projection(instance, { identity: 'agent-2', callerId: 'agent-2' }) as DbExposure;
 
     await db1.set('shared-key', { agent: 1 });
     await db2.set('shared-key', { agent: 2 });
@@ -68,8 +69,8 @@ describe('@brud/db Participant Descriptor & Kernel Integration', () => {
     // Check brud.secrets handle for Caller 1 vs Caller 2
     const secretsBinding = provideExposure('brud.secrets', 1);
     assert.ok(secretsBinding);
-    const sec1 = secretsBinding.projection(instance, { callerId: 'agent-1' }) as SecretsExposure;
-    const sec2 = secretsBinding.projection(instance, { callerId: 'agent-2' }) as SecretsExposure;
+    const sec1 = secretsBinding.projection(instance, { identity: 'agent-1', callerId: 'agent-1' }) as SecretsExposure;
+    const sec2 = secretsBinding.projection(instance, { identity: 'agent-2', callerId: 'agent-2' }) as SecretsExposure;
 
     await sec1.set('auth-token', 'token-for-agent-1');
     await sec2.set('auth-token', 'token-for-agent-2');

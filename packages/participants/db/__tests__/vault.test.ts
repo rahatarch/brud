@@ -44,7 +44,7 @@ describe('SecretsVault AES-256-GCM', () => {
     const tamperedCipher = encrypted.cipherText.slice(0, -2) + (encrypted.cipherText.endsWith('AA') ? 'BB' : 'AA');
     assert.throws(
       () => vault.decrypt({ ...encrypted, cipherText: tamperedCipher }),
-      /Unsupported state or unable to authenticate data/,
+      /Failed to decrypt secret/,
     );
   });
 
@@ -57,7 +57,7 @@ describe('SecretsVault AES-256-GCM', () => {
     const tamperedTag = tagBuf.toString('base64');
     assert.throws(
       () => vault.decrypt({ ...encrypted, tag: tamperedTag }),
-      /Unsupported state or unable to authenticate data/,
+      /Failed to decrypt secret/,
     );
   });
 
@@ -68,13 +68,17 @@ describe('SecretsVault AES-256-GCM', () => {
     const encrypted = vault1.encrypt('k1', 'secret-for-1');
     assert.throws(
       () => vault2.decrypt(encrypted),
-      /Unsupported state or unable to authenticate data/,
+      /Failed to decrypt secret/,
     );
   });
 
-  it('works with fallback key when no key is explicitly passed', () => {
-    const vault = new SecretsVault();
-    const encrypted = vault.encrypt('k1', 'fallback-secret');
-    assert.equal(vault.decrypt(encrypted), 'fallback-secret');
+  it('rejects missing key when no key is explicitly passed', () => {
+    const prev = process.env.BRUD_DB_SECRET_KEY;
+    delete process.env.BRUD_DB_SECRET_KEY;
+    try {
+      assert.throws(() => new SecretsVault(), /encryption key/i);
+    } finally {
+      if (prev !== undefined) process.env.BRUD_DB_SECRET_KEY = prev;
+    }
   });
 });

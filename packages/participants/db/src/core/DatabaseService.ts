@@ -12,6 +12,7 @@ import { SecretsVault } from '../vault/SecretsVault.js';
 export class DatabaseService {
   private readonly driver: StorageDriver;
   private readonly vault: SecretsVault;
+  private readonly updateLocks = new Map<string, Promise<void>>();
   private initialized = false;
 
   constructor(config: DatabaseConfig = {}) {
@@ -47,8 +48,10 @@ export class DatabaseService {
   }
 
   getNamespace(callerId?: string): string {
-    const raw = callerId && callerId.trim().length > 0 ? callerId.trim() : 'anonymous';
-    return createHash('sha256').update(raw).digest('hex');
+    if (!callerId || callerId.trim().length === 0) {
+      throw new Error('Verified caller identity is required');
+    }
+    return createHash('sha256').update(callerId.trim()).digest('hex');
   }
 
   // --- Key-Value Document Store ---
@@ -90,15 +93,32 @@ export class DatabaseService {
   ): Promise<T> {
     this.validateKey(key);
     await this.ensureInitialized();
-    const existing = await this.driver.get(namespace, key);
-    let updated: T;
-    if (existing !== null && typeof existing === 'object' && !Array.isArray(existing)) {
-      updated = { ...(existing as T), ...patch };
-    } else {
-      updated = { ...patch } as T;
+
+    const lockKey = `${namespace}:${key}`;
+    const prev = this.updateLocks.get(lockKey) ?? Promise.resolve();
+    let release!: () => void;
+    const next = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.updateLocks.set(lockKey, next);
+
+    await prev;
+    try {
+      const existing = await this.driver.get(namespace, key);
+      let updated: T;
+      if (existing !== null && typeof existing === 'object' && !Array.isArray(existing)) {
+        updated = { ...(existing as T), ...patch };
+      } else {
+        updated = { ...patch } as T;
+      }
+      await this.driver.set(namespace, key, updated);
+      return updated;
+    } finally {
+      release();
+      if (this.updateLocks.get(lockKey) === next) {
+        this.updateLocks.delete(lockKey);
+      }
     }
-    await this.driver.set(namespace, key, updated);
-    return updated;
   }
 
   // --- Secrets Vault ---

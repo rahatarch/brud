@@ -4,21 +4,19 @@ import { DatabaseService } from '../src/core/DatabaseService.js';
 
 describe('DatabaseService Core Multi-tenant Layer', () => {
   it('computes deterministic, collision-resistant namespace hashes', () => {
-    const service = new DatabaseService({ driver: 'memory' });
+    const service = new DatabaseService({ driver: 'memory', encryptionKey: 'test-vault-key' });
 
     const ns1 = service.getNamespace('agent-alpha');
     const ns2 = service.getNamespace('agent-alpha');
     const ns3 = service.getNamespace('agent-beta');
-    const nsAnon1 = service.getNamespace();
-    const nsAnon2 = service.getNamespace('');
-
     assert.equal(ns1, ns2);
     assert.notEqual(ns1, ns3);
-    assert.equal(nsAnon1, nsAnon2);
+    assert.throws(() => service.getNamespace(), /Verified caller identity is required/);
+    assert.throws(() => service.getNamespace(''), /Verified caller identity is required/);
   });
 
   it('performs document CRUD and atomic partial updates', async () => {
-    const service = new DatabaseService({ driver: 'memory' });
+    const service = new DatabaseService({ driver: 'memory', encryptionKey: 'test-vault-key' });
     const ns = service.getNamespace('caller-1');
 
     await service.set(ns, 'profile', { name: 'Rahat', role: 'architect' });
@@ -72,7 +70,7 @@ describe('DatabaseService Core Multi-tenant Layer', () => {
   });
 
   it('strictly isolates callers in both documents and secrets', async () => {
-    const service = new DatabaseService({ driver: 'memory' });
+    const service = new DatabaseService({ driver: 'memory', encryptionKey: 'test-vault-key' });
     const nsA = service.getNamespace('tenant-alpha');
     const nsB = service.getNamespace('tenant-beta');
 
@@ -96,7 +94,7 @@ describe('DatabaseService Core Multi-tenant Layer', () => {
   });
 
   it('rejects invalid or empty keys to protect primary key integrity', async () => {
-    const service = new DatabaseService({ driver: 'memory' });
+    const service = new DatabaseService({ driver: 'memory', encryptionKey: 'test-vault-key' });
     const ns = service.getNamespace('tenant-alpha');
 
     await assert.rejects(

@@ -18,7 +18,7 @@ export const createService = defineParticipant<DatabaseService>({
       scope: 'any',
       policy: { policyVersion: 2 },
       handle: (caller, ctx): DbExposure => {
-        const callerId = caller.identity ?? (caller as { callerId?: string }).callerId;
+        const callerId = caller.identity;
         const namespace = ctx.instance.getNamespace(callerId ?? undefined);
 
         return {
@@ -38,7 +38,7 @@ export const createService = defineParticipant<DatabaseService>({
       scope: 'runtime',
       policy: { policyVersion: 2 },
       handle: (caller, ctx): SecretsExposure => {
-        const callerId = caller.identity ?? (caller as { callerId?: string }).callerId;
+        const callerId = caller.identity;
         const namespace = ctx.instance.getNamespace(callerId ?? undefined);
 
         return {

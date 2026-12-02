@@ -5,8 +5,10 @@ export class SecretsVault {
   private readonly masterKey: Buffer;
 
   constructor(masterKeyInput?: string) {
-    // If no key is supplied, derive from process seed or fallback deterministically
-    const seed = masterKeyInput ?? process.env.BRUD_DB_SECRET_KEY ?? 'brud-default-vault-master-seed-key';
+    const seed = masterKeyInput ?? process.env.BRUD_DB_SECRET_KEY;
+    if (!seed || seed.trim().length === 0) {
+      throw new Error('SecretsVault requires an explicit encryption key (config.encryptionKey or BRUD_DB_SECRET_KEY)');
+    }
     this.masterKey = createHash('sha256').update(seed, 'utf8').digest();
   }
 
@@ -34,17 +36,21 @@ export class SecretsVault {
   }
 
   public decrypt(record: Pick<SecretRecord, 'cipherText' | 'iv' | 'tag'>): string {
-    const iv = Buffer.from(record.iv, 'base64');
-    const tag = Buffer.from(record.tag, 'base64');
-    const decipher = createDecipheriv('aes-256-gcm', this.masterKey, iv);
+    try {
+      const iv = Buffer.from(record.iv, 'base64');
+      const tag = Buffer.from(record.tag, 'base64');
+      const decipher = createDecipheriv('aes-256-gcm', this.masterKey, iv);
 
-    decipher.setAuthTag(tag);
+      decipher.setAuthTag(tag);
 
-    const decrypted = Buffer.concat([
-      decipher.update(Buffer.from(record.cipherText, 'base64')),
-      decipher.final(),
-    ]);
+      const decrypted = Buffer.concat([
+        decipher.update(Buffer.from(record.cipherText, 'base64')),
+        decipher.final(),
+      ]);
 
-    return decrypted.toString('utf8');
+      return decrypted.toString('utf8');
+    } catch {
+      throw new Error('Failed to decrypt secret');
+    }
   }
 }

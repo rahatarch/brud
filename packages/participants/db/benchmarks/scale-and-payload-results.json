@@ -1,0 +1,131 @@
+{
+  "environment": {
+    "os": "linux 7.0.0-44-generic",
+    "node": "v24.21.0",
+    "cpu": "Intel(R) Core(TM) i7-10700 CPU @ 2.90GHz",
+    "cores": 16,
+    "totalRamGb": 31.2,
+    "timestamp": "2026-12-02T07:52:25.485Z"
+  },
+  "stage1_100k": {
+    "memory": {
+      "records": 100000,
+      "namespaces": 10,
+      "initMs": 0.17,
+      "writeTotalMs": 232.4,
+      "writeOpsPerSec": 430260.8,
+      "readP50Ms": 0.004,
+      "readP95Ms": 0.006,
+      "readP99Ms": 0.012,
+      "listCount": 10000,
+      "listMs": 0.12,
+      "listPrefixCount": 12,
+      "listPrefixMs": 0.81,
+      "rssMb": 145.1,
+      "integrityOk": true
+    },
+    "sqlite": {
+      "records": 100000,
+      "namespaces": 10,
+      "initMs": 30.8,
+      "writeTotalMs": 15529.6,
+      "writeOpsPerSec": 6439.3,
+      "readP50Ms": 0.009,
+      "readP95Ms": 0.014,
+      "readP99Ms": 0.019,
+      "listCount": 10000,
+      "listMs": 4.32,
+      "listPrefixCount": 12,
+      "listPrefixMs": 4.65,
+      "rssMb": 320.2,
+      "integrityOk": true
+    },
+    "file": {
+      "records": 100000,
+      "namespaces": 10,
+      "initMs": 0.32,
+      "writeTotalMs": 2931.4,
+      "writeOpsPerSec": 34113.2,
+      "readP50Ms": 0.06,
+      "readP95Ms": 0.08,
+      "readP99Ms": 0.1,
+      "listCount": 10000,
+      "listMs": 551.68,
+      "listPrefixCount": 12,
+      "listPrefixMs": 496.05,
+      "rssMb": 366.7,
+      "integrityOk": true
+    }
+  },
+  "stage2_10mb": {
+    "memory": {
+      "1KB": {
+        "docSetMs": 0.06,
+        "docGetMs": 0.02,
+        "secSetMs": 0.84,
+        "secGetMs": 0.28,
+        "integrityOk": true
+      },
+      "1024KB": {
+        "docSetMs": 1.85,
+        "docGetMs": 0.8,
+        "secSetMs": 3.37,
+        "secGetMs": 2.27,
+        "integrityOk": true
+      },
+      "10240KB": {
+        "docSetMs": 13.58,
+        "docGetMs": 9.34,
+        "secSetMs": 35.1,
+        "secGetMs": 20.41,
+        "integrityOk": true
+      }
+    },
+    "sqlite": {
+      "1KB": {
+        "docSetMs": 0.06,
+        "docGetMs": 0.03,
+        "secSetMs": 0.31,
+        "secGetMs": 0.08,
+        "integrityOk": true
+      },
+      "1024KB": {
+        "docSetMs": 9.65,
+        "docGetMs": 1.09,
+        "secSetMs": 3.08,
+        "secGetMs": 2.59,
+        "integrityOk": true
+      },
+      "10240KB": {
+        "docSetMs": 159.2,
+        "docGetMs": 12.82,
+        "secSetMs": 154.43,
+        "secGetMs": 24.59,
+        "integrityOk": true
+      }
+    },
+    "file": {
+      "1KB": {
+        "docSetMs": 0.26,
+        "docGetMs": 0.1,
+        "secSetMs": 0.52,
+        "secGetMs": 0.12,
+        "integrityOk": true
+      },
+      "1024KB": {
+        "docSetMs": 2.76,
+        "docGetMs": 1.63,
+        "secSetMs": 4.85,
+        "secGetMs": 2.55,
+        "integrityOk": true
+      },
+      "10240KB": {
+        "docSetMs": 28.43,
+        "docGetMs": 17.53,
+        "secSetMs": 50.02,
+        "secGetMs": 29.47,
+        "integrityOk": true
+      }
+    }
+  }
+}

@@ -1,0 +1,554 @@
+{
+  "environment": {
+    "os": "linux 7.0.0-44-generic",
+    "node": "v24.21.0",
+    "cpu": "Intel(R) Core(TM) i7-10700 CPU @ 2.90GHz",
+    "cores": 16,
+    "totalRamGb": 31.2,
+    "timestamp": "2026-12-02T07:49:50.614Z"
+  },
+  "drivers": {
+    "memory": {
+      "baseline": {
+        "set": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 352528.3,
+          "avgMs": 0.003,
+          "p50Ms": 0.002,
+          "p95Ms": 0.004,
+          "p99Ms": 0.01
+        },
+        "get": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 317447.6,
+          "avgMs": 0.003,
+          "p50Ms": 0.002,
+          "p95Ms": 0.002,
+          "p99Ms": 0.006
+        },
+        "update": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 164893.9,
+          "avgMs": 0.006,
+          "p50Ms": 0.006,
+          "p95Ms": 0.008,
+          "p99Ms": 0.015
+        },
+        "has": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 994605.3,
+          "avgMs": 0.001,
+          "p50Ms": 0,
+          "p95Ms": 0.002,
+          "p99Ms": 0.004
+        },
+        "list": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 81742.6,
+          "avgMs": 0.012,
+          "p50Ms": 0.01,
+          "p95Ms": 0.015,
+          "p99Ms": 0.034
+        },
+        "delete": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 1175320.2,
+          "avgMs": 0.001,
+          "p50Ms": 0.001,
+          "p95Ms": 0.001,
+          "p99Ms": 0.005
+        },
+        "secretsSet": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 25678.9,
+          "avgMs": 0.039,
+          "p50Ms": 0.034,
+          "p95Ms": 0.046,
+          "p99Ms": 0.072
+        },
+        "secretsGet": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 32652.1,
+          "avgMs": 0.03,
+          "p50Ms": 0.029,
+          "p95Ms": 0.035,
+          "p99Ms": 0.044
+        },
+        "secretsList": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 72681.2,
+          "avgMs": 0.014,
+          "p50Ms": 0.011,
+          "p95Ms": 0.014,
+          "p99Ms": 0.078
+        }
+      },
+      "concurrency": {
+        "workers_1": {
+          "ops": 1,
+          "errors": 0,
+          "opsPerSec": 7122,
+          "avgMs": 0.066,
+          "p50Ms": 0.066,
+          "p95Ms": 0.066,
+          "p99Ms": 0.066,
+          "integrityOk": true
+        },
+        "workers_10": {
+          "ops": 10,
+          "errors": 0,
+          "opsPerSec": 50965.8,
+          "avgMs": 0.127,
+          "p50Ms": 0.126,
+          "p95Ms": 0.135,
+          "p99Ms": 0.135,
+          "integrityOk": true
+        },
+        "workers_50": {
+          "ops": 50,
+          "errors": 0,
+          "opsPerSec": 57959.7,
+          "avgMs": 0.493,
+          "p50Ms": 0.481,
+          "p95Ms": 0.681,
+          "p99Ms": 0.696,
+          "integrityOk": true
+        },
+        "workers_100": {
+          "ops": 100,
+          "errors": 0,
+          "opsPerSec": 50798.9,
+          "avgMs": 0.97,
+          "p50Ms": 0.804,
+          "p95Ms": 1.667,
+          "p99Ms": 1.731,
+          "integrityOk": true
+        },
+        "workers_500": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 14589.5,
+          "avgMs": 12.819,
+          "p50Ms": 10.378,
+          "p95Ms": 29.885,
+          "p99Ms": 32.599,
+          "integrityOk": true
+        }
+      },
+      "scale": {
+        "records_1000": {
+          "writeTotalMs": 1.9,
+          "writeOpsPerSec": 527562.8,
+          "read200Ms": 0.5,
+          "listNs0Count": 100,
+          "listNs0Ms": 0.01
+        },
+        "records_10000": {
+          "writeTotalMs": 20.6,
+          "writeOpsPerSec": 486452.5,
+          "read200Ms": 0.3,
+          "listNs0Count": 1000,
+          "listNs0Ms": 0.01
+        }
+      },
+      "largePayloads": {
+        "1KB": {
+          "docSetMs": 0.02,
+          "docGetMs": 0.01,
+          "secSetMs": 0.12,
+          "secGetMs": 0.07,
+          "integrityOk": true
+        },
+        "10KB": {
+          "docSetMs": 0.01,
+          "docGetMs": 0,
+          "secSetMs": 0.08,
+          "secGetMs": 0.06,
+          "integrityOk": true
+        },
+        "100KB": {
+          "docSetMs": 0.02,
+          "docGetMs": 0.01,
+          "secSetMs": 0.22,
+          "secGetMs": 0.18,
+          "integrityOk": true
+        },
+        "1024KB": {
+          "docSetMs": 0.92,
+          "docGetMs": 0.58,
+          "secSetMs": 2.1,
+          "secGetMs": 1.57,
+          "integrityOk": true
+        }
+      }
+    },
+    "file": {
+      "baseline": {
+        "set": {
+          "ops": 100,
+          "errors": 0,
+          "opsPerSec": 8476.4,
+          "avgMs": 0.118,
+          "p50Ms": 0.115,
+          "p95Ms": 0.134,
+          "p99Ms": 0.206
+        },
+        "get": {
+          "ops": 100,
+          "errors": 0,
+          "opsPerSec": 16548.7,
+          "avgMs": 0.06,
+          "p50Ms": 0.059,
+          "p95Ms": 0.073,
+          "p99Ms": 0.099
+        },
+        "update": {
+          "ops": 100,
+          "errors": 0,
+          "opsPerSec": 5268.7,
+          "avgMs": 0.189,
+          "p50Ms": 0.186,
+          "p95Ms": 0.21,
+          "p99Ms": 0.267
+        },
+        "has": {
+          "ops": 100,
+          "errors": 0,
+          "opsPerSec": 14833.2,
+          "avgMs": 0.067,
+          "p50Ms": 0.059,
+          "p95Ms": 0.095,
+          "p99Ms": 0.526
+        },
+        "list": {
+          "ops": 100,
+          "errors": 0,
+          "opsPerSec": 183.3,
+          "avgMs": 5.455,
+          "p50Ms": 5.362,
+          "p95Ms": 6.037,
+          "p99Ms": 6.873
+        },
+        "delete": {
+          "ops": 100,
+          "errors": 0,
+          "opsPerSec": 29643.3,
+          "avgMs": 0.034,
+          "p50Ms": 0.029,
+          "p95Ms": 0.05,
+          "p99Ms": 0.211
+        },
+        "secretsSet": {
+          "ops": 100,
+          "errors": 0,
+          "opsPerSec": 4921.7,
+          "avgMs": 0.203,
+          "p50Ms": 0.187,
+          "p95Ms": 0.246,
+          "p99Ms": 0.816
+        },
+        "secretsGet": {
+          "ops": 100,
+          "errors": 0,
+          "opsPerSec": 11346.2,
+          "avgMs": 0.088,
+          "p50Ms": 0.085,
+          "p95Ms": 0.113,
+          "p99Ms": 0.135
+        },
+        "secretsList": {
+          "ops": 100,
+          "errors": 0,
+          "opsPerSec": 195.1,
+          "avgMs": 5.124,
+          "p50Ms": 4.86,
+          "p95Ms": 6.156,
+          "p99Ms": 11.78
+        }
+      },
+      "concurrency": {
+        "workers_1": {
+          "ops": 1,
+          "errors": 0,
+          "opsPerSec": 2021.4,
+          "avgMs": 0.471,
+          "p50Ms": 0.471,
+          "p95Ms": 0.471,
+          "p99Ms": 0.471,
+          "integrityOk": true
+        },
+        "workers_10": {
+          "ops": 10,
+          "errors": 0,
+          "opsPerSec": 4054.1,
+          "avgMs": 1.612,
+          "p50Ms": 1.71,
+          "p95Ms": 2.437,
+          "p99Ms": 2.437,
+          "integrityOk": true
+        },
+        "workers_50": {
+          "ops": 50,
+          "errors": 0,
+          "opsPerSec": 4073.5,
+          "avgMs": 7.229,
+          "p50Ms": 7.347,
+          "p95Ms": 11.78,
+          "p99Ms": 12.178,
+          "integrityOk": true
+        },
+        "workers_100": {
+          "ops": 100,
+          "errors": 0,
+          "opsPerSec": 3238.6,
+          "avgMs": 17.834,
+          "p50Ms": 17.718,
+          "p95Ms": 29.605,
+          "p99Ms": 30.696,
+          "integrityOk": true
+        },
+        "workers_500": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 2368.7,
+          "avgMs": 119.754,
+          "p50Ms": 114.922,
+          "p95Ms": 200.211,
+          "p99Ms": 208.244,
+          "integrityOk": true
+        }
+      },
+      "scale": {
+        "records_1000": {
+          "writeTotalMs": 106.3,
+          "writeOpsPerSec": 9408.2,
+          "read200Ms": 10.5,
+          "listNs0Count": 100,
+          "listNs0Ms": 4.78
+        }
+      },
+      "largePayloads": {
+        "1KB": {
+          "docSetMs": 0.23,
+          "docGetMs": 0.08,
+          "secSetMs": 0.27,
+          "secGetMs": 0.11,
+          "integrityOk": true
+        },
+        "10KB": {
+          "docSetMs": 0.15,
+          "docGetMs": 0.07,
+          "secSetMs": 0.23,
+          "secGetMs": 0.12,
+          "integrityOk": true
+        },
+        "100KB": {
+          "docSetMs": 0.29,
+          "docGetMs": 0.14,
+          "secSetMs": 0.67,
+          "secGetMs": 0.35,
+          "integrityOk": true
+        },
+        "1024KB": {
+          "docSetMs": 2.65,
+          "docGetMs": 1.66,
+          "secSetMs": 4.48,
+          "secGetMs": 3.36,
+          "integrityOk": true
+        }
+      }
+    },
+    "sqlite": {
+      "baseline": {
+        "set": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 9432,
+          "avgMs": 0.106,
+          "p50Ms": 0.014,
+          "p95Ms": 0.063,
+          "p99Ms": 0.106
+        },
+        "get": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 74973.7,
+          "avgMs": 0.013,
+          "p50Ms": 0.014,
+          "p95Ms": 0.016,
+          "p99Ms": 0.024
+        },
+        "update": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 33241.7,
+          "avgMs": 0.03,
+          "p50Ms": 0.026,
+          "p95Ms": 0.042,
+          "p99Ms": 0.055
+        },
+        "has": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 181284.3,
+          "avgMs": 0.005,
+          "p50Ms": 0.005,
+          "p95Ms": 0.008,
+          "p99Ms": 0.024
+        },
+        "list": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 4246.4,
+          "avgMs": 0.235,
+          "p50Ms": 0.213,
+          "p95Ms": 0.334,
+          "p99Ms": 0.434
+        },
+        "delete": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 6093.6,
+          "avgMs": 0.164,
+          "p50Ms": 0.009,
+          "p95Ms": 0.018,
+          "p99Ms": 0.027
+        },
+        "secretsSet": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 6345.3,
+          "avgMs": 0.157,
+          "p50Ms": 0.054,
+          "p95Ms": 0.079,
+          "p99Ms": 0.096
+        },
+        "secretsGet": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 25358.1,
+          "avgMs": 0.039,
+          "p50Ms": 0.039,
+          "p95Ms": 0.044,
+          "p99Ms": 0.053
+        },
+        "secretsList": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 2177.3,
+          "avgMs": 0.459,
+          "p50Ms": 0.452,
+          "p95Ms": 0.488,
+          "p99Ms": 0.711
+        }
+      },
+      "concurrency": {
+        "workers_1": {
+          "ops": 1,
+          "errors": 0,
+          "opsPerSec": 1559.6,
+          "avgMs": 0.32,
+          "p50Ms": 0.32,
+          "p95Ms": 0.32,
+          "p99Ms": 0.32,
+          "integrityOk": true
+        },
+        "workers_10": {
+          "ops": 10,
+          "errors": 0,
+          "opsPerSec": 12767.6,
+          "avgMs": 0.552,
+          "p50Ms": 0.57,
+          "p95Ms": 0.695,
+          "p99Ms": 0.695,
+          "integrityOk": true
+        },
+        "workers_50": {
+          "ops": 50,
+          "errors": 0,
+          "opsPerSec": 7988.9,
+          "avgMs": 4.05,
+          "p50Ms": 4.076,
+          "p95Ms": 5.819,
+          "p99Ms": 5.938,
+          "integrityOk": true
+        },
+        "workers_100": {
+          "ops": 100,
+          "errors": 0,
+          "opsPerSec": 18865.3,
+          "avgMs": 2.776,
+          "p50Ms": 2.414,
+          "p95Ms": 4.868,
+          "p99Ms": 5.102,
+          "integrityOk": true
+        },
+        "workers_500": {
+          "ops": 500,
+          "errors": 0,
+          "opsPerSec": 3106,
+          "avgMs": 78.575,
+          "p50Ms": 71.362,
+          "p95Ms": 154.679,
+          "p99Ms": 158.994,
+          "integrityOk": true
+        }
+      },
+      "scale": {
+        "records_1000": {
+          "writeTotalMs": 93.2,
+          "writeOpsPerSec": 10726,
+          "read200Ms": 0.9,
+          "listNs0Count": 100,
+          "listNs0Ms": 0.06
+        },
+        "records_10000": {
+          "writeTotalMs": 1204.2,
+          "writeOpsPerSec": 8304.5,
+          "read200Ms": 1.4,
+          "listNs0Count": 1000,
+          "listNs0Ms": 1.62
+        }
+      },
+      "largePayloads": {
+        "1KB": {
+          "docSetMs": 0.2,
+          "docGetMs": 0.08,
+          "secSetMs": 0.53,
+          "secGetMs": 0.33,
+          "integrityOk": true
+        },
+        "10KB": {
+          "docSetMs": 0.25,
+          "docGetMs": 0.09,
+          "secSetMs": 0.49,
+          "secGetMs": 0.44,
+          "integrityOk": true
+        },
+        "100KB": {
+          "docSetMs": 1.54,
+          "docGetMs": 0.32,
+          "secSetMs": 1.64,
+          "secGetMs": 1.12,
+          "integrityOk": true
+        },
+        "1024KB": {
+          "docSetMs": 13.81,
+          "docGetMs": 5.55,
+          "secSetMs": 7.82,
+          "secGetMs": 4.31,
+          "integrityOk": true
+        }
+      }
+    }
+  }
+}

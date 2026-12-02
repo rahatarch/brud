@@ -19,7 +19,10 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "docs",
+    "README.md",
+    "BENCHMARKS.md"
   ],
   "engines": {
     "node": ">=22"
