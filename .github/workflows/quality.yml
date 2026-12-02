@@ -23,8 +23,8 @@ jobs:
           node-version: 22
           cache: 'npm'
       - run: npm ci
-      - name: Build workspace packages (protocol, kernel, services)
-        run: npm run build:protocol && npm run build:kernel && npm run build:sdk && npm run build:services && npm run build:daemon
+      - name: Build workspace packages (protocol, kernel, services, mcp)
+        run: npm run build:protocol && npm run build:kernel && npm run build:sdk && npm run build:services && npm run build:daemon && npm run build:mcp
       - name: Run lint (informational until pre-existing debt is cleared)
         continue-on-error: true
         run: npm run lint
@@ -38,8 +38,8 @@ jobs:
           node-version: 22
           cache: 'npm'
       - run: npm ci
-      - name: Build workspace packages (protocol, kernel, services)
-        run: npm run build:protocol && npm run build:kernel && npm run build:sdk && npm run build:services && npm run build:daemon
+      - name: Build workspace packages (protocol, kernel, services, mcp)
+        run: npm run build:protocol && npm run build:kernel && npm run build:sdk && npm run build:services && npm run build:daemon && npm run build:mcp
       - name: Typecheck workspace packages
         run: npm run typecheck:ci
 

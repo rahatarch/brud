@@ -8,6 +8,7 @@ on:
       - 'packages/protocol/**'
       - 'packages/sdk/**'
       - 'packages/daemon/**'
+      - 'packages/mcp/**'
       - 'packages/ui/**'
       - 'scripts/**'
       - 'package.json'
@@ -20,6 +21,7 @@ on:
       - 'packages/protocol/**'
       - 'packages/sdk/**'
       - 'packages/daemon/**'
+      - 'packages/mcp/**'
       - 'packages/ui/**'
       - 'scripts/**'
       - 'package.json'
@@ -48,13 +50,16 @@ jobs:
       - run: npm ci
 
       - name: Build workspace packages
-        run: npm run build:protocol && npm run build:kernel && npm run build:sdk && npm run build:services && npm run build:daemon && npm run build:cli
+        run: npm run build:protocol && npm run build:kernel && npm run build:sdk && npm run build:services && npm run build:daemon && npm run build:mcp && npm run build:cli
 
       - name: Kernel tests (blocking)
         run: npm run test:kernel
 
       - name: SDK tests (blocking)
         run: npm run test:sdk
+
+      - name: MCP tests (blocking)
+        run: npm run test:mcp
 
       - name: CLI tests (blocking)
         run: npm run test:cli

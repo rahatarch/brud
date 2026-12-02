@@ -8,9 +8,9 @@
   </picture>
 </h1>
 
-### Turn existing application features into AI-ready capabilities—without rebuilding your app.
+### Let AI use your app. Safely. Without rewriting it.
 
-**Keep your existing code. Let AI agents use it safely.**
+**Your code stays. BrudOS lets any AI model use your app's features—and stops it from doing what you didn't allow.**
 
 [![GitHub release](https://img.shields.io/github/v/release/rahatarch/brud?style=flat-square&label=release)](https://github.com/rahatarch/brud/releases)
 [![npm version](https://img.shields.io/npm/v/@brud/kernel?style=flat-square&logo=npm&label=%40brud%2Fkernel)](https://www.npmjs.com/package/@brud/kernel)
@@ -20,7 +20,7 @@
 [![Supported platforms: Linux, macOS, and Windows](https://img.shields.io/badge/Linux%20%7C%20macOS%20%7C%20Windows-4493F8?style=flat-square)](#packages)
 [![Status: beta](https://img.shields.io/badge/status-beta-orange?style=flat-square)](https://github.com/rahatarch/brud/releases)
 
-[Quick start](#quick-start) · [Why BrudOS](#why-brudos) · [Supported languages](#supported-languages) · [Pre-built capabilities](#pre-built-capabilities) · [Built with BrudOS](#built-with-brudos) · [Community builds](#community-builds) · [Discord](#builders-discord) · [Run in the background](#run-in-the-background) · [Packages](#packages) · [FAQ](#faq) · [Documentation](#documentation)
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Why BrudOS](#why-brudos) · [See it in action](#see-it-in-action) · [Ready-made pieces](#ready-made-pieces) · [Where it's going](#where-brudos-is-going) · [Discord](#builders-discord) · [FAQ](#faq) · [Docs](#documentation)
 
 <code>npm install @brud/kernel @brud/sdk</code>
 
@@ -28,181 +28,204 @@
 
 ---
 
-Have an app that already works, and want AI agents to use its features safely?
+You built an app that works. Now you want an AI assistant that can actually **do things** in it—create an invoice, edit a file, look up a customer.
 
-**BrudOS turns existing application features into agentic-native capabilities without requiring developers to rebuild their application around AI.** You wrap the features you already have, decide exactly who is allowed to use them, and let BrudOS enforce those rules on every call.
+Doing that yourself means building a lot: teaching the AI what your app can do, reading its replies, running the right function, and—the hard part—making sure it never does something it shouldn't.
 
-You don't need to be a security expert or rewrite your codebase. BrudOS runs locally on Node.js 22+ and gives you a safe, structured way to connect your app to AI agents, plugins, and scripts.
+**BrudOS is that whole layer, ready-made.** Your functions stay exactly as they are. You choose which ones the AI may use and how careful to be with each. Bring any AI model through its API key, and BrudOS handles the rest.
 
-### Why this matters
+## How it works
 
-Giving an AI raw access to your app is risky: a single mistake or bad prompt can delete data, expose private information, or trigger actions you never intended. Building your own AI tool-calling and permission system from scratch takes months of security work—and one missed edge case leaves your app vulnerable. BrudOS gives you that safety boundary out of the box, so you can connect AI to your app without betting your security on custom glue code.
+```text
+  You:   "Create an invoice for Rahim, 5,000 taka"
+            │
+            ▼
+  AI model (any provider) ── replies with a simple command
+            │
+            ▼
+  BrudOS ── Is the AI allowed to do this?
+            │        ✅ yes → runs YOUR existing function
+            │        ⛔ no  → blocked, and logged
+            ▼
+  Your app: invoice created. Done.
+```
+
+1. **Pick the features** the AI may use. Your existing code is reused, not copied or rewritten.
+2. **Set the rules** for each one: allowed, or not allowed.
+3. **Connect any AI model.** BrudOS teaches it how to ask for those features, checks every request, and runs only what you allowed.
 
 ## Why BrudOS
 
-- **Keep your existing code.** Wrap the features you already have instead of starting over or rebuilding your app around AI.
-- **You decide what AI can do.** Every feature has an owner that controls who can call it and what they receive. BrudOS enforces those rules automatically.
-- **Untrusted code stays isolated.** Third-party or untrusted extensions run inside a locked-down sandbox with no access to your files, network, or system commands. They can only access resources that you explicitly provide or grant, within boundaries you control.
-- **Know who did what.** Every action is tied to a verified identity, so you always have a clear record of what ran and who asked for it.
-- **Lightweight and local-first.** Runs directly in your Node.js app or as a local background service with zero external cloud dependencies.
+- **No rewrite.** Your existing functions are reused as they are.
+- **You stay in control.** Every feature has rules, and they are checked on every single request—not just once.
+- **Works with any AI model.** Big providers, cheap models or local ones. No special model features required.
+- **A clear record.** Every action shows who asked for it: a person, the AI, or a plugin. Nobody can pretend to be someone else.
+- **Safe plugins.** Code you didn't write runs in a locked box with no access to your files, network or system—only what you hand it.
+- **Runs on your machine.** No cloud service, nothing sent anywhere.
+
+### Why this matters
+
+Giving an AI raw access to your app is risky. One bad prompt or one mistake can delete data, leak private information, or trigger something you never meant. Building your own safety layer takes months, and one missed case leaves you exposed. BrudOS gives you that safety from day one.
 
 ## Quick start
 
-Get a working result in minutes—without downloading files, installing packages, or writing boilerplate yourself.
+You don't need to read docs or write setup code. Your AI coding assistant (Cursor, Claude Code, Windsurf or ChatGPT) does it for you. Copy one prompt and replace the part in brackets.
 
-Just copy and paste one of the prompts below into your AI assistant (Cursor, Claude, Windsurf, or ChatGPT), replacing the bracketed part with your own idea:
-
-### Option A: Add AI to an existing app
+### Option A: Add AI to an app you already have
 
 ```text
 Download and extract https://github.com/rahatarch/brud/releases/download/docs-latest/brud-docs.zip
-into a temporary folder and read the BrudOS documentation in this order:
-1. AI-AGENT-GUIDE.md (follow the "When to Use What" decision matrix)
-2. 01-introduction/prebuilt-components.md (reuse @brud/db or @brud/workspace instead of rebuilding them, and read their docs directly from node_modules/@brud/<package>/)
-3. ALL of 02-getting-started/ (especially own-a-kind-and-route-text.md) and 07-reference/cheat-sheet.md
-Then install @brud/kernel and @brud/sdk, and wrap [my existing feature, e.g. "my user-lookup function"]
-directly by importing/reusing it—do NOT duplicate its logic into a new file.
-Define a Brud Kind and Operation so an AI agent can discover and route commands to it
-(not just programmatic JS exposure), verify it by routing a real command through BrudOS,
-and explain the result to me in plain English—with zero internal jargon.
+into a temporary folder. Read AI-AGENT-GUIDE.md and follow its reading order and decision table.
+Then install @brud/kernel and @brud/sdk and make [my feature, e.g. "creating invoices"]
+usable by an AI through BrudOS. Reuse my existing code—do not copy or rewrite it.
+Test it by sending a real AI-style command through BrudOS.
+Then tell me in plain, everyday words what the AI can now do and what it is blocked from doing.
 ```
 
-### Option B: Build a new AI-ready project from scratch
+### Option B: Build a new AI app from scratch
 
 ```text
 Download and extract https://github.com/rahatarch/brud/releases/download/docs-latest/brud-docs.zip
-into a temporary folder and read the BrudOS documentation in this order:
-1. AI-AGENT-GUIDE.md (follow the "When to Use What" decision matrix)
-2. 01-introduction/prebuilt-components.md (reuse @brud/db or @brud/workspace instead of rebuilding them, and read their docs directly from node_modules/@brud/<package>/)
-3. ALL of 02-getting-started/ (especially own-a-kind-and-route-text.md), 07-reference/cheat-sheet.md, and 08-rust/ if building in Rust
-Initialize a new Node.js 22+ project, install @brud/kernel and @brud/sdk, and build
-[what I want to build, e.g. "a mini Cursor / Copilot local web app where I can enter my own API Key, Provider, Model, and Prompt"].
-Wire up real agentic capabilities (like reading/writing workspace files and running safe actions)
-as Brud Kinds and Operations behind BrudOS permission boundaries, and show a live activity feed
-of every action allowed or blocked.
-Verify that commands route through BrudOS end-to-end.
-Build the UI and explain the result in plain, everyday language—do not use internal jargon—so the value is immediately clear.
-Start the app and give me the URL so I can try it right away.
+into a temporary folder. Read AI-AGENT-GUIDE.md and follow its reading order and decision table.
+Then create a new Node.js 22+ project with @brud/kernel and @brud/sdk and build
+[my idea, e.g. "a mini Cursor in the browser where I enter my own AI key, model and prompt,
+and the AI can read and write files in a project folder"].
+Show a live activity feed of every action the AI tried, marked allowed or blocked.
+Test it end to end, start the app, give me the link, and explain it in plain, everyday words.
 ```
 
-Your AI will fetch the docs, install BrudOS, wire up your feature behind a safe permission boundary, and show you the verified result.
+Your assistant will install BrudOS, connect your feature, test it, and show you the result.
 
-Want to see the manual walkthrough? Check the [getting-started tutorials](docs-next/02-getting-started).
+Prefer to do it by hand? Follow the [step-by-step tutorials](docs-next/02-getting-started).
 
-## Pre-built capabilities
+## See it in action
 
-Official, ready-to-use building blocks maintained by the BrudOS team—install only what your app needs:
+- **[Cresco](docs/built-with-brudos.md#cresco)** — A full finance and project app (accounts, invoices, projects, savings, BDT & USD). It was built as a normal web app first; BrudOS then let its AI assistant use the same features from plain chat, within set limits. Built by [Rahat Hasan](https://github.com/rahatarch) · [Try the live demo →](https://cresco.akkharlabs.com/) · [Full story →](docs/built-with-brudos.md)
+- **[Finance](docs/community-builds.md#finance)** — A personal finance app that runs on your own computer, with a browser UI, Claude access and Telegram recaps. Built by [@twaseenmustafa](https://github.com/twaseenmustafa) · [Code →](https://github.com/twaseenmustafa/Finance) · [Full story →](docs/community-builds.md)
 
-| Package | What it does | How to use |
+[More apps built with BrudOS →](docs/built-with-brudos.md) · [More community builds →](docs/community-builds.md)
+
+## Ready-made pieces
+
+Common parts you don't need to build yourself. Install only what you need.
+
+| Package | What it does | Docs |
 |:--|:--|:--|
-| [`@brud/db`](packages/participants/db/README.md) | Safe, private data and encrypted secrets storage (Memory, File, or SQLite) | `npm install @brud/db` — see the [`@brud/db` docs](packages/participants/db/docs/README.md) |
-| [`@brud/workspace`](packages/participants/workspace/README.md) | Single-source project folder configuration shared safely across your app | `npm install @brud/workspace` — see the [`@brud/workspace` docs](packages/participants/workspace/docs/README.md) |
+| [`@brud/db`](packages/participants/db/README.md) | Stores your app's data and secrets safely (in memory, in files, or SQLite) | [`@brud/db` docs](packages/participants/db/docs/README.md) |
+| [`@brud/workspace`](packages/participants/workspace/README.md) | Keeps track of project folders and settings in one place | [`@brud/workspace` docs](packages/participants/workspace/docs/README.md) |
 
-> **Tip:** Every official pre-built package includes its own documentation inside `node_modules/@brud/<package>/docs/` once installed.
-
-You can paste this prompt into your AI assistant to wire up any installed pre-built package:
+After installing one, paste this into your AI assistant:
 
 ```text
-Read the documentation inside node_modules/@brud/ for the pre-built package I just installed,
-then wire it into my app following its AI Agent Guide and verify it works end-to-end.
+Read the docs inside node_modules/@brud/ for the package I just installed,
+connect it to my app, and test that it works end to end.
 ```
-
-## Built with BrudOS
-
-- **[Cresco](docs/built-with-brudos.md#cresco)** — Multi-user, multi-currency (BDT & USD) financial and project management platform with an AI Financial Assistant, invoicing, and savings goals. Built by [Rahat Hasan](https://github.com/rahatarch) · [Live demo →](https://cresco.akkharlabs.com/) · [Full details →](docs/built-with-brudos.md)
-
-[View all Built with BrudOS projects →](docs/built-with-brudos.md)
-
-## Community builds
-
-- **[Finance](docs/community-builds.md#finance)** — Local-first personal finance app with browser UI, Claude MCP access, and Telegram recaps. Built by [@twaseenmustafa](https://github.com/twaseenmustafa) · [Repository →](https://github.com/twaseenmustafa/Finance) · [Full details →](docs/community-builds.md)
-
-[View all Community builds →](docs/community-builds.md)
 
 ## Builders Discord
 
-We run a small, curated Discord server (~50 active builders) for people actively building apps, extensions, or contributing to BrudOS. Working builds shared in `#showcase` are featured under [Community builds](docs/community-builds.md).
+A small, hand-picked Discord (~50 active builders) for people building apps, plugins, or helping improve BrudOS. Working builds shared in `#showcase` get featured in [Community builds](docs/community-builds.md).
 
-To request an invite, message [**`rahatarch`**](https://discord.com/users/1198275131152285698) on Discord (or [open an issue](https://github.com/rahatarch/brud/issues)) with a quick note on what you're building.
+To join, message [**`rahatarch`**](https://discord.com/users/1198275131152285698) on Discord (or [open an issue](https://github.com/rahatarch/brud/issues)) with a short note on what you're building.
 
-## Run in the background
+## For developers
 
-You can also run BrudOS as a local background service so editors, AI agents, and scripts can connect to your app's features over an encrypted local connection. Human-facing UIs and AI agents get separate permission levels, so an agent can be given less authority than a person.
+### Run BrudOS in the background
+
+BrudOS can also run as a background service on your computer, so editors, AI tools and scripts can reach your app's features over an encrypted local connection. People and AI tools get separate permission levels, so the AI can be given less power than a person.
 
 ```bash
 npm install @brud/daemon
 npx brud-daemon --home ~/.brud --foreground
 ```
 
-See [Run the daemon](docs-next/05-daemon/run-the-daemon.md) and [Connect a client](docs-next/05-daemon/connect-a-client.md) for setup details.
+Setup: [Run the background service](docs-next/05-daemon/run-the-daemon.md) · [Connect to it](docs-next/05-daemon/connect-a-client.md)
 
-## Supported languages
+### Supported languages
 
 | Language | What you can build | Packages | Guide |
 |:--|:--|:--|:--|
-| **TypeScript / JavaScript** | Host apps, official extensions, and sandboxed WebAssembly extensions | `@brud/kernel`, `@brud/sdk`, `@brud/daemon`, `@brud/cli` | [Getting started](docs-next/02-getting-started/README.md) |
-| **Rust** | Host apps, official native extensions, and sandboxed WebAssembly extensions | `brud-sdk`, `brud-daemon-client` | [Build with Rust](docs-next/08-rust/README.md) |
-| **AssemblyScript** | Sandboxed WebAssembly extensions (experimental) | `npx brud init --guest --lang assemblyscript` | [CLI docs](packages/cli/README.md) |
+| **TypeScript / JavaScript** | Apps, trusted add-ons, and sandboxed plugins | `@brud/kernel`, `@brud/sdk`, `@brud/daemon`, `@brud/cli` | [Getting started](docs-next/02-getting-started/README.md) |
+| **Rust** | Apps, trusted add-ons, and sandboxed plugins | `brud-sdk`, `brud-daemon-client` | [Build with Rust](docs-next/08-rust/README.md) |
+| **AssemblyScript** | Sandboxed plugins (experimental) | `npx brud init --guest --lang assemblyscript` | [CLI docs](packages/cli/README.md) |
 
-## Packages
+### Packages
 
-### npm (`@brud/*`)
+**npm (`@brud/*`)**
 
 | Package | What it does |
 |:--|:--|
-| [`@brud/kernel`](https://www.npmjs.com/package/@brud/kernel) | Runs your features and enforces permissions on every call |
-| [`@brud/sdk`](https://www.npmjs.com/package/@brud/sdk) | Helps you wrap and test existing features |
-| [`@brud/cli`](https://www.npmjs.com/package/@brud/cli) | Creates new projects, checks setups, and packages features |
-| [`@brud/daemon`](https://www.npmjs.com/package/@brud/daemon) | Runs BrudOS as a local background service for agents and editors |
-| [`@brud/protocol`](https://www.npmjs.com/package/@brud/protocol) | Shared message types used to talk to the background service |
+| [`@brud/kernel`](https://www.npmjs.com/package/@brud/kernel) | The core: runs your features and checks the rules on every request |
+| [`@brud/sdk`](https://www.npmjs.com/package/@brud/sdk) | Helps you connect and test your existing features |
+| [`@brud/cli`](https://www.npmjs.com/package/@brud/cli) | Creates projects, checks your setup, and packages features |
+| [`@brud/daemon`](https://www.npmjs.com/package/@brud/daemon) | Runs BrudOS in the background for AI tools and editors |
+| [`@brud/protocol`](https://www.npmjs.com/package/@brud/protocol) | Shared message formats for talking to the background service |
 
-### crates.io (`Rust`)
+**crates.io (Rust)**
 
 | Crate | What it does |
 |:--|:--|
-| [`brud-sdk`](https://crates.io/crates/brud-sdk) | Zero-dependency Rust SDK for sandboxed WebAssembly and native extensions |
-| [`brud-daemon-client`](https://crates.io/crates/brud-daemon-client) | Encrypted local socket client for building Rust host applications |
+| [`brud-sdk`](https://crates.io/crates/brud-sdk) | Rust toolkit for sandboxed plugins and trusted add-ons, with no extra dependencies |
+| [`brud-daemon-client`](https://crates.io/crates/brud-daemon-client) | Lets Rust apps talk to the background service over an encrypted local connection |
 
-Prebuilt sandbox binaries are included for Linux (x64, arm64), macOS (x64, arm64), and Windows (x64).
+Ready-to-use sandbox files are included for Linux (x64, arm64), macOS (x64, arm64) and Windows (x64).
+
+## Where BrudOS is going
+
+Letting AI use your app safely is where BrudOS starts, not where it ends.
+
+Under the hood, BrudOS is a small core for building software out of pieces that don't have to trust each other. Every piece proves who it is, follows its owner's rules, and can't reach what it wasn't given. AI is just one of the callers it keeps in check.
+
+- **Today:** your app's features, safely usable by any AI model.
+- **Next:** a growing set of ready-made pieces (files, terminal, search, memory), built by us and the community, so you can put together an AI agent in hours instead of months.
+- **The bigger picture:** a trusted foundation for any software made of parts from different people: editors, agent platforms, plugin marketplaces. Untrusted pieces stay in a locked box, and nothing gets power unless you grant it.
+
+Want to help build it? [Join the Builders Discord](#builders-discord).
 
 ## FAQ
 
 <details>
-<summary><strong>Do I need to rebuild my app around AI to use BrudOS?</strong></summary>
+<summary><strong>Do I have to rebuild my app around AI?</strong></summary>
 
-No. BrudOS is designed to wrap the features you already have. Your existing application features stay as they are, and you expose only the ones you want AI agents or plugins to use.
+No. Your features stay as they are. You only choose which ones the AI may use.
+
+</details>
+
+<details>
+<summary><strong>Which AI models work with it?</strong></summary>
+
+Any model you can reach with an API key, including cheaper and local models. BrudOS uses simple text commands, so the model doesn't need any special features.
 
 </details>
 
 <details>
 <summary><strong>Do I need to be a security expert?</strong></summary>
 
-No. BrudOS handles identity verification, permission enforcement, and sandboxing for you. You only decide which features to expose and who is allowed to call them.
+No. BrudOS checks who is asking, enforces your rules, and isolates untrusted plugins for you. You only decide what's allowed.
 
 </details>
 
 <details>
-<summary><strong>Does BrudOS send my code or data to the cloud?</strong></summary>
+<summary><strong>Does BrudOS send my code or data anywhere?</strong></summary>
 
-No. BrudOS runs locally on your machine. See [PRIVACY.md](PRIVACY.md) for details on local-first data handling.
+No. BrudOS runs on your own machine. Your AI provider only sees what your app sends it. See [PRIVACY.md](PRIVACY.md).
 
 </details>
 
 <details>
-<summary><strong>What platforms are supported?</strong></summary>
+<summary><strong>What do I need to run it?</strong></summary>
 
-Node.js 22 or newer on Linux (x64, arm64), macOS (x64, arm64), and Windows (x64).
+Node.js 22 or newer on Linux (x64, arm64), macOS (x64, arm64) or Windows (x64).
 
 </details>
 
 ## Documentation
 
-- [BrudOS documentation](docs-next): introduction, tutorials, concepts, guides, daemon, security, and reference.
+- [Full documentation](docs-next): introduction, tutorials, guides, background service, security and reference
 - [What is BrudOS?](docs-next/01-introduction/what-is-brudos.md) and [Core ideas](docs-next/01-introduction/core-ideas.md)
-- [Security model](docs-next/06-security/security-model.md)
-- [ARCHITECTURE.md](ARCHITECTURE.md): how the layers and call routing work.
-- [PRIVACY.md](PRIVACY.md): local-first guarantees and data handling.
-- [CONTRIBUTING.md](CONTRIBUTING.md): repository layout, tests, and pull requests.
+- [How BrudOS keeps you safe](docs-next/06-security/security-model.md)
+- [ARCHITECTURE.md](ARCHITECTURE.md): how the pieces fit together
+- [PRIVACY.md](PRIVACY.md): what stays on your machine
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to help
 - [Releases](https://github.com/rahatarch/brud/releases) and the [changelog](CHANGELOG.md)
 
 ## License
