@@ -9,10 +9,11 @@ interface CliOptions {
   readonly operatorConfigPath: string | undefined;
   readonly idleTimeoutMs: number | undefined;
   readonly instanceIdleTimeoutMs: number | undefined;
+  readonly parentPid: number | undefined;
   readonly foreground: boolean;
 }
 
-const KNOWN_FLAGS = new Set(['--home', '--config', '--idle-ms', '--instance-idle-ms', '--foreground']);
+const KNOWN_FLAGS = new Set(['--home', '--config', '--idle-ms', '--instance-idle-ms', '--parent-pid', '--foreground']);
 
 /** Default daemon home when neither `--home` nor `BRUD_DAEMON_HOME` is set. */
 export const DEFAULT_DAEMON_HOME = join(homedir(), '.brud');
@@ -55,6 +56,7 @@ function parseOptions(argv: readonly string[]): CliOptions {
     operatorConfigPath: readArgument(argv, '--config') ?? process.env.BRUD_DAEMON_CONFIG,
     idleTimeoutMs: parseTimeout(readArgument(argv, '--idle-ms'), '--idle-ms'),
     instanceIdleTimeoutMs: parseTimeout(readArgument(argv, '--instance-idle-ms'), '--instance-idle-ms'),
+    parentPid: parseTimeout(readArgument(argv, '--parent-pid'), '--parent-pid'),
     foreground: argv.includes('--foreground'),
   };
 }
@@ -106,6 +108,19 @@ async function main(): Promise<void> {
   process.once('SIGTERM', () => {
     void terminate('SIGTERM');
   });
+
+  if (options.parentPid !== undefined && options.parentPid > 0) {
+    const parentPid = options.parentPid;
+    const watchdog = setInterval(() => {
+      try {
+        process.kill(parentPid, 0);
+      } catch {
+        clearInterval(watchdog);
+        void terminate('SIGTERM');
+      }
+    }, 1_000);
+    watchdog.unref();
+  }
 }
 
 void main().catch((error: unknown) => {

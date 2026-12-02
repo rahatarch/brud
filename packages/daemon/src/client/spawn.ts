@@ -27,6 +27,7 @@ const PROBE_ATTEMPT_TIMEOUT_MS = 1_000;
 
 export interface SpawnDaemonOptions {
   readonly timeoutMs?: number;
+  readonly tieLifetimeToClient?: boolean;
 }
 
 function delay(durationMs: number): Promise<void> {
@@ -142,7 +143,8 @@ export async function spawnDaemon(
   const invocation = cliPath.endsWith('.ts')
     ? ['--import', 'tsx', cliPath]
     : [cliPath];
-  const child = spawn(process.execPath, [...invocation, '--home', endpoint.home], {
+  const extraArgs = options?.tieLifetimeToClient ? ['--parent-pid', String(process.pid)] : [];
+  const child = spawn(process.execPath, [...invocation, '--home', endpoint.home, ...extraArgs], {
     detached: true,
     stdio: 'ignore',
     windowsHide: true,
