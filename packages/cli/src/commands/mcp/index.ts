@@ -5,7 +5,7 @@ import type { Style } from '../../core/report.js';
 
 export const MCP_FLAGS: FlagSpec = {
   boolean: ['help', 'rotate-token'],
-  value: ['config', 'home', 'client', 'token-file'],
+  value: ['config', 'home', 'client', 'token-file', 'url', 'app-name'],
 };
 
 export async function runMcp(io: Io, _style: Style, args: ParsedArgs): Promise<number> {
@@ -14,6 +14,8 @@ export async function runMcp(io: Io, _style: Style, args: ParsedArgs): Promise<n
   const homeArg = flagText(args, 'home');
   const clientArg = flagText(args, 'client');
   const tokenFileArg = flagText(args, 'token-file');
+  const urlArg = flagText(args, 'url');
+  const appNameArg = flagText(args, 'app-name');
 
   const cwd = io.cwd ?? process.cwd();
   const config = mcpModule.loadMcpConfig(configArg ? resolve(cwd, configArg) : cwd);
@@ -23,6 +25,26 @@ export async function runMcp(io: Io, _style: Style, args: ParsedArgs): Promise<n
     const tokenPath = tokenFileArg ? resolve(cwd, tokenFileArg) : join(home, 'mcp-http.token');
     mcpModule.rotateOwnerTokenFile(tokenPath);
     io.out(`Rotated MCP HTTP bearer token at ${tokenPath}. Re-run \`brud connect\` to update client configs.\n`);
+    return 0;
+  }
+
+  if (urlArg) {
+    const relay = await mcpModule.startStdioHttpRelay({
+      url: urlArg,
+      home,
+      ...(tokenFileArg ? { tokenPath: resolve(cwd, tokenFileArg) } : {}),
+      ...(appNameArg ? { appName: appNameArg } : {}),
+      stdin: process.stdin,
+      stdout: process.stdout,
+      stderr: process.stderr,
+    });
+    if (relay.exitedImmediately) {
+      return 0;
+    }
+    const closeRelay = () => void relay.close();
+    process.once('SIGINT', closeRelay);
+    process.once('SIGTERM', closeRelay);
+    await relay.done;
     return 0;
   }
 

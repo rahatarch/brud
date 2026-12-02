@@ -15,6 +15,10 @@ function resolveStdioCommand(cwd = process.cwd()): { readonly command: string; r
   if (existsSync(localBin)) {
     return { command: resolve(localBin), prefixArgs: [] };
   }
+  const argvBin = process.argv[1];
+  if (argvBin && existsSync(argvBin) && (argvBin.endsWith('cli.js') || argvBin.endsWith('brud'))) {
+    return { command: resolve(argvBin), prefixArgs: [] };
+  }
   return { command: 'npx', prefixArgs: ['@brud/cli'] };
 }
 
@@ -102,18 +106,6 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
   const brudHome = resolve(cwd, flagText(args, 'home') ?? io.env?.BRUD_DAEMON_HOME ?? process.env.BRUD_DAEMON_HOME ?? join(cwd, '.brud'));
   const targetPath = resolve(cwd, flagText(args, 'config-file') ?? resolveClientConfigPath(client, process.platform, homedir(), cwd));
 
-  if (httpUrl && client === 'claude') {
-    const message =
-      'Claude Desktop (claude_desktop_config.json) does not support direct HTTP MCP URLs. '
-      + 'Use `brud connect claude-code --url <url>` for Claude Code (.mcp.json), or `brud connect claude` (without --url) for stdio.';
-    if (flagOn(args, 'json')) {
-      io.out(`${JSON.stringify({ ok: false, client, message })}\n`);
-    } else {
-      io.err(`${message}\n`);
-    }
-    return 1;
-  }
-
   mkdirSync(dirname(targetPath), { recursive: true });
 
   let backupPath: string | undefined;
@@ -143,7 +135,20 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
     }
   }
 
-  if (httpUrl) {
+  if (httpUrl && client === 'claude') {
+    const stdioCmd = resolveStdioCommand(cwd);
+    mcpServers[serverName] = {
+      command: stdioCmd.command,
+      args: [
+        ...stdioCmd.prefixArgs,
+        'mcp',
+        '--url',
+        httpUrl,
+        '--home',
+        brudHome,
+      ],
+    };
+  } else if (httpUrl) {
     mcpServers[serverName] = buildHttpEntry(client as Exclude<SupportedClient, 'claude'>, httpUrl, embeddedToken);
   } else {
     const stdioCmd = resolveStdioCommand(cwd);
@@ -179,7 +184,7 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
       `${JSON.stringify({
         ok: true,
         client,
-        mode: httpUrl ? 'http' : 'stdio',
+        mode: httpUrl ? (client === 'claude' ? 'relay' : 'http') : 'stdio',
         serverName,
         configPath: targetPath,
         ...(httpUrl ? { url: httpUrl, tokenConfigured: Boolean(embeddedToken), tokenFile: resolvedTokenFile } : {}),
@@ -187,8 +192,11 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
       })}\n`,
     );
   } else {
-    io.out(`Connected ${client} to BrudOS MCP (${serverName}, ${httpUrl ? 'http' : 'stdio'}).\nConfig: ${targetPath}\n`);
-    if (httpUrl) {
+    const modeLabel = httpUrl ? (client === 'claude' ? 'stdio-to-http relay' : 'http') : 'stdio';
+    io.out(`Connected ${client} to BrudOS MCP (${serverName}, ${modeLabel}).\nConfig: ${targetPath}\n`);
+    if (httpUrl && client === 'claude') {
+      io.out('Quit and reopen Claude Desktop to load the updated MCP server.\n');
+    } else if (httpUrl) {
       if (embeddedToken) {
         io.out(`Restart ${client} to connect.\n`);
       } else {

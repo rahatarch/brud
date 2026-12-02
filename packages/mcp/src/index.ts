@@ -45,3 +45,8 @@ export {
   type ServeMcpHttpHandle,
   type ServeMcpHttpOptions,
 } from './httpServer.js';
+export {
+  startStdioHttpRelay,
+  type StdioHttpRelayHandle,
+  type StdioHttpRelayOptions,
+} from './httpRelay.js';

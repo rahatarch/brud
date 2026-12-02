@@ -90,12 +90,24 @@ describe('brud connect', () => {
       };
       assert.equal(fallbackParsed.mcpServers.brud.headers.Authorization, 'Bearer ${BRUD_MCP_TOKEN}');
 
+      const desktopConfigFile = join(dir, 'claude_desktop_config.json');
       const desktopCode = await main(
-        ['connect', 'claude', '--url', 'http://127.0.0.1:4321/mcp'],
+        ['connect', 'claude', '--url', 'http://127.0.0.1:4321/mcp', '--home', join(dir, '.brud'), '--config-file', desktopConfigFile],
         io as never,
       );
-      assert.equal(desktopCode, 1);
-      assert.ok(stderr.includes('does not support direct HTTP'));
+      assert.equal(desktopCode, EXIT.ok, stderr);
+      const desktopParsed = JSON.parse(readFileSync(desktopConfigFile, 'utf8')) as {
+        mcpServers: { brud: { command: string; args: string[] } };
+      };
+      assert.ok(desktopParsed.mcpServers.brud.command.length > 0);
+      assert.deepEqual(desktopParsed.mcpServers.brud.args, [
+        ...(desktopParsed.mcpServers.brud.command === 'npx' ? ['@brud/cli'] : []),
+        'mcp',
+        '--url',
+        'http://127.0.0.1:4321/mcp',
+        '--home',
+        join(dir, '.brud'),
+      ]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
