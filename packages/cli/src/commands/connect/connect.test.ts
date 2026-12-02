@@ -202,7 +202,7 @@ describe('brud connect', () => {
     }
   });
 
-  it('resolves brud.cmd and node + cli.js properly for Windows stdio entries', () => {
+  it('resolves node + cli.js and brud.cmd properly for Windows stdio entries', () => {
     const dir = mkdtempSync(join(tmpdir(), 'brud-connect-win-'));
     const binDir = join(dir, 'node_modules', '.bin');
     const distDir = join(dir, 'dist');
@@ -213,15 +213,15 @@ describe('brud connect', () => {
       const cliJs = join(distDir, 'cli.js');
       writeFileSync(cliJs, '// cli entry\n');
 
-      // Without .bin/brud.cmd, cli.js on win32 uses process.execPath + [cliJs]
+      // Without installed @brud/cli, cli.js on win32 uses process.execPath + [cliJs]
       const viaNode = resolveStdioCommand(dir, 'win32', cliJs);
       assert.equal(viaNode.command, process.execPath);
       assert.deepEqual(viaNode.prefixArgs, [cliJs]);
 
-      // With .bin/brud.cmd present, win32 resolves brud.cmd
+      // With .bin/brud.cmd present and non-.js argv1, win32 resolves brud.cmd
       const brudCmd = join(binDir, 'brud.cmd');
       writeFileSync(brudCmd, '@echo off\n');
-      const viaCmd = resolveStdioCommand(dir, 'win32', cliJs);
+      const viaCmd = resolveStdioCommand(dir, 'win32', undefined);
       assert.equal(viaCmd.command, brudCmd);
       assert.deepEqual(viaCmd.prefixArgs, []);
     } finally {

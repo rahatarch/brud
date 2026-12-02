@@ -40,8 +40,14 @@ test('brud connect writes absolute binary and --config paths that work from anot
   const entry = parsed.mcpServers?.['test-app'];
   assert.ok(entry, 'mcpServers["test-app"] should be created');
   assert.equal(isAbsolute(entry.command), true, 'command must be absolute');
-  assert.equal(entry.command, join(binDir, 'brud'));
+  const expectedPrefix = process.platform === 'win32' ? [distCli] : [];
+  if (process.platform === 'win32') {
+    assert.equal(entry.command, process.execPath);
+  } else {
+    assert.equal(entry.command, join(binDir, 'brud'));
+  }
   assert.deepEqual(entry.args, [
+    ...expectedPrefix,
     'mcp',
     '--config',
     mcpConfigPath,
@@ -50,11 +56,13 @@ test('brud connect writes absolute binary and --config paths that work from anot
     '--client',
     'claude',
   ]);
-  assert.equal(isAbsolute(entry.args[2]), true, '--config must be absolute');
-  assert.equal(isAbsolute(entry.args[4]), true, '--home must be absolute');
+  const configArgIndex = entry.args.indexOf('--config') + 1;
+  const homeArgIndex = entry.args.indexOf('--home') + 1;
+  assert.equal(isAbsolute(entry.args[configArgIndex]), true, '--config must be absolute');
+  assert.equal(isAbsolute(entry.args[homeArgIndex]), true, '--home must be absolute');
 
   // Verify the generated entry executes cleanly when launched from a different cwd (/tmp)
-  const check = spawnSync(entry.command, ['mcp', '--help'], {
+  const check = spawnSync(entry.command, [...expectedPrefix, 'mcp', '--help'], {
     cwd: tmpdir(),
     encoding: 'utf8',
   });

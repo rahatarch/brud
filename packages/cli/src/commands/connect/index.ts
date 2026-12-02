@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { flagOn, flagText, UsageError, type FlagSpec, type ParsedArgs } from '../../core/args.js';
@@ -16,22 +16,45 @@ export function resolveStdioCommand(
   platform = process.platform,
   argv1 = process.argv[1],
 ): { readonly command: string; readonly prefixArgs: readonly string[] } {
-  const candidates = platform === 'win32'
-    ? [join(cwd, 'node_modules', '.bin', 'brud.cmd'), join(cwd, 'node_modules', '.bin', 'brud')]
-    : [join(cwd, 'node_modules', '.bin', 'brud')];
-  for (const localBin of candidates) {
-    if (existsSync(localBin)) {
-      return { command: resolve(localBin), prefixArgs: [] };
+  if (platform === 'win32') {
+    const installedCliJs = join(cwd, 'node_modules', '@brud', 'cli', 'dist', 'cli.js');
+    if (existsSync(installedCliJs)) {
+      return { command: process.execPath, prefixArgs: [resolve(installedCliJs)] };
     }
+    const localBin = join(cwd, 'node_modules', '.bin', 'brud');
+    if (existsSync(localBin)) {
+      try {
+        const target = realpathSync(localBin);
+        if (target.endsWith('.js')) {
+          return { command: process.execPath, prefixArgs: [target] };
+        }
+      } catch {
+        // Fall through
+      }
+    }
+    if (argv1 && existsSync(argv1)) {
+      const resolvedArgv = resolve(argv1);
+      if (resolvedArgv.endsWith('.js')) {
+        return { command: process.execPath, prefixArgs: [resolvedArgv] };
+      }
+      if (resolvedArgv.endsWith('brud.cmd') || resolvedArgv.endsWith('brud.exe')) {
+        return { command: resolvedArgv, prefixArgs: [] };
+      }
+    }
+    const localCmd = join(cwd, 'node_modules', '.bin', 'brud.cmd');
+    if (existsSync(localCmd)) {
+      return { command: resolve(localCmd), prefixArgs: [] };
+    }
+    return { command: 'npx', prefixArgs: ['@brud/cli'] };
+  }
+
+  const localBin = join(cwd, 'node_modules', '.bin', 'brud');
+  if (existsSync(localBin)) {
+    return { command: resolve(localBin), prefixArgs: [] };
   }
   if (argv1 && existsSync(argv1)) {
     const resolvedArgv = resolve(argv1);
-    if (resolvedArgv.endsWith('cli.js')) {
-      return platform === 'win32'
-        ? { command: process.execPath, prefixArgs: [resolvedArgv] }
-        : { command: resolvedArgv, prefixArgs: [] };
-    }
-    if (resolvedArgv.endsWith('brud') || resolvedArgv.endsWith('brud.cmd') || resolvedArgv.endsWith('brud.exe')) {
+    if (resolvedArgv.endsWith('cli.js') || resolvedArgv.endsWith('brud')) {
       return { command: resolvedArgv, prefixArgs: [] };
     }
   }
