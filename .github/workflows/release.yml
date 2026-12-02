@@ -114,7 +114,9 @@ jobs:
           cargo publish --manifest-path crates/brud-daemon-client/Cargo.toml --dry-run
       - name: Pack the tarballs (once; these exact files are tested and published)
         if: needs.verify.outputs.adopt != 'true'
-        run: node scripts/release/pack.mjs --out dist-release
+        run: |
+          node scripts/release/pack.mjs --out dist-release
+          cp crates/brud-sdk/target/package/brud-sdk-*.crate crates/brud-daemon-client/target/package/brud-daemon-client-*.crate dist-release/
       - name: Fetch the already-published tarballs (every package is on npm already)
         if: needs.verify.outputs.adopt == 'true'
         run: node scripts/release/pack.mjs --from-registry "${{ needs.verify.outputs.version }}" --out dist-release
@@ -260,7 +262,8 @@ jobs:
           fi
           flags=(--verify-tag --draft --title "BrudOS $VERSION" --notes-file release-body.md)
           if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); else flags+=(--latest); fi
-          assets=(dist-release/*.tgz dist-release/SHA256SUMS dist-release/release-manifest.json)
+          shopt -s nullglob
+          assets=(dist-release/*.tgz dist-release/*.crate dist-release/SHA256SUMS dist-release/release-manifest.json)
           gh release create "$TAG" "${flags[@]}" "${assets[@]}"
           want=${#assets[@]}
           have=$(gh release view "$TAG" --json assets --jq '.assets | length')
