@@ -40,7 +40,7 @@ Giving an AI raw access to your app is risky: a single mistake or bad prompt can
 
 ## Quick start
 
-Get a working result in under 10 minutes—without downloading files, installing packages, or writing boilerplate yourself.
+Get a working result in minutes—without downloading files, installing packages, or writing boilerplate yourself.
 
 Just copy and paste one of the prompts below into your AI assistant (Cursor, Claude, Windsurf, or ChatGPT), replacing the bracketed part with your own idea:
 
@@ -84,7 +84,8 @@ Projects built with BrudOS by the community:
     </td>
     <td>
       <h3><a href="https://github.com/twaseenmustafa/Finance">Finance</a></h3>
-      <p>A community-built finance application powered by BrudOS.</p>
+      <p>A local-first personal finance app that runs on your own computer—use it in the browser, let Claude access it over MCP, and get recaps on Telegram.</p>
+      <p><strong>Demonstrates:</strong> Shared human (browser UI) and AI (Claude via MCP) access to budgets, wallets, projects, and activity tracking.</p>
       <p>Built by <a href="https://github.com/twaseenmustafa">@twaseenmustafa</a></p>
       <a href="https://github.com/twaseenmustafa/Finance">View repository →</a>
     </td>
@@ -119,7 +120,7 @@ Prebuilt sandbox binaries are included for Linux (x64, arm64), macOS (x64, arm64
 <details>
 <summary><strong>Do I need to rebuild my app around AI to use BrudOS?</strong></summary>
 
-No. BrudOS is designed to wrap the features you already have. Your existing application logic stays as it is, and you expose only the capabilities you want AI agents or plugins to use.
+No. BrudOS is designed to wrap the features you already have. Your existing application features stay as they are, and you expose only the ones you want AI agents or plugins to use.
 
 </details>
 
