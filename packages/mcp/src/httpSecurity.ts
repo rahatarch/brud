@@ -1,5 +1,7 @@
+import { execFileSync } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { userInfo } from 'node:os';
 import { dirname } from 'node:path';
 
 export function constantTimeEquals(a: string, b: string): boolean {
@@ -34,22 +36,34 @@ export function hasBearerToken(authHeader: string | undefined, expectedToken: st
   return constantTimeEquals(authHeader.slice('Bearer '.length).trim(), expectedToken);
 }
 
+export function restrictOwnerFilePermissions(filePath: string): void {
+  if (process.platform === 'win32') {
+    const username = process.env.USERNAME || userInfo().username;
+    const principal = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${username}` : username;
+    execFileSync('icacls', [filePath, '/inheritance:r', '/grant:r', `${principal}:(R,W)`], {
+      stdio: 'ignore',
+    });
+    return;
+  }
+  chmodSync(filePath, 0o600);
+}
+
 export function writeOwnerTokenFile(tokenPath: string): string {
   const token = randomBytes(32).toString('hex');
   mkdirSync(dirname(tokenPath), { recursive: true, mode: 0o700 });
   writeFileSync(tokenPath, `${token}\n`, { encoding: 'utf8', mode: 0o600 });
-  chmodSync(tokenPath, 0o600);
+  restrictOwnerFilePermissions(tokenPath);
   return token;
 }
 
 /**
- * Reuses an existing non-empty `0600` token file across restarts, or creates one.
+ * Reuses an existing non-empty owner-only token file across restarts, or creates one.
  */
 export function loadOrCreateOwnerTokenFile(tokenPath: string): string {
   if (existsSync(tokenPath)) {
     const existing = readFileSync(tokenPath, 'utf8').trim();
     if (existing.length > 0) {
-      chmodSync(tokenPath, 0o600);
+      restrictOwnerFilePermissions(tokenPath);
       return existing;
     }
   }

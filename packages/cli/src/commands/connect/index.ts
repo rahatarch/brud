@@ -1,4 +1,4 @@
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { flagOn, flagText, UsageError, type FlagSpec, type ParsedArgs } from '../../core/args.js';
@@ -11,14 +11,29 @@ export const CONNECT_FLAGS: FlagSpec = {
   value: ['home', 'name', 'config-file', 'url', 'token-file', 'config'],
 };
 
-function resolveStdioCommand(cwd = process.cwd()): { readonly command: string; readonly prefixArgs: readonly string[] } {
-  const localBin = join(cwd, 'node_modules', '.bin', process.platform === 'win32' ? 'brud.cmd' : 'brud');
-  if (existsSync(localBin)) {
-    return { command: resolve(localBin), prefixArgs: [] };
+export function resolveStdioCommand(
+  cwd = process.cwd(),
+  platform = process.platform,
+  argv1 = process.argv[1],
+): { readonly command: string; readonly prefixArgs: readonly string[] } {
+  const candidates = platform === 'win32'
+    ? [join(cwd, 'node_modules', '.bin', 'brud.cmd'), join(cwd, 'node_modules', '.bin', 'brud')]
+    : [join(cwd, 'node_modules', '.bin', 'brud')];
+  for (const localBin of candidates) {
+    if (existsSync(localBin)) {
+      return { command: resolve(localBin), prefixArgs: [] };
+    }
   }
-  const argvBin = process.argv[1];
-  if (argvBin && existsSync(argvBin) && (argvBin.endsWith('cli.js') || argvBin.endsWith('brud'))) {
-    return { command: resolve(argvBin), prefixArgs: [] };
+  if (argv1 && existsSync(argv1)) {
+    const resolvedArgv = resolve(argv1);
+    if (resolvedArgv.endsWith('cli.js')) {
+      return platform === 'win32'
+        ? { command: process.execPath, prefixArgs: [resolvedArgv] }
+        : { command: resolvedArgv, prefixArgs: [] };
+    }
+    if (resolvedArgv.endsWith('brud') || resolvedArgv.endsWith('brud.cmd') || resolvedArgv.endsWith('brud.exe')) {
+      return { command: resolvedArgv, prefixArgs: [] };
+    }
   }
   return { command: 'npx', prefixArgs: ['@brud/cli'] };
 }
@@ -253,7 +268,8 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
   const next = { ...existing, mcpServers };
   writeFileSync(targetPath, `${JSON.stringify(next, null, 2)}\n`, { encoding: 'utf8', ...(embeddedToken ? { mode: 0o600 } : {}) });
   if (embeddedToken) {
-    chmodSync(targetPath, 0o600);
+    const mcpModule = await import('@brud/mcp');
+    mcpModule.restrictOwnerFilePermissions(targetPath);
   }
 
   if (flagOn(args, 'json')) {

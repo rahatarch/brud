@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { main, EXIT } from '../../index.js';
+import { resolveStdioCommand } from './index.js';
 
 describe('brud connect', () => {
   it('creates timestamped .bak backups and never overwrites existing backups', async () => {
@@ -196,6 +197,33 @@ describe('brud connect', () => {
       assert.equal(code4, EXIT.ok, run4.state.stderr);
       const after4 = JSON.parse(readFileSync(fallbackCfg, 'utf8')) as { mcpServers: Record<string, unknown> };
       assert.ok(after4.mcpServers.brud, 'Expected fallback key "brud" when no brud.mcp.json exists');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('resolves brud.cmd and node + cli.js properly for Windows stdio entries', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'brud-connect-win-'));
+    const binDir = join(dir, 'node_modules', '.bin');
+    const distDir = join(dir, 'dist');
+    mkdirSync(binDir, { recursive: true });
+    mkdirSync(distDir, { recursive: true });
+
+    try {
+      const cliJs = join(distDir, 'cli.js');
+      writeFileSync(cliJs, '// cli entry\n');
+
+      // Without .bin/brud.cmd, cli.js on win32 uses process.execPath + [cliJs]
+      const viaNode = resolveStdioCommand(dir, 'win32', cliJs);
+      assert.equal(viaNode.command, process.execPath);
+      assert.deepEqual(viaNode.prefixArgs, [cliJs]);
+
+      // With .bin/brud.cmd present, win32 resolves brud.cmd
+      const brudCmd = join(binDir, 'brud.cmd');
+      writeFileSync(brudCmd, '@echo off\n');
+      const viaCmd = resolveStdioCommand(dir, 'win32', cliJs);
+      assert.equal(viaCmd.command, brudCmd);
+      assert.deepEqual(viaCmd.prefixArgs, []);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

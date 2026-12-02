@@ -1,7 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { bootKernel, provisionIdentityRegistryStorage } from '@brud/kernel';
 import { Client } from '@modelcontextprotocol/client';
@@ -87,7 +88,22 @@ describe('serveMcpHttp Streamable HTTP conformance with @modelcontextprotocol/cl
       assert.ok(handle.url.endsWith('/mcp'));
       const token = readFileSync(handle.tokenPath, 'utf8').trim();
       assert.ok(token.length >= 32);
-      assert.equal(statSync(handle.tokenPath).mode & 0o777, 0o600);
+      if (process.platform === 'win32') {
+        const aclOut = execFileSync('icacls', [handle.tokenPath], { encoding: 'utf8' });
+        const username = (process.env.USERNAME || userInfo().username).toLowerCase();
+        const aceLines = aclOut
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter((l) => l.includes(':(') || l.includes(':\\'));
+        const principalLines = aceLines.filter((l) => l.includes(':('));
+        assert.ok(principalLines.length >= 1, `Expected at least one ACE line, got:\n${aclOut}`);
+        for (const line of principalLines) {
+          assert.ok(line.toLowerCase().includes(username), `Unexpected non-owner ACE on Windows token file: ${line}`);
+        }
+        assert.ok(!/everyone|builtin\\users|authenticated users/i.test(aclOut), `Inherited group ACE still present:\n${aclOut}`);
+      } else {
+        assert.equal(statSync(handle.tokenPath).mode & 0o777, 0o600);
+      }
 
       // Missing/wrong token -> 401
       const noAuth = await fetch(handle.url, { method: 'POST', body: '{}' });

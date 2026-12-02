@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { bootKernel, provisionIdentityRegistryStorage } from '@brud/kernel';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
@@ -83,7 +84,7 @@ describe('Stdio-to-Streamable-HTTP relay (startStdioHttpRelay)', () => {
       },
     });
 
-    const relayEntry = resolve(import.meta.dirname, '../../dist/index.js');
+    const relayEntry = pathToFileURL(resolve(import.meta.dirname, '../../dist/index.js')).href;
     const runnerScript = `
       import { startStdioHttpRelay } from ${JSON.stringify(relayEntry)};
       const relay = await startStdioHttpRelay({ url: ${JSON.stringify(httpHandle.url)}, home: ${JSON.stringify(home)}, appName: 'Cresco' });
@@ -151,7 +152,7 @@ describe('Stdio-to-Streamable-HTTP relay (startStdioHttpRelay)', () => {
   it('prints clear stderr message and exits cleanly when app is not running (no token/stdout leak)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'brud-mcp-relay-down-'));
     const home = join(dir, '.brud');
-    const relayEntry = resolve(import.meta.dirname, '../../dist/index.js');
+    const relayEntry = pathToFileURL(resolve(import.meta.dirname, '../../dist/index.js')).href;
     const script = `
       import { startStdioHttpRelay } from ${JSON.stringify(relayEntry)};
       const relay = await startStdioHttpRelay({ url: 'http://127.0.0.1:1/mcp', home: ${JSON.stringify(home)}, appName: 'Cresco' });

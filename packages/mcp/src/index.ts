@@ -36,6 +36,7 @@ export {
 } from './server.js';
 export {
   loadOrCreateOwnerTokenFile,
+  restrictOwnerFilePermissions,
   rotateOwnerTokenFile,
   writeOwnerTokenFile,
 } from './httpSecurity.js';

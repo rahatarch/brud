@@ -108,4 +108,5 @@ The internal reason (for example, `PERMISSION_DENIED` for a missing capability) 
 ## Scope & Security Notice
 
 - `@brud/mcp` is **local, single-user only** (bound to `127.0.0.1` with an owner-only bearer token). Do not expose it to untrusted networks or shared multi-user deployments until per-user identity mapping is implemented.
+- On Linux and macOS, token files are created with mode `0600` (owner read/write only). On Windows, where POSIX mode bits do not restrict NTFS access, BrudOS removes inherited permissions and restricts the file ACL to the current user (`icacls /inheritance:r /grant:r <user>:(R,W)`).
 - Port and bearer token are persisted under your app's `.brud/` folder so client configs keep working across restarts. Rotate the token explicitly with `npx brud mcp --rotate-token --home .brud`.
