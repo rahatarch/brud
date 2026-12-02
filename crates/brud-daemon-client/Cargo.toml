@@ -1,0 +1,18 @@
+[package]
+name = "brud-daemon-client"
+version = "0.0.2"
+edition = "2021"
+license = "Apache-2.0"
+description = "Rust client for connecting to and calling BrudOS daemon instances over Noise-encrypted local sockets"
+repository = "https://github.com/rahatarch/brud"
+homepage = "https://github.com/rahatarch/brud/tree/main/docs-next/08-rust"
+readme = "README.md"
+
+[dependencies]
+chacha20poly1305 = "0.10"
+hmac = "0.12"
+rand_core = { version = "0.6", features = ["getrandom"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+x25519-dalek = { version = "2", features = ["static_secrets"] }
