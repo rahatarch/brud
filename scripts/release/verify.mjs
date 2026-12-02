@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Pre-flight checks for a release. Runs locally and as the first CI job.
 //   node scripts/release/verify.mjs [--version X] [--tag vX] [--ci] [--github-output file]
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ROOT, parseArgs } from './lib/args.mjs';
 import { git, failIfAny, run } from './lib/exec.mjs';
 import { checkVersions, loadCore, publishOrder } from './lib/packages.mjs';
@@ -17,6 +18,15 @@ const vProblems = checkVersions(ROOT, { version, tag });
 problems.push(...vProblems);
 const core = loadCore(ROOT);
 const expected = version ?? core[0].json.version;
+
+const cargoPath = join(ROOT, 'crates', 'brud-sdk', 'Cargo.toml');
+if (existsSync(cargoPath)) {
+  const cargo = readFileSync(cargoPath, 'utf8');
+  const verMatch = cargo.match(/^version\s*=\s*"([^"]+)"/m);
+  if (!verMatch || verMatch[1] !== expected) {
+    problems.push(`crates/brud-sdk/Cargo.toml version is "${verMatch?.[1] ?? 'missing'}", expected "${expected}"`);
+  }
+}
 
 try {
   publishOrder(core);
