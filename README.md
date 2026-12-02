@@ -20,7 +20,7 @@
 [![Supported platforms: Linux, macOS, and Windows](https://img.shields.io/badge/Linux%20%7C%20macOS%20%7C%20Windows-4493F8?style=flat-square)](#packages)
 [![Status: beta](https://img.shields.io/badge/status-beta-orange?style=flat-square)](https://github.com/rahatarch/brud/releases)
 
-[Quick start](#quick-start) · [Why BrudOS](#why-brudos) · [Supported languages](#supported-languages) · [Pre-built capabilities](#pre-built-capabilities) · [Community builds](#community-builds) · [Run in the background](#run-in-the-background) · [Packages](#packages) · [FAQ](#faq) · [Documentation](#documentation)
+[Quick start](#quick-start) · [Why BrudOS](#why-brudos) · [Supported languages](#supported-languages) · [Pre-built capabilities](#pre-built-capabilities) · [Built with BrudOS](#built-with-brudos) · [Community builds](#community-builds) · [Run in the background](#run-in-the-background) · [Packages](#packages) · [FAQ](#faq) · [Documentation](#documentation)
 
 <code>npm install @brud/kernel @brud/sdk</code>
 
@@ -102,6 +102,26 @@ You can paste this prompt into your AI assistant to wire up any installed pre-bu
 Read the documentation inside node_modules/@brud/ for the pre-built package I just installed,
 then wire it into my app following its AI Agent Guide and verify it works end-to-end.
 ```
+
+## Built with BrudOS
+
+<table>
+  <tr>
+    <td width="320" align="center" valign="top">
+      <a href="https://cresco.akkharlabs.com/">
+        <img src="docs/assets/cresco-ui.png" width="300" alt="Cresco Financial Dashboard" />
+      </a>
+    </td>
+    <td valign="top">
+      <h3><a href="https://cresco.akkharlabs.com/">Cresco</a></h3>
+      <p><em>"We built it once—the way we always built software. BrudOS made it AI-compatible."</em></p>
+      <p>A full multi-user, multi-currency (<strong>BDT</strong> &amp; <strong>USD</strong>) financial and project management platform built by the BrudOS creator (<a href="https://github.com/rahatarch">Rahat Hasan</a>).</p>
+      <p><strong>Includes:</strong> Multi-currency accounts and transfers, income and expense tracking with customizable public/private splits, client directory and multi-channel contacts, milestone-tracked projects, PDF invoicing, savings goals, and CSV/JSON ledger exports.</p>
+      <p><strong>Powered by BrudOS:</strong> An AI Financial Assistant streams answers and logs earnings, expenses, clients, projects, and invoices from natural language—while BrudOS enforces strict multi-user isolation, private income split rules, custom AI preset keys, and per-user AI usage limits.</p>
+      <a href="https://cresco.akkharlabs.com/">Try live demo →</a>
+    </td>
+  </tr>
+</table>
 
 ## Community builds
 
