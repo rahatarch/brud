@@ -40,9 +40,20 @@ export function restrictOwnerFilePermissions(filePath: string): void {
   if (process.platform === 'win32') {
     const username = process.env.USERNAME || userInfo().username;
     const principal = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${username}` : username;
-    execFileSync('icacls', [filePath, '/inheritance:r', '/grant:r', `${principal}:(R,W)`], {
-      stdio: 'ignore',
-    });
+    execFileSync(
+      'icacls',
+      [
+        filePath,
+        '/inheritance:r',
+        '/remove', '*S-1-5-18', // NT AUTHORITY\SYSTEM
+        '/remove', '*S-1-5-32-544', // BUILTIN\Administrators
+        '/remove', '*S-1-5-32-545', // BUILTIN\Users
+        '/remove', '*S-1-1-0', // Everyone
+        '/remove', '*S-1-5-11', // Authenticated Users
+        '/grant:r', `${principal}:(R,W)`,
+      ],
+      { stdio: 'ignore' },
+    );
     return;
   }
   chmodSync(filePath, 0o600);
