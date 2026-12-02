@@ -119,7 +119,7 @@ then wire it into my app following its AI Agent Guide and verify it works end-to
 
 We run a small, curated Discord server (~50 active builders) for people actively building apps, extensions, or contributing to BrudOS. Working builds shared in `#showcase` are featured under [Community builds](docs/community-builds.md).
 
-To request an invite, message **`rahatarch`** on Discord (or [open an issue](https://github.com/rahatarch/brud/issues)) with a quick note on what you're building.
+To request an invite, message [**`rahatarch`**](https://discord.com/users/1198275131152285698) on Discord (or [open an issue](https://github.com/rahatarch/brud/issues)) with a quick note on what you're building.
 
 ## Run in the background
 
