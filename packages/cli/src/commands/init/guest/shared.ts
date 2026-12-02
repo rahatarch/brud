@@ -1,9 +1,9 @@
 import { readOwnPackage } from '../../../core/project.js';
 
 /** The language a guest project is scaffolded in. */
-export type GuestLang = 'as' | 'js' | 'ts';
+export type GuestLang = 'as' | 'js' | 'ts' | 'rust';
 
-export const GUEST_LANGS: readonly GuestLang[] = ['as', 'js', 'ts'];
+export const GUEST_LANGS: readonly GuestLang[] = ['as', 'js', 'ts', 'rust'];
 
 /** Files every guest project has, whatever its language. */
 export function commonFiles(name: string, readme: string): Record<string, string> {

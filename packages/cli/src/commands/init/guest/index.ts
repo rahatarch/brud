@@ -9,9 +9,15 @@ import { installDependencies, wantsInstall } from '../install.js';
 import { initTarget } from '../target.js';
 import { assemblyScriptFiles } from './assemblyscript.js';
 import { javaScriptFiles } from './javascript.js';
+import { rustFiles } from './rust.js';
 import { GUEST_LANGS, type GuestLang } from './shared.js';
 
-const LANGUAGE_NAMES: Readonly<Record<GuestLang, string>> = { as: 'AssemblyScript', js: 'JavaScript', ts: 'TypeScript' };
+const LANGUAGE_NAMES: Readonly<Record<GuestLang, string>> = {
+  as: 'AssemblyScript',
+  js: 'JavaScript',
+  ts: 'TypeScript',
+  rust: 'Rust',
+};
 
 function langOf(args: ParsedArgs): GuestLang {
   const lang = flagText(args, 'lang') ?? 'as';
@@ -24,7 +30,9 @@ function langOf(args: ParsedArgs): GuestLang {
 }
 
 function filesFor(name: string, lang: GuestLang): Record<string, string> {
-  return lang === 'as' ? assemblyScriptFiles(name) : javaScriptFiles(name, lang === 'ts');
+  if (lang === 'as') return assemblyScriptFiles(name);
+  if (lang === 'rust') return rustFiles(name);
+  return javaScriptFiles(name, lang === 'ts');
 }
 
 /**

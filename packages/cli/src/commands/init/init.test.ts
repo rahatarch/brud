@@ -138,5 +138,5 @@ test('init --guest --lang js|ts scaffold a project that packs, and a bad --lang 
     assert.match(packed.out, /Exposure tiny\.guest\.hello resolves only with tiny:read/u);
   }
 
-  assert.equal((await brud(project(t), ['init', 'x', '--guest', '--lang', 'rust'])).code, 2);
+  assert.equal((await brud(project(t), ['init', 'x', '--guest', '--lang', 'python'])).code, 2);
 });

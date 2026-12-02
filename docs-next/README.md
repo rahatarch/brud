@@ -30,6 +30,7 @@ Pick the row that sounds like you.
 | [`05-daemon/`](05-daemon/) | Run the daemon, connect a client, the wire protocol | Operator and client docs |
 | [`06-security/`](06-security/) | What BrudOS protects and what it does not | Explanation |
 | [`07-reference/`](07-reference/) | Cheat sheet, error codes, glossary, troubleshooting | Lookup |
+| [`08-rust/`](08-rust/) | Build, pack, and run BrudOS extensions in Rust | Guide & reference |
 | [`examples/`](examples/) | Every code sample used in these docs, runnable | Code |
 
 Two other sources sit beside these docs and are generated from the source code. Use them for exact type signatures:

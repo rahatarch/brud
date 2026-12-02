@@ -1,79 +1,90 @@
-//! Minimal, zero-dependency Rust SDK for BrudOS participants.
+//! Full Rust mirror of `@brud/sdk` (core, participant, and testing).
 
-/// Formats a successful `brud_invoke` JSON response: `{"ok":true,"value":<value_json>}`.
-pub fn ok_response(value_json: &str) -> String {
-    format!(r#"{{"ok":true,"value":{value_json}}}"#)
-}
+pub mod core;
+pub mod participant;
+pub mod testing;
 
-/// Formats an error `brud_invoke` JSON response: `{"ok":false,"error":{"code":"...","message":"..."}}`.
-pub fn err_response(code: &str, message: &str) -> String {
-    let esc_code = escape_json(code);
-    let esc_msg = escape_json(message);
-    format!(r#"{{"ok":false,"error":{{"code":"{esc_code}","message":"{esc_msg}"}}}}"#)
-}
-
-fn escape_json(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c => out.push(c),
-        }
-    }
-    out
-}
-
-/// Exports `brud_alloc`, `brud_free`, and `brud_invoke` for the BrudOS WASM cage.
-///
-/// The handler receives the raw JSON request `&str` and returns a JSON response `String`
-/// (typically built with `brud_sdk::ok_response` or `brud_sdk::err_response`).
-#[macro_export]
-macro_rules! export_brud_invoke {
-    ($handler:path) => {
-        #[no_mangle]
-        pub extern "C" fn brud_alloc(len: usize) -> *mut u8 {
-            let mut buf = Vec::<u8>::with_capacity(len);
-            let ptr = buf.as_mut_ptr();
-            std::mem::forget(buf);
-            ptr
-        }
-
-        #[no_mangle]
-        pub unsafe extern "C" fn brud_free(ptr: *mut u8, len: usize) {
-            if !ptr.is_null() && len > 0 {
-                drop(Vec::from_raw_parts(ptr, 0, len));
-            }
-        }
-
-        #[no_mangle]
-        pub unsafe extern "C" fn brud_invoke(ptr: *const u8, len: usize) -> u64 {
-            let slice = std::slice::from_raw_parts(ptr, len);
-            let req = std::str::from_utf8(slice).unwrap_or("");
-            let resp: String = $handler(req);
-            let bytes = resp.into_bytes();
-            let out_len = bytes.len() as u64;
-            let out_ptr = bytes.as_ptr() as u64;
-            std::mem::forget(bytes);
-            (out_ptr << 32) | (out_len & 0xffff_ffff)
-        }
-    };
-}
+pub use core::{
+    assert_major, assert_name, assert_plain_json, exposure_key, is_valid_name, SdkError,
+};
+pub use participant::{
+    by_capability, define_participant, err_response, ok_response, CallerContext, ExposureSpec,
+    ParticipantSpec, Scope,
+};
+pub use testing::{boot_kernel, boot_test_kernel, KernelHandle};
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn formats_ok_response() {
-        assert_eq!(ok_response(r#""hello""#), r#"{"ok":true,"value":"hello"}"#);
+    fn validates_dotted_names_and_majors() {
+        assert!(is_valid_name("acme.notes"));
+        assert!(is_valid_name("brud.settings.reader"));
+        assert!(!is_valid_name("notes"));
+        assert!(!is_valid_name("Acme.Notes"));
+        assert_eq!(exposure_key("acme.notes", 2), "acme.notes@2");
+        assert_eq!(assert_major(None, "test").unwrap(), 1);
+        assert!(assert_major(Some(0), "test").is_err());
     }
 
     #[test]
-    fn formats_and_escapes_err_response() {
+    fn defines_and_validates_participant_spec() {
+        let spec = define_participant(ParticipantSpec {
+            id: "acme.greeter",
+            description: "Says hello",
+            tier: "userland",
+            requests: &[("brud.db", 1)],
+            exposes: &[ExposureSpec {
+                name: "acme.greet",
+                version: 1,
+                scope: Scope::Any,
+            }],
+        });
+        assert!(spec.is_ok());
+
+        let bad = define_participant(ParticipantSpec {
+            id: "invalid",
+            description: "Bad id",
+            tier: "userland",
+            requests: &[],
+            exposes: &[],
+        });
+        assert_eq!(bad.unwrap_err().code, "SDK_DEFINITION_INVALID");
+    }
+
+    #[test]
+    fn gates_surfaces_by_capability() {
+        fn read_surface(_: &CallerContext) -> &'static str {
+            "read"
+        }
+        fn write_surface(_: &CallerContext) -> &'static str {
+            "write"
+        }
+
+        let no_caps = CallerContext {
+            identity: "a.b".into(),
+            caller_class: "participant".into(),
+            official: false,
+            capabilities: vec![],
+        };
+        assert!(by_capability(&no_caps, &[("notes:write", write_surface)], Some(read_surface)).is_none());
+
+        let with_cap = CallerContext {
+            identity: "a.b".into(),
+            caller_class: "participant".into(),
+            official: false,
+            capabilities: vec!["notes:write".into()],
+        };
+        assert_eq!(
+            by_capability(&with_cap, &[("notes:write", write_surface)], Some(read_surface)),
+            Some(vec!["read", "write"])
+        );
+    }
+
+    #[test]
+    fn formats_ok_and_escaped_err_responses() {
+        assert_eq!(ok_response(r#""hello""#), r#"{"ok":true,"value":"hello"}"#);
         assert_eq!(
             err_response("BAD_INPUT", "line1\n\"quoted\""),
             r#"{"ok":false,"error":{"code":"BAD_INPUT","message":"line1\n\"quoted\""}}"#

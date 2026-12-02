@@ -26,3 +26,7 @@ RELEASE_PLAYBOOK.local.md
 
 # Local Production Software Architect ledger
 .system/
+
+# Rust build artifacts
+target/
+Cargo.lock
