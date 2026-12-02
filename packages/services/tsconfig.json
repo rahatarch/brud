@@ -12,14 +12,11 @@
   },
   "include": [
     "ActionManager",
-    "BrudFileSystem",
     "BrudTools",
     "SettingsService",
     "TerminalService",
     "UniversalHistory",
-    "UtilityService",
-    "ValidationService",
-    "WorkspaceService"
+    "UtilityService"
   ],
   "exclude": [
     "dist",
