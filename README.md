@@ -56,8 +56,10 @@ Just copy and paste one of the prompts below into your AI assistant (Cursor, Cla
 
 ```text
 Download and extract https://github.com/rahatarch/brud/releases/download/docs-latest/brud-docs.zip
-into a temporary folder and read the BrudOS documentation (read ALL of 02-getting-started,
-especially own-a-kind-and-route-text.md).
+into a temporary folder and read the BrudOS documentation in this order:
+1. AI-AGENT-GUIDE.md (follow the "When to Use What" decision matrix)
+2. 01-introduction/prebuilt-components.md (reuse @brud/db or @brud/workspace instead of rebuilding them, and read their docs directly from node_modules/@brud/<package>/)
+3. ALL of 02-getting-started/ (especially own-a-kind-and-route-text.md) and 07-reference/cheat-sheet.md
 Then install @brud/kernel and @brud/sdk, and wrap [my existing feature, e.g. "my user-lookup function"]
 directly by importing/reusing it—do NOT duplicate its logic into a new file.
 Define a Brud Kind and Operation so an AI agent can discover and route commands to it
@@ -69,8 +71,10 @@ and explain the result to me in plain English—with zero internal jargon.
 
 ```text
 Download and extract https://github.com/rahatarch/brud/releases/download/docs-latest/brud-docs.zip
-into a temporary folder and read the BrudOS documentation (read ALL of 02-getting-started,
-especially own-a-kind-and-route-text.md).
+into a temporary folder and read the BrudOS documentation in this order:
+1. AI-AGENT-GUIDE.md (follow the "When to Use What" decision matrix)
+2. 01-introduction/prebuilt-components.md (reuse @brud/db or @brud/workspace instead of rebuilding them, and read their docs directly from node_modules/@brud/<package>/)
+3. ALL of 02-getting-started/ (especially own-a-kind-and-route-text.md), 07-reference/cheat-sheet.md, and 08-rust/ if building in Rust
 Initialize a new Node.js 22+ project, install @brud/kernel and @brud/sdk, and build
 [what I want to build, e.g. "a mini Cursor / Copilot local web app where I can enter my own API Key, Provider, Model, and Prompt"].
 Wire up real agentic capabilities (like reading/writing workspace files and running safe actions)
