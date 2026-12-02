@@ -94,8 +94,9 @@ Do not introduce undisclosed data collection, unauthorized external communicatio
 
 ### Issue & Branch Policy
 
-- **Code and workflow changes** (`packages/`, `crates/`, `scripts/`, `.github/workflows/`): open or reference a GitHub Issue first, implement the change on a dedicated branch (`feat/...`, `fix/...`, `build/...`, `ci/...`), open a Pull Request linked with `Closes #<issue>`, and merge only after CI checks pass.
-- **Small documentation, showcase, or typo updates:** may use a PR or be committed directly to `main`.
+- **Never commit directly to `main`.** Every change—code, build, workflow, or documentation—must go through a dedicated branch (`feat/...`, `fix/...`, `docs/...`, `build/...`, `ci/...`) and a Pull Request.
+- **Code and workflow changes** (`packages/`, `crates/`, `scripts/`, `.github/workflows/`): open or reference a GitHub Issue first, link the PR with `Closes #<issue>`, and merge only after CI checks pass.
+- **Documentation, showcase, or typo updates:** still use a dedicated branch and Pull Request, and merge only after CI checks pass.
 
 Before submitting a pull request:
 
