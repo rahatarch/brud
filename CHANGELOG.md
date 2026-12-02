@@ -1,8 +1,22 @@
 # Changelog
 
-All notable changes to BrudOS (`@brud/kernel`, `@brud/sdk`, `@brud/daemon` and `@brud/protocol`, released together at one version) are listed here. For the Brud CLI (`@brud/cli`), see [packages/cli/CHANGELOG.md](packages/cli/CHANGELOG.md). The full notes for each release, with checksums and the attached tarballs, are on [GitHub Releases](https://github.com/rahatarch/brud/releases).
+All notable changes to BrudOS (`@brud/kernel`, `@brud/sdk`, `@brud/daemon`, `@brud/protocol`, `brud-sdk`, and `brud-daemon-client`, released together at one version) are listed here. For the Brud CLI (`@brud/cli`), see [packages/cli/CHANGELOG.md](packages/cli/CHANGELOG.md). The full notes for each release, with checksums and the attached tarballs, are on [GitHub Releases](https://github.com/rahatarch/brud/releases).
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - 2026-12-02
+
+### Added
+- **rust:** Added `brud-sdk`, a zero-dependency Rust crate matching `@brud/sdk` for building sandboxed WebAssembly and native extensions, along with Rust developer guides in `docs-next/08-rust/`.
+- **rust:** Added `brud-daemon-client`, a Rust client crate that handles local socket verification, encrypted connections, automatic daemon startup, and kernel calls so Rust host apps can use both JavaScript/TypeScript and WebAssembly extensions.
+- **daemon:** Added `tieLifetimeToClient` and `--parent-pid` support so a background daemon exits automatically when the host application that started it closes or crashes.
+- **release:** Included the root `package.json`, `brud-sdk`, and `brud-daemon-client` in the core release checks and automated crates.io publishing.
+
+### Fixed
+- **kernel:** Fixed method calls on resolved APIs counting twice against the per-window call limit; each method call now counts once while keeping all permission and expiry checks intact.
+
+### Security
+- **kernel:** Sealed all bundled extensions in `createSeal`—not only official ones—and enforced their declared `official` status on boot and reload, protecting bundled third-party extensions from disk tampering or unauthorized promotion (`SEAL_VIOLATION`).
 
 ## [0.0.2] - 2026-11-23
 
@@ -44,5 +58,6 @@ The first public release.
 - **daemon:** A local background host that boots kernels on request and serves them over an authenticated, encrypted local connection, with separate `ui` and `ai` caller tiers.
 - **protocol:** The shared message types, method names and error codes (protocol version 1.0.0) used by the daemon and its clients.
 
+[0.1.0]: https://github.com/rahatarch/brud/releases/tag/v0.1.0
 [0.0.2]: https://github.com/rahatarch/brud/releases/tag/v0.0.2
 [0.0.1]: https://github.com/rahatarch/brud/releases/tag/v0.0.1
