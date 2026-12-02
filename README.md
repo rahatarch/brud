@@ -101,12 +101,12 @@ Projects built with BrudOS by the community:
 
 <table>
   <tr>
-    <td width="110" align="center">
-      <a href="https://github.com/twaseenmustafa">
-        <img src="docs/assets/twaseenmustafa.png" width="88" alt="twaseenmustafa" />
+    <td width="240" align="center" valign="top">
+      <a href="https://github.com/twaseenmustafa/Finance">
+        <img src="docs/assets/finance-ui.jpg" width="220" alt="Finance interface" />
       </a>
     </td>
-    <td>
+    <td valign="top">
       <h3><a href="https://github.com/twaseenmustafa/Finance">Finance</a></h3>
       <p>A local-first personal finance app that runs on your own computer—use it in the browser, let Claude access it over MCP, and get recaps on Telegram.</p>
       <p><strong>Demonstrates:</strong> Shared human (browser UI) and AI (Claude via MCP) access to budgets, wallets, projects, and activity tracking.</p>
