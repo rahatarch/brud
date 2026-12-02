@@ -154,7 +154,7 @@ jobs:
         run: node scripts/release/smoke.mjs --dir dist-release
 
   publish:
-    name: Publish to npm (needs approval)
+    name: Publish to npm and crates.io (needs approval)
     if: github.event_name == 'push'
     needs: [verify, package, smoke]
     runs-on: ubuntu-latest

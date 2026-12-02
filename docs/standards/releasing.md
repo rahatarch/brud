@@ -12,7 +12,7 @@ How a BrudOS release works end to end: what to run, what each step does, and how
 npm run release:prepare -- 0.0.2
 # 3. Push, wait for CI, merge to main. Then tag and push the tag:
 npm run release:tag -- 0.0.2 --push
-# 4. GitHub > Actions > Release: when the run waits at "Publish to npm", review and approve.
+# 4. GitHub > Actions > Release: when the run waits at "Publish to npm and crates.io", review and approve.
 ```
 
 That is all a human does: write the notes, run two commands, click Approve. Everything else is the workflow.
@@ -38,7 +38,7 @@ That is all a human does: write the notes, run two commands, click Approve. Ever
 | **Verify the release** | Tag name is a version; tag is annotated, points at the checked-out commit and is on `main`; all versions, ranges and the lockfile agree; notes are valid; no published GitHub Release already exists for the tag; works out whether the packages are already on npm. | No |
 | **Build, test and pack** | `npm ci`, build, kernel/SDK/daemon/CLI tests, `brud-sdk` and `brud-daemon-client` `cargo test` + `clippy` + `wasm32` build + `cargo publish --dry-run`, boundary and lint checks, then `npm pack` once. Attests build provenance. Uploads the tarballs as an artifact. | No |
 | **Smoke test** (Linux, macOS, Windows; Node 22 and 24) | Installs the packed tarballs into an empty project and boots them: versions, every cage binary against its pinned digest, scaffold a project, run its tests, `brud doctor`, `brud check`, `brud call`, and a call through a real daemon. | No |
-| **Publish to npm** | Waits for a human to approve (the `release` environment). Then publishes the same tarballs in dependency order with provenance, no stored token, and publishes `brud-sdk` and `brud-daemon-client` to crates.io using `CARGO_REGISTRY_TOKEN`. | **Yes** |
+| **Publish to npm and crates.io** | Waits for a human to approve (the `release` environment). Then publishes the same tarballs in dependency order with provenance, no stored token, and publishes `brud-sdk` and `brud-daemon-client` to crates.io using `CARGO_REGISTRY_TOKEN`. | **Yes** |
 | **Install from the registry** | Installs `@brud/*@<version>` from npm into an empty project and boots it again (retries for up to 4 minutes while the registry catches up). | No |
 | **Create the GitHub Release** | Builds the body (your notes plus generated Packages and Verification), creates a draft release, attaches the tarballs, `SHA256SUMS` and `release-manifest.json`, checks the asset count, then publishes it. | Release page |
 
@@ -117,7 +117,7 @@ npm run release:tag -- <version> --push
 
 ### At the approval step
 
-- The run shows **Waiting** at *Publish to npm*. Open it, click **Review deployments**, tick `release`, **Approve and deploy**.
+- The run shows **Waiting** at *Publish to npm and crates.io*. Open it, click **Review deployments**, tick `release`, **Approve and deploy**.
 - If nobody approves for a long time, GitHub eventually cancels the run (the limit is 30 days). Recreate the tag and run again.
 - You cannot approve your own run if *Prevent self-review* is on and you triggered it. With a single maintainer leave it off.
 
