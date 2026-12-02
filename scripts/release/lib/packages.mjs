@@ -14,7 +14,7 @@ export const writeJson = (file, value) => writeFileSync(file, `${JSON.stringify(
 /** Every workspace package.json (core, services, plugins, cli, ui...). */
 export function loadWorkspaceManifests(root) {
   const manifests = [];
-  const groups = ['packages', 'packages/services', 'packages/plugins'];
+  const groups = ['packages', 'packages/participants', 'packages/services', 'packages/plugins'];
   for (const group of groups) {
     const base = join(root, group);
     if (!existsSync(base)) continue;
