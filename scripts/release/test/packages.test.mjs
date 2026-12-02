@@ -32,8 +32,12 @@ test('a version mismatch is reported', () => {
   const j = JSON.parse(readFileSync(join(root, 'packages/sdk/package.json'), 'utf8'));
   j.version = '0.0.2';
   write('packages/sdk/package.json', j);
+  const rootPkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  rootPkg.version = '0.0.0';
+  write('package.json', rootPkg);
   const problems = checkVersions(root, { version: '0.0.1' });
   assert.ok(problems.some((p) => /@brud\/sdk: version is 0\.0\.2/.test(p)));
+  assert.ok(problems.some((p) => /package\.json version is 0\.0\.0/.test(p)));
 });
 
 test('a wrong tag, a stale range, and a stale contract are reported', () => {

@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, parseArgs } from './lib/args.mjs';
 import { git, failIfAny, run } from './lib/exec.mjs';
-import { CONTRACT_FILE, bumpManifest, checkVersions, loadCore, loadWorkspaceManifests, updateContract, writeJson } from './lib/packages.mjs';
+import { CONTRACT_FILE, bumpManifest, checkVersions, loadCore, loadWorkspaceManifests, readJson, updateContract, writeJson } from './lib/packages.mjs';
 import { checkNotes, notesPath, readNotes } from './lib/notes.mjs';
 import { compare, isValid } from './lib/semver.mjs';
 
@@ -36,8 +36,17 @@ else problems.push(...checkNotes(notes, version, { first: priorTags.length === 0
 failIfAny(`Cannot prepare ${version}:`, problems);
 
 if (dry) {
-  console.log(`Dry run: ${current} -> ${version} would update ${core.length} core packages, every internal range, ${CONTRACT_FILE}, and package-lock.json.`);
+  console.log(`Dry run: ${current} -> ${version} would update root package.json, ${core.length} core packages, every internal range, ${CONTRACT_FILE}, crates/brud-sdk/Cargo.toml, and package-lock.json.`);
   process.exit(0);
+}
+
+const rootManifestPath = join(ROOT, 'package.json');
+if (existsSync(rootManifestPath)) {
+  const rootManifest = readJson(rootManifestPath);
+  if (rootManifest.version !== version) {
+    rootManifest.version = version;
+    writeJson(rootManifestPath, rootManifest);
+  }
 }
 
 const coreNames = new Set(core.map((p) => p.json.name));
@@ -61,7 +70,7 @@ if (after.length) {
 }
 
 git(['add', '-A']);
-git(['commit', '-m', `release: v${version}`, '-m', `Bump the BrudOS packages (protocol, kernel, sdk, daemon) from ${current} to ${version}.`]);
+git(['commit', '-m', `release: v${version}`, '-m', `Bump the BrudOS root and core packages (protocol, kernel, sdk, daemon) from ${current} to ${version}.`]);
 console.log(`\nCommitted "release: v${version}".`);
 console.log('Next:');
 console.log('  1. Push it (or open a pull request) and wait for CI to pass.');

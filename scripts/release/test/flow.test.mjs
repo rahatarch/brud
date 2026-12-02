@@ -58,6 +58,7 @@ test('prepare then tag: bumps everything, commits, creates an annotated tag, pus
   const prep = script('prepare.mjs', root, ['0.0.2']);
   assert.equal(prep.status, 0, `${prep.stdout}\n${prep.stderr}`);
   assert.equal(git(root, 'log', '-1', '--format=%s'), 'release: v0.0.2');
+  assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, '0.0.2');
   assert.equal(JSON.parse(readFileSync(join(root, 'packages/kernel/package.json'), 'utf8')).version, '0.0.2');
   assert.equal(JSON.parse(readFileSync(join(root, 'packages/daemon/package.json'), 'utf8')).dependencies['@brud/kernel'], '^0.0.2');
   assert.equal(JSON.parse(readFileSync(join(root, 'packages/services/settings/package.json'), 'utf8')).dependencies['@brud/kernel'], '*');

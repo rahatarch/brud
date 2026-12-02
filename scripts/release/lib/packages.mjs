@@ -116,6 +116,16 @@ export function checkVersions(root, { version, tag } = {}) {
     }
   }
 
+  const rootManifestPath = join(root, 'package.json');
+  if (existsSync(rootManifestPath)) {
+    const rootPkg = readJson(rootManifestPath);
+    if (rootPkg.version !== expected) {
+      problems.push(`package.json version is ${rootPkg.version}, expected ${expected}`);
+    }
+  } else {
+    problems.push('package.json is missing');
+  }
+
   for (const m of loadWorkspaceManifests(root)) {
     const isCore = coreNames.has(m.json.name);
     for (const field of DEP_FIELDS) {
@@ -141,6 +151,12 @@ export function checkVersions(root, { version, tag } = {}) {
   const lockPath = join(root, 'package-lock.json');
   if (existsSync(lockPath)) {
     const lock = readJson(lockPath);
+    if (lock.version !== undefined && lock.version !== expected) {
+      problems.push(`package-lock.json version is ${lock.version}, expected ${expected}`);
+    }
+    if (lock.packages?.[''] && lock.packages[''].version !== undefined && lock.packages[''].version !== expected) {
+      problems.push(`package-lock.json root entry is ${lock.packages[''].version}, expected ${expected}`);
+    }
     for (const pkg of core) {
       const entry = lock.packages?.[pkg.dir];
       if (!entry) problems.push(`package-lock.json has no entry for ${pkg.dir}`);

@@ -36,11 +36,11 @@ export function makeRepo(version = '0.0.1', overrides = {}) {
   }
   write('packages/sdk/src/core/contract.ts',
     `export const SDK_VERSION = '${version}';\nexport const SDK_TARGET_KERNEL = '${version.split('.').slice(0, 2).join('.')}';\n`);
-  const lockPackages = { '': { name: 'root' } };
+  const lockPackages = { '': { name: 'root', version } };
   for (const [dir, json] of Object.entries(manifests)) {
     lockPackages[dir] = { name: json.name, version, dependencies: json.dependencies, peerDependencies: json.peerDependencies };
   }
-  write('package.json', { name: 'root', private: true, workspaces: ['packages/*', 'packages/services/*'] });
-  write('package-lock.json', { lockfileVersion: 3, packages: lockPackages });
+  write('package.json', { name: 'root', version, private: true, workspaces: ['packages/*', 'packages/services/*'] });
+  write('package-lock.json', { lockfileVersion: 3, version, packages: lockPackages });
   return { root, write };
 }
