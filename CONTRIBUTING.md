@@ -97,6 +97,7 @@ Do not introduce undisclosed data collection, unauthorized external communicatio
 - **Never commit directly to `main`.** Every change—code, build, workflow, or documentation—must go through a dedicated branch (`feat/...`, `fix/...`, `docs/...`, `build/...`, `ci/...`) and a Pull Request.
 - **Code and workflow changes** (`packages/`, `crates/`, `scripts/`, `.github/workflows/`): open or reference a GitHub Issue first, link the PR with `Closes #<issue>`, and merge only after CI checks pass.
 - **Documentation, showcase, or typo updates:** still use a dedicated branch and Pull Request, and merge only after CI checks pass.
+- **Full standards:** See [`docs/standards/issues.md`](docs/standards/issues.md) and [`docs/standards/pull-requests.md`](docs/standards/pull-requests.md).
 
 Before submitting a pull request:
 
