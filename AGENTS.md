@@ -45,3 +45,10 @@ Never add AI co-author or attribution lines (for example `Co-Authored-By:` or se
 Follow the commit message standard in [CONTRIBUTING.md](CONTRIBUTING.md#commit-message-guidelines): a `type(scope): summary` subject of 72 characters or fewer, and a structured body (why, what is new, what is fixed, security or compatibility, tests added and updated, docs, verification) for any change beyond trivial. It is enforced by the `commit-msg` hook (`npm run hooks:install`) and by CI.
 
 Write a commit message for a reader with no memory of the work. Describe the final state of the change, not the story of getting there: no item, step or ticket numbers, no "as discussed" or "as decided", no dead ends, failed attempts or corrections made along the way. Name the behaviour, file, function or error code instead. Mention a difficulty only when a future maintainer needs it (a constraint, a limitation, a decision they might undo). See "Writing the message" in CONTRIBUTING.md.
+
+## Issue & Pull Request Workflow
+
+Follow the Issue & Branch Policy in [CONTRIBUTING.md](CONTRIBUTING.md#pull-request-process):
+
+- For any code, build, or workflow change (`packages/`, `crates/`, `scripts/`, `.github/workflows/`), do not commit directly to `main`. Create or reference a GitHub Issue, work on a dedicated branch, open a Pull Request with `Closes #<issue>`, and merge only after CI checks pass.
+- Small documentation, showcase, or typo updates may be committed directly to `main` unless a PR is requested.

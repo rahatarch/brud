@@ -92,6 +92,11 @@ Do not introduce undisclosed data collection, unauthorized external communicatio
 
 ## Pull Request Process
 
+### Issue & Branch Policy
+
+- **Code and workflow changes** (`packages/`, `crates/`, `scripts/`, `.github/workflows/`): open or reference a GitHub Issue first, implement the change on a dedicated branch (`feat/...`, `fix/...`, `build/...`, `ci/...`), open a Pull Request linked with `Closes #<issue>`, and merge only after CI checks pass.
+- **Small documentation, showcase, or typo updates:** may use a PR or be committed directly to `main`.
+
 Before submitting a pull request:
 
 1. Ensure your changes are complete.
