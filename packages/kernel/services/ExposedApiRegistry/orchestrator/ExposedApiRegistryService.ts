@@ -553,11 +553,11 @@ implements IExposedApiRegistry, IExposedApiAdmission, IServiceLifecycle {
 
     const real = value as object;
 
-    const authorize = (): void => {
+    const authorize = (chargeLimit = true): void => {
       const context = authority.current();
       const reason = context === undefined
         ? 'no kernel call context'
-        : !authority.admitCall(context.caller, 0)
+        : chargeLimit && !authority.admitCall(context.caller, 0)
           ? 'call or size limit exceeded'
           : !authority.isLive(entry.owner)
             ? 'owner identity is not live'
@@ -599,9 +599,8 @@ implements IExposedApiRegistry, IExposedApiAdmission, IServiceLifecycle {
 
     return new Proxy(target, {
       get: (_target, property): unknown => {
-        authorize();
-
         const member = Reflect.get(real, property, real) as unknown;
+        authorize(typeof member !== 'function');
 
         return typeof member === 'function'
           ? (...args: unknown[]): unknown =>

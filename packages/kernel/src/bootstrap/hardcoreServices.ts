@@ -30,9 +30,9 @@ const IDENTITY_REGISTRY_BUILT_HASH =
 
 /** Pinned digests of the exposed API registry package. */
 const EXPOSED_API_REGISTRY_SOURCE_HASH =
-  'e025e0c9dad2b1471527ace37d102abe9366a6bd9f14014a29e1b11410a77240';
+  '0ef0c9e5ce5797410db2b3dd44d7359fbb2e10b4e8dc82b2db6f026f2cacb1bf';
 const EXPOSED_API_REGISTRY_BUILT_HASH =
-  '1611d0706c145878d644f0549cab89856423c07351ebef5b209c26874677f8b0';
+  'd7561ceb5a0830088bfac9a859c5e215dc3322ff08d8db5cf9665a10e66be961';
 
 /** Pinned digests of the parser package. */
 const PARSER_SOURCE_HASH =
@@ -56,9 +56,9 @@ const ROUTER_BUILT_HASH =
  * a kernel build replaces.
  */
 const WASM_CAGE_SOURCE_HASH =
-  '61feeb908475d4efaeb38f61f573c95c62401b72b443c232da0b08ed5d393109';
+  '30e9483448bc6adfeb77b8fabbc6922dcbb839cea493ee44280861520729a511';
 const WASM_CAGE_BUILT_HASH =
-  '1702e4bccf7e7e8e3f24d243c05c01cb9fa974c59257bc7307a5660779a1c142';
+  '8fc3f3afac78141236f62db4c8074f3a48a032e7966b4a505877c258c630f247';
 
 /**
  * Pinned digests of the events hardcore package.
