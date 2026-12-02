@@ -4,6 +4,7 @@ BrudOS supports Rust as a first-class language. You can build sandboxed WebAssem
 
 ## Pages in this section
 
+- **[Build a Host App in Rust (`brud-daemon-client`)](daemon-client.md)** — Connect to `brud-daemon`, manage kernel instances, and call JS/TS or WASM participants from Rust.
 - **[Rust SDK Reference](sdk-reference.md)** — Every module, type, and helper in `brud-sdk`.
 - **[Sandboxed WebAssembly vs. Native](native-and-wasm.md)** — How both modes work and when to choose each.
 
