@@ -185,13 +185,17 @@ jobs:
         if: needs.verify.outputs.adopt != 'true'
         run: node scripts/release/publish.mjs --dir dist-release
       - name: Install Rust toolchain for crates.io publish
-        if: needs.verify.outputs.adopt != 'true' && secrets.CARGO_REGISTRY_TOKEN != ''
+        if: needs.verify.outputs.adopt != 'true'
         uses: dtolnay/rust-toolchain@stable
       - name: Publish Rust crates to crates.io
-        if: needs.verify.outputs.adopt != 'true' && secrets.CARGO_REGISTRY_TOKEN != ''
+        if: needs.verify.outputs.adopt != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
+          if [ -z "$CARGO_REGISTRY_TOKEN" ]; then
+            echo "CARGO_REGISTRY_TOKEN is not set; skipping crates.io publish."
+            exit 0
+          fi
           cargo publish --manifest-path crates/brud-sdk/Cargo.toml
           cargo publish --manifest-path crates/brud-daemon-client/Cargo.toml
       - name: Nothing to publish
