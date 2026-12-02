@@ -4,7 +4,7 @@ export interface McpAuditLogEntry {
   readonly timestamp: string;
   readonly client: string;
   readonly tool: string;
-  readonly decision: RiskLevel | 'denied' | 'refused' | 'error' | 'approved' | 'expired';
+  readonly decision: RiskLevel | 'denied' | 'refused' | 'error' | 'approved' | 'expired' | 'warn';
   readonly detail?: string;
 }
 

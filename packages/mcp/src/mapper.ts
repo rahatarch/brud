@@ -10,12 +10,12 @@ export interface MappedMcpTool {
   readonly kind: string;
   readonly operation: string;
   readonly isOpenKind: boolean;
+  readonly hasDeclaredInputSchema: boolean;
   readonly risk: RiskLevel;
 }
 
 const DEFAULT_INPUT_SCHEMA: Readonly<Record<string, unknown>> = {
   type: 'object',
-  properties: {},
 };
 
 function sanitizeToolSegment(segment: string): string {
@@ -63,6 +63,7 @@ export function mapKindsToMcpTools(
         kind: kindInfo.kind,
         operation: 'call',
         isOpenKind: true,
+        hasDeclaredInputSchema: true,
         risk: resolveRiskLevel(config, kindInfo.kind, 'call'),
       });
       continue;
@@ -76,8 +77,9 @@ export function mapKindsToMcpTools(
       const opInfo = operations[opName] as KernelKindOperation & {
         readonly output?: Readonly<Record<string, unknown>>;
       };
-      const inputSchema = opInfo?.input && typeof opInfo.input === 'object'
-        ? opInfo.input
+      const hasDeclaredInputSchema = Boolean(opInfo?.input && typeof opInfo.input === 'object');
+      const inputSchema = hasDeclaredInputSchema
+        ? opInfo.input!
         : DEFAULT_INPUT_SCHEMA;
 
       mapped.push({
@@ -88,6 +90,7 @@ export function mapKindsToMcpTools(
         kind: kindInfo.kind,
         operation: opName,
         isOpenKind: false,
+        hasDeclaredInputSchema,
         risk: resolveRiskLevel(config, kindInfo.kind, opName),
       });
     }

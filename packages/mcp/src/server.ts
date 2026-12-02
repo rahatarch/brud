@@ -112,6 +112,7 @@ export function createBrudMcpServer(options: {
   readonly defaultClientName?: string;
   readonly actAsUser?: string;
   readonly notify?: boolean;
+  readonly warnedUndeclaredOps?: Set<string>;
 }): Server {
   const server = new Server(
     { name: options.config.name, version: '0.1.0' },
@@ -126,10 +127,25 @@ export function createBrudMcpServer(options: {
   );
 
   let cachedTools: readonly MappedMcpTool[] = [];
+  const warnedUndeclared = options.warnedUndeclaredOps ?? new Set<string>();
 
   async function refreshTools(): Promise<readonly MappedMcpTool[]> {
     const kinds = await options.executor.listKinds();
     cachedTools = mapKindsToMcpTools(kinds, options.config);
+    const newlyUndeclared = cachedTools
+      .filter((t) => !t.hasDeclaredInputSchema && !warnedUndeclared.has(t.name))
+      .map((t) => t.name);
+    if (newlyUndeclared.length > 0) {
+      for (const name of newlyUndeclared) {
+        warnedUndeclared.add(name);
+      }
+      await logDecision(options, {
+        client: options.defaultClientName ?? options.config.name,
+        tool: newlyUndeclared.join(', '),
+        decision: 'warn',
+        detail: "AI clients can't see this operation's fields; declare an input schema for best results.",
+      });
+    }
     return cachedTools;
   }
 

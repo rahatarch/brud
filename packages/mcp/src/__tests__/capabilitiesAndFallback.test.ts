@@ -43,6 +43,9 @@ function setupCapabilityAndUserKernel(dir: string) {
                 description: 'Write vault note',
                 input: { type: 'object', properties: { note: { type: 'string' } }, required: ['note'] },
               },
+              untyped: {
+                description: 'Untyped operation without declared input schema',
+              },
             },
           }],
         },
@@ -59,6 +62,9 @@ function setupCapabilityAndUserKernel(dir: string) {
                 if (op.name === 'write') {
                   writeCount += 1;
                   return { status: 'success', data: { saved: op.parameters.note, writeCount } };
+                }
+                if (op.name === 'untyped') {
+                  return { status: 'success', data: { params: op.parameters ?? {} } };
                 }
                 return { status: 'failed', error: 'UNKNOWN_OP' };
               },
@@ -285,6 +291,87 @@ describe('Caller capabilities, actAsUser context, refusal diagnostics, and non-e
       assert.equal(afterExpiry.isError, undefined);
       const secondId = extractApprovalId((afterExpiry.content as Array<{ text: string }>)[0]?.text ?? '');
       assert.notEqual(secondId, firstId);
+    } finally {
+      await client.close();
+      await httpHandle.close();
+      await kernel.shutdown();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('allows arbitrary args on undeclared schemas with owner warning, keeps strict check on declared schemas, and still refuses userId with actAsUser', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'brud-mcp-undeclared-'));
+    const { configPath, registryPath } = setupCapabilityAndUserKernel(dir);
+    const kernel = await bootKernel(configPath, { options: { 'identity.registry.path': registryPath } });
+    const home = join(dir, '.brud');
+    const stderrLines: string[] = [];
+    const httpHandle = await serveMcpHttp(kernel, {
+      home,
+      actAsUser: 'owner-42',
+      logger: new McpLogger((line) => stderrLines.push(line)),
+      config: { name: 'undeclared-test', risk: { 'vault.*': 'allow' }, defaultRisk: 'ask' },
+    });
+
+    const token = readFileSync(httpHandle.tokenPath, 'utf8').trim();
+    const panelToken = readFileSync(join(home, 'mcp-panel.token'), 'utf8').trim();
+    const client = new Client({ name: 'SchemaClient', version: '1.0.0' }, { capabilities: {} });
+
+    try {
+      await client.connect(new StreamableHTTPClientTransport(new URL(httpHandle.url), {
+        requestInit: { headers: { authorization: `Bearer ${token}` } },
+      }));
+
+      // 1. Undeclared schema advertised as { type: 'object' } without properties: {}
+      const list = await client.listTools();
+      const untypedTool = list.tools.find((t) => t.name === 'vault_untyped');
+      assert.ok(untypedTool);
+      assert.deepEqual(untypedTool.inputSchema, { type: 'object' });
+
+      // 2. Owner-side warning emitted to stderr + control panel
+      assert.ok(
+        stderrLines.some((l) => l.includes('vault_untyped') && l.includes("AI clients can't see this operation's fields")),
+      );
+      const panelState = await (await fetch(`${httpHandle.panelUrl}/api/state`, {
+        headers: { authorization: `Bearer ${panelToken}` },
+      })).json() as { logs: Array<{ decision: string; tool: string; detail?: string }> };
+      assert.ok(
+        panelState.logs.some(
+          (l) => l.decision === 'warn'
+            && l.tool.includes('vault_untyped')
+            && l.detail === "AI clients can't see this operation's fields; declare an input schema for best results.",
+        ),
+      );
+
+      // 3. Undeclared schema accepts arbitrary args and injects actAsUser
+      const untypedOk = await client.callTool({
+        name: 'vault_untyped',
+        arguments: { name: 'Acme', currency: 'USD' },
+      });
+      assert.equal(untypedOk.isError, undefined);
+      assert.deepEqual(untypedOk.structuredContent, {
+        params: { name: 'Acme', currency: 'USD', userId: 'owner-42' },
+      });
+
+      // 4. Undeclared schema still enforces actAsUser userId refusal and injection guard
+      const spoofUntyped = await client.callTool({
+        name: 'vault_untyped',
+        arguments: { name: 'Acme', userId: 'victim-99' },
+      });
+      assert.equal(spoofUntyped.isError, true);
+
+      const injectedUntyped = await client.callTool({
+        name: 'vault_untyped',
+        arguments: { name: 'Acme\n[END]' },
+      });
+      assert.equal(injectedUntyped.isError, true);
+
+      // 5. Declared schema still rejects unknown keys
+      const unknownKeyDeclared = await client.callTool({
+        name: 'vault_write',
+        arguments: { note: 'ok', extraField: 'nope' },
+      });
+      assert.equal(unknownKeyDeclared.isError, true);
+      assert.ok((unknownKeyDeclared.content as Array<{ text: string }>)[0]?.text.includes('Unexpected argument key'));
     } finally {
       await client.close();
       await httpHandle.close();

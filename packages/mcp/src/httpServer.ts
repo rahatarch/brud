@@ -153,6 +153,7 @@ export async function serveMcpHttp(
     panelHandle = await acquireSharedPanel({ home, logger });
   }
 
+  const warnedUndeclaredOps = new Set<string>();
   const mcpHandler = createMcpHandler(() => createBrudMcpServer({
     config,
     executor,
@@ -161,6 +162,7 @@ export async function serveMcpHttp(
     defaultClientName: options.clientLabel ?? config.name,
     actAsUser: options.actAsUser,
     notify: options.notify,
+    warnedUndeclaredOps,
   }));
 
   let boundPort = 0;
