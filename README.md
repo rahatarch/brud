@@ -84,6 +84,7 @@ Official, ready-to-use building blocks maintained by the BrudOS team—install o
 | Package | What it does | How to use |
 |:--|:--|:--|
 | [`@brud/db`](packages/participants/db/README.md) | Safe, private data and encrypted secrets storage (Memory, File, or SQLite) | `npm install @brud/db` — see the [`@brud/db` docs](packages/participants/db/docs/README.md) |
+| [`@brud/workspace`](packages/participants/workspace/README.md) | Single-source project folder configuration shared safely across your app | `npm install @brud/workspace` — see the [`@brud/workspace` docs](packages/participants/workspace/docs/README.md) |
 
 > **Tip:** Every official pre-built package includes its own documentation inside `node_modules/@brud/<package>/docs/` once installed.
 
