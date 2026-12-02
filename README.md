@@ -105,44 +105,15 @@ then wire it into my app following its AI Agent Guide and verify it works end-to
 
 ## Built with BrudOS
 
-<table>
-  <tr>
-    <td width="320" align="center" valign="top">
-      <a href="https://cresco.akkharlabs.com/">
-        <img src="docs/assets/cresco-ui.png" width="300" alt="Cresco Financial Dashboard" />
-      </a>
-    </td>
-    <td valign="top">
-      <h3><a href="https://cresco.akkharlabs.com/">Cresco</a></h3>
-      <p><em>"We built it once—the way we always built software. BrudOS made it AI-compatible."</em></p>
-      <p>A full multi-user, multi-currency (<strong>BDT</strong> &amp; <strong>USD</strong>) financial and project management platform built by the BrudOS creator (<a href="https://github.com/rahatarch">Rahat Hasan</a>).</p>
-      <p><strong>Includes:</strong> Multi-currency accounts and transfers, income and expense tracking with customizable public/private splits, client directory and multi-channel contacts, milestone-tracked projects, PDF invoicing, savings goals, and CSV/JSON ledger exports.</p>
-      <p><strong>Powered by BrudOS:</strong> An AI Financial Assistant streams answers and logs earnings, expenses, clients, projects, and invoices from natural language—while BrudOS enforces strict multi-user isolation, private income split rules, custom AI preset keys, and per-user AI usage limits.</p>
-      <a href="https://cresco.akkharlabs.com/">Try live demo →</a>
-    </td>
-  </tr>
-</table>
+- **[Cresco](docs/built-with-brudos.md#cresco)** — Multi-user, multi-currency (BDT & USD) financial and project management platform with an AI Financial Assistant, invoicing, and savings goals. Built by [Rahat Hasan](https://github.com/rahatarch) · [Live demo →](https://cresco.akkharlabs.com/) · [Full details →](docs/built-with-brudos.md)
+
+[View all Built with BrudOS projects →](docs/built-with-brudos.md)
 
 ## Community builds
 
-Projects built with BrudOS by the community:
+- **[Finance](docs/community-builds.md#finance)** — Local-first personal finance app with browser UI, Claude MCP access, and Telegram recaps. Built by [@twaseenmustafa](https://github.com/twaseenmustafa) · [Repository →](https://github.com/twaseenmustafa/Finance) · [Full details →](docs/community-builds.md)
 
-<table>
-  <tr>
-    <td width="240" align="center" valign="top">
-      <a href="https://github.com/twaseenmustafa/Finance">
-        <img src="docs/assets/finance-ui.jpg" width="220" alt="Finance interface" />
-      </a>
-    </td>
-    <td valign="top">
-      <h3><a href="https://github.com/twaseenmustafa/Finance">Finance</a></h3>
-      <p>A local-first personal finance app that runs on your own computer—use it in the browser, let Claude access it over MCP, and get recaps on Telegram.</p>
-      <p><strong>Demonstrates:</strong> Shared human (browser UI) and AI (Claude via MCP) access to budgets, wallets, projects, and activity tracking.</p>
-      <p>Built by <a href="https://github.com/twaseenmustafa">@twaseenmustafa</a></p>
-      <a href="https://github.com/twaseenmustafa/Finance">View repository →</a>
-    </td>
-  </tr>
-</table>
+[View all Community builds →](docs/community-builds.md)
 
 ## Run in the background
 
