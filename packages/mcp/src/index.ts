@@ -15,7 +15,6 @@ export {
 } from './serializer.js';
 export { mapKindsToMcpTools, type MappedMcpTool } from './mapper.js';
 export { McpLogger, redactSecrets, type McpAuditLogEntry } from './logger.js';
-export { ApprovalQueue, type ApprovalStatus, type PendingApproval } from './approvals.js';
 export {
   acquireSharedPanel,
   type PanelMetadata,

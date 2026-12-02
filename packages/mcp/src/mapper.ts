@@ -2,6 +2,11 @@ import type { KernelKindInfo, KernelKindOperation } from '@brud/protocol';
 import type { BrudMcpConfig, RiskLevel } from './config.js';
 import { isOperationExposed, resolveRiskLevel } from './config.js';
 
+export interface McpToolAnnotations {
+  readonly readOnlyHint: boolean;
+  readonly destructiveHint: boolean;
+}
+
 export interface MappedMcpTool {
   readonly name: string;
   readonly description: string;
@@ -12,6 +17,17 @@ export interface MappedMcpTool {
   readonly isOpenKind: boolean;
   readonly hasDeclaredInputSchema: boolean;
   readonly risk: RiskLevel;
+  readonly annotations?: McpToolAnnotations;
+}
+
+function annotationsForRisk(risk: RiskLevel): McpToolAnnotations | undefined {
+  if (risk === 'allow') {
+    return { readOnlyHint: true, destructiveHint: false };
+  }
+  if (risk === 'ask') {
+    return { readOnlyHint: false, destructiveHint: true };
+  }
+  return undefined;
 }
 
 const DEFAULT_INPUT_SCHEMA: Readonly<Record<string, unknown>> = {
@@ -49,6 +65,8 @@ export function mapKindsToMcpTools(
       if (!isOperationExposed(config, kindInfo.kind, 'call')) {
         continue;
       }
+      const openRisk = resolveRiskLevel(config, kindInfo.kind, 'call');
+      const openAnnotations = annotationsForRisk(openRisk);
       mapped.push({
         name: `${sanitizeToolSegment(kindInfo.kind)}_call`,
         description: buildDescription(kindInfo, 'call'),
@@ -64,7 +82,8 @@ export function mapKindsToMcpTools(
         operation: 'call',
         isOpenKind: true,
         hasDeclaredInputSchema: true,
-        risk: resolveRiskLevel(config, kindInfo.kind, 'call'),
+        risk: openRisk,
+        ...(openAnnotations ? { annotations: openAnnotations } : {}),
       });
       continue;
     }
@@ -82,6 +101,8 @@ export function mapKindsToMcpTools(
         ? opInfo.input!
         : DEFAULT_INPUT_SCHEMA;
 
+      const opRisk = resolveRiskLevel(config, kindInfo.kind, opName);
+      const opAnnotations = annotationsForRisk(opRisk);
       mapped.push({
         name: `${sanitizeToolSegment(kindInfo.kind)}_${sanitizeToolSegment(opName)}`,
         description: buildDescription(kindInfo, opName, opInfo),
@@ -91,7 +112,8 @@ export function mapKindsToMcpTools(
         operation: opName,
         isOpenKind: false,
         hasDeclaredInputSchema,
-        risk: resolveRiskLevel(config, kindInfo.kind, opName),
+        risk: opRisk,
+        ...(opAnnotations ? { annotations: opAnnotations } : {}),
       });
     }
   }

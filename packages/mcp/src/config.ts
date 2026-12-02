@@ -12,7 +12,6 @@ export interface BrudMcpConfig {
   readonly risk: Readonly<Record<string, RiskLevel>>;
   readonly defaultRisk: RiskLevel;
   readonly ttlMs: number;
-  readonly approvalTimeoutMs: number;
 }
 
 const READ_LIKE_OPERATIONS = new Set(['list', 'get', 'read', 'search', 'find', 'view']);
@@ -22,7 +21,6 @@ export const DEFAULT_MCP_CONFIG: BrudMcpConfig = {
   risk: {},
   defaultRisk: 'ask',
   ttlMs: 2_000,
-  approvalTimeoutMs: 120_000,
 };
 
 function isRiskLevel(value: unknown): value is RiskLevel {
@@ -94,12 +92,6 @@ export function loadMcpConfig(configOrDir: string = process.cwd()): BrudMcpConfi
     ? root.ttlMs
     : DEFAULT_MCP_CONFIG.ttlMs;
 
-  const approvalTimeoutMs = typeof root.approvalTimeoutMs === 'number'
-    && Number.isInteger(root.approvalTimeoutMs)
-    && root.approvalTimeoutMs > 0
-    ? root.approvalTimeoutMs
-    : DEFAULT_MCP_CONFIG.approvalTimeoutMs;
-
   return {
     name: typeof root.name === 'string' && root.name.trim().length > 0 ? root.name.trim() : DEFAULT_MCP_CONFIG.name,
     ...(typeof root.home === 'string' && root.home.trim().length > 0 ? { home: root.home.trim() } : {}),
@@ -109,7 +101,6 @@ export function loadMcpConfig(configOrDir: string = process.cwd()): BrudMcpConfi
     risk,
     defaultRisk,
     ttlMs,
-    approvalTimeoutMs,
   };
 }
 

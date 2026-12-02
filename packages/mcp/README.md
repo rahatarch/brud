@@ -1,6 +1,6 @@
 # `@brud/mcp`
 
-Connect your BrudOS app to Claude Code, Claude Desktop, Cursor, and Windsurf with built-in permission checks, human approval prompts, and live activity logs.
+Connect your BrudOS app to Claude Desktop, Claude Code, Cursor, and Windsurf with server-side permission boundaries, MCP tool annotations, and a live activity log.
 
 ---
 
@@ -24,7 +24,6 @@ const mcp = await serveMcpHttp(kernel, {
   config: 'brud.mcp.json',
   capabilities: ['ledger:read'], // explicit, minimal capabilities granted to AI callers
   actAsUser: 'owner-1',          // optional explicit user context for single-user local apps
-  notify: false,                 // optional OS desktop notification for approval links (default: false)
 });
 // Point your AI client at mcp.url using the token in mcp.tokenPath
 ```
@@ -57,28 +56,16 @@ await serveMcpHttp(kernel, {
 });
 ```
 
-- `actAsUser` is forwarded to participants as `operation.parameters.userId` (and overrides any `userId` supplied by the AI client).
+- `actAsUser` is forwarded to participants as `operation.parameters.userId`.
+- `userId` is stripped from the advertised tool schemas and any AI-supplied `userId` is rejected so callers cannot impersonate another user.
 - `@brud/mcp` **never defaults `actAsUser` silently**. Leave it unset if your app does not need a user context.
 - Multi-user identity mapping is tracked in [issue #25](https://github.com/rahatarch/brud/issues/25).
 
 ---
 
-## Diagnostics & refusal logs
+## Risk levels & tool annotations (`brud.mcp.json`)
 
-When a tool call is refused by BrudOS rules or the kernel, the AI client only receives:
-
-> `Refused by this app's BrudOS rules (not by your AI client). The app owner can see the reason in the BrudOS log.`
-
-The internal reason (for example, `PERMISSION_DENIED` for a missing capability) is **never sent to the AI client**. As the app owner, you can inspect the exact reason in:
-
-1. **Host app `stderr`**: look for `[brud-mcp] ... -> refused (<reason>)` lines.
-2. **Control panel log**: open the local control panel (`mcp.panelUrl`) or query `GET <panelUrl>/api/state` with the panel bearer token (`<home>/mcp-panel.token`).
-
----
-
-## `brud.mcp.json`
-
-Optional policy file controlling which features AI clients see and which actions need your approval:
+Optional policy file controlling which operations AI clients see and how they are annotated:
 
 ```json
 {
@@ -91,9 +78,28 @@ Optional policy file controlling which features AI clients see and which actions
 }
 ```
 
-- **`allow`**: runs immediately and logs the action.
-- **`ask`**: pauses and asks you to approve or deny in the local control panel (`127.0.0.1`).
-- **`block`**: refuses the action before it reaches your app.
+In v1, BrudOS follows the standard MCP permission model where the AI client's native tool permission prompt handles human confirmation:
+
+- **`allow`**: runs when called, and is advertised with `readOnlyHint: true, destructiveHint: false`.
+- **`ask`**: runs when called, and is advertised with `readOnlyHint: false, destructiveHint: true` so the AI client prompts you before calling it.
+- **`block`**: hidden from `tools/list` and refused before `kernel.route` if called directly.
+
+> **Note:** Mapping `allow` / `ask` to `readOnlyHint` / `destructiveHint` is an approximation until operation-level hints ([issue #24](https://github.com/rahatarch/brud/issues/24)) land.
+
+---
+
+## Control panel (read-only activity log)
+
+BrudOS starts a local read-only activity log on `127.0.0.1` (`mcp.panelUrl`, protected by an owner-only bearer token in `<home>/mcp-panel.token`) so you can inspect every MCP tool call, warning, and refusal.
+
+When a tool call is refused by BrudOS rules or the kernel, the AI client only receives:
+
+> `Refused by this app's BrudOS rules (not by your AI client). The app owner can see the reason in the BrudOS log.`
+
+The internal reason (for example, `PERMISSION_DENIED` for a missing capability) is **never sent to the AI client**. As the app owner, you can inspect the exact reason in:
+
+1. **Host app `stderr`**: look for `[brud-mcp] ... -> refused (<reason>)` lines.
+2. **Activity log panel**: query `GET <panelUrl>/api/state` with the bearer token in `<home>/mcp-panel.token`.
 
 ---
 

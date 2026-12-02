@@ -19,7 +19,6 @@ function setupCapabilityAndUserKernel(dir: string) {
     `
     import { createServiceToken, withExposureBindings } from ${JSON.stringify(kernelUrl)};
     const token = createServiceToken('acme.vault', 'Vault test');
-    let writeCount = 0;
     export function createService() {
       return {
         token,
@@ -60,8 +59,7 @@ function setupCapabilityAndUserKernel(dir: string) {
                   return { status: 'success', data: { userId: op.parameters.userId, secretCount: 3 } };
                 }
                 if (op.name === 'write') {
-                  writeCount += 1;
-                  return { status: 'success', data: { saved: op.parameters.note, writeCount } };
+                  return { status: 'success', data: { saved: op.parameters.note } };
                 }
                 if (op.name === 'untyped') {
                   return { status: 'success', data: { params: op.parameters ?? {} } };
@@ -83,21 +81,7 @@ function setupCapabilityAndUserKernel(dir: string) {
   return { configPath, registryPath };
 }
 
-function extractApprovalId(text: string): string {
-  const match = /approvalId:\s*([a-f0-9]+)/i.exec(text);
-  assert.ok(match?.[1], `Expected approvalId in fallback message, got: ${text}`);
-  return match[1];
-}
-
-async function decideApproval(panelUrl: string, panelToken: string, approvalId: string, action: 'approve' | 'deny'): Promise<void> {
-  const res = await fetch(`${panelUrl}/api/approvals/${approvalId}/${action}`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${panelToken}` },
-  });
-  assert.equal(res.status, 200);
-}
-
-describe('Caller capabilities, actAsUser context, refusal diagnostics, and non-elicitation fallback', () => {
+describe('Caller capabilities, actAsUser context, refusal diagnostics, and undeclared schemas', () => {
   it('refuses without capabilities/actAsUser without leaking internal reason, and succeeds when explicitly granted', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'brud-mcp-caps-'));
     const { configPath, registryPath } = setupCapabilityAndUserKernel(dir);
@@ -197,103 +181,6 @@ describe('Caller capabilities, actAsUser context, refusal diagnostics, and non-e
       }
     } finally {
       await handleNoGrant.close();
-      await kernel.shutdown();
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('supports approval-link fallback without elicitation/progressToken: single-use approve, deny, mismatched args, and expiry', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'brud-mcp-fallback-'));
-    const { configPath, registryPath } = setupCapabilityAndUserKernel(dir);
-    const kernel = await bootKernel(configPath, { options: { 'identity.registry.path': registryPath } });
-
-    const home = join(dir, '.brud');
-    const httpHandle = await serveMcpHttp(kernel, {
-      home,
-      config: {
-        name: 'fallback-test',
-        risk: {},
-        defaultRisk: 'ask',
-        approvalTimeoutMs: 120_000,
-      },
-    });
-
-    const token = readFileSync(httpHandle.tokenPath, 'utf8').trim();
-    const panelToken = readFileSync(join(home, 'mcp-panel.token'), 'utf8').trim();
-    const client = new Client({ name: 'ClaudeDesktopNoElicit', version: '1.0.0' }, { capabilities: {} });
-
-    try {
-      await client.connect(new StreamableHTTPClientTransport(new URL(httpHandle.url), {
-        requestInit: { headers: { authorization: `Bearer ${token}` } },
-      }));
-
-      // 1. Initial call returns normal tool result with approval URL + approvalId
-      const ask1 = await client.callTool({ name: 'vault_write', arguments: { note: 'alpha' } });
-      assert.equal(ask1.isError, undefined);
-      const ask1Text = (ask1.content as Array<{ text: string }>)[0]?.text ?? '';
-      assert.ok(ask1Text.includes('This action needs your approval'));
-      assert.ok(ask1Text.includes(httpHandle.panelUrl!));
-      const approvalId1 = extractApprovalId(ask1Text);
-
-      // 2. Approve -> retry with identical args runs once
-      await decideApproval(httpHandle.panelUrl!, panelToken, approvalId1, 'approve');
-      const retryOk = await client.callTool({ name: 'vault_write', arguments: { note: 'alpha' } });
-      assert.equal(retryOk.isError, undefined);
-      assert.deepEqual(retryOk.structuredContent, { saved: 'alpha', writeCount: 1 });
-
-      // 3. Repeated retry with identical args -> no double execution, new approvalId
-      const retryAgain = await client.callTool({ name: 'vault_write', arguments: { note: 'alpha' } });
-      assert.equal(retryAgain.isError, undefined);
-      const approvalId2 = extractApprovalId((retryAgain.content as Array<{ text: string }>)[0]?.text ?? '');
-      assert.notEqual(approvalId2, approvalId1);
-
-      // 4. Mismatched args -> new approvalId even though approvalId2 is pending
-      const mismatch = await client.callTool({ name: 'vault_write', arguments: { note: 'beta' } });
-      assert.equal(mismatch.isError, undefined);
-      const approvalIdMismatch = extractApprovalId((mismatch.content as Array<{ text: string }>)[0]?.text ?? '');
-      assert.notEqual(approvalIdMismatch, approvalId2);
-
-      // 5. Deny -> retry returns isError: true ("Action denied by user")
-      await decideApproval(httpHandle.panelUrl!, panelToken, approvalIdMismatch, 'deny');
-      const deniedRetry = await client.callTool({ name: 'vault_write', arguments: { note: 'beta' } });
-      assert.equal(deniedRetry.isError, true);
-      assert.equal((deniedRetry.content as Array<{ text: string }>)[0]?.text, 'Action denied by user');
-    } finally {
-      await client.close();
-      await httpHandle.close();
-      await kernel.shutdown();
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('creates a new approval after expiry in fallback mode', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'brud-mcp-fallback-exp-'));
-    const { configPath, registryPath } = setupCapabilityAndUserKernel(dir);
-    const kernel = await bootKernel(configPath, { options: { 'identity.registry.path': registryPath } });
-    const home = join(dir, '.brud');
-    const httpHandle = await serveMcpHttp(kernel, {
-      home,
-      config: { name: 'fallback-expiry', risk: {}, defaultRisk: 'ask', approvalTimeoutMs: 40 },
-    });
-    const token = readFileSync(httpHandle.tokenPath, 'utf8').trim();
-    const client = new Client({ name: 'ExpiryClient', version: '1.0.0' }, { capabilities: {} });
-
-    try {
-      await client.connect(new StreamableHTTPClientTransport(new URL(httpHandle.url), {
-        requestInit: { headers: { authorization: `Bearer ${token}` } },
-      }));
-      const first = await client.callTool({ name: 'vault_write', arguments: { note: 'exp' } });
-      const firstId = extractApprovalId((first.content as Array<{ text: string }>)[0]?.text ?? '');
-
-      await new Promise((r) => setTimeout(r, 80));
-
-      const afterExpiry = await client.callTool({ name: 'vault_write', arguments: { note: 'exp' } });
-      assert.equal(afterExpiry.isError, undefined);
-      const secondId = extractApprovalId((afterExpiry.content as Array<{ text: string }>)[0]?.text ?? '');
-      assert.notEqual(secondId, firstId);
-    } finally {
-      await client.close();
-      await httpHandle.close();
       await kernel.shutdown();
       rmSync(dir, { recursive: true, force: true });
     }

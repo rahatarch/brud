@@ -31,8 +31,6 @@ export interface ServeMcpHttpOptions {
   readonly capabilities?: readonly string[];
   /** Explicit user identifier passed through to participants for single-user local apps (never defaults silently; see #25). */
   readonly actAsUser?: string;
-  /** Send an optional OS desktop notification with the approval link when fallback approval is triggered (default: `false`). */
-  readonly notify?: boolean;
   /** Directory used for default panel lock and token files (defaults to `config.home` or `.brud`). */
   readonly home?: string;
   readonly logger?: McpLogger;
@@ -161,7 +159,6 @@ export async function serveMcpHttp(
     logger,
     defaultClientName: options.clientLabel ?? config.name,
     actAsUser: options.actAsUser,
-    notify: options.notify,
     warnedUndeclaredOps,
   }));
 

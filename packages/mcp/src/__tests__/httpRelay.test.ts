@@ -67,33 +67,8 @@ function setupRelayKernelFiles(dir: string) {
   return { configPath, registryPath };
 }
 
-async function resolveNextPendingViaPanel(
-  panelUrl: string,
-  panelTokenPath: string,
-  action: 'approve' | 'deny',
-): Promise<void> {
-  const token = readFileSync(panelTokenPath, 'utf8').trim();
-  for (let i = 0; i < 60; i++) {
-    const res = await fetch(`${panelUrl}/api/state`, {
-      headers: { authorization: `Bearer ${token}` },
-    });
-    const state = await res.json() as { approvals: Array<{ approvalId: string; status: string }> };
-    const pending = state.approvals.find((a) => a.status === 'pending');
-    if (pending) {
-      const postRes = await fetch(`${panelUrl}/api/approvals/${pending.approvalId}/${action}`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${token}` },
-      });
-      assert.equal(postRes.status, 200);
-      return;
-    }
-    await new Promise((r) => setTimeout(r, 25));
-  }
-  throw new Error('Timed out waiting for pending approval in relay panel');
-}
-
 describe('Stdio-to-Streamable-HTTP relay (startStdioHttpRelay)', () => {
-  it('forwards listTools, allow, ask (approve + deny), block, and survives app restart via @modelcontextprotocol/client', async () => {
+  it('forwards listTools, allow, ask, direct block refusal, and survives app restart via @modelcontextprotocol/client', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'brud-mcp-relay-'));
     const home = join(dir, '.brud');
     const { configPath, registryPath } = setupRelayKernelFiles(dir);
@@ -126,40 +101,25 @@ describe('Stdio-to-Streamable-HTTP relay (startStdioHttpRelay)', () => {
     const stderrChunks: Buffer[] = [];
     transport.stderr?.on('data', (c: Buffer | string) => stderrChunks.push(Buffer.from(c)));
 
-    const client = new Client(
-      { name: 'ClaudeDesktopRelayTest', version: '1.0.0' },
-      { capabilities: { elicitation: { url: {} } } },
-    );
-
+    const client = new Client({ name: 'ClaudeDesktopRelayTest', version: '1.0.0' }, { capabilities: {} });
     const token = readFileSync(httpHandle.tokenPath, 'utf8').trim();
-    const panelTokenPath = join(home, 'mcp-panel.token');
 
     try {
       await client.connect(transport);
       const list = await client.listTools();
-      assert.deepEqual(list.tools.map((t) => t.name), ['relay_add', 'relay_drop', 'relay_list']);
+      assert.deepEqual(list.tools.map((t) => t.name), ['relay_add', 'relay_list']);
 
       // allow
       const listRes = await client.callTool({ name: 'relay_list', arguments: {} });
       assert.equal(listRes.isError, undefined);
       assert.ok(JSON.stringify(listRes).includes('seed'));
 
-      // ask -> approve
-      const [approvedRes] = await Promise.all([
-        client.callTool({ name: 'relay_add', arguments: { name: 'via-relay' } }, { onprogress: () => {} }),
-        resolveNextPendingViaPanel(httpHandle.panelUrl!, panelTokenPath, 'approve'),
-      ]);
-      assert.equal(approvedRes.isError, undefined);
-      assert.ok(JSON.stringify(approvedRes).includes('via-relay'));
+      // ask -> executes directly
+      const addRes = await client.callTool({ name: 'relay_add', arguments: { name: 'via-relay' } });
+      assert.equal(addRes.isError, undefined);
+      assert.ok(JSON.stringify(addRes).includes('via-relay'));
 
-      // ask -> deny
-      const [deniedRes] = await Promise.all([
-        client.callTool({ name: 'relay_add', arguments: { name: 'denied-relay' } }, { onprogress: () => {} }),
-        resolveNextPendingViaPanel(httpHandle.panelUrl!, panelTokenPath, 'deny'),
-      ]);
-      assert.equal(deniedRes.isError, true);
-
-      // block
+      // block -> direct call refused
       const blockRes = await client.callTool({ name: 'relay_drop', arguments: {} });
       assert.equal(blockRes.isError, true);
 
@@ -173,6 +133,7 @@ describe('Stdio-to-Streamable-HTTP relay (startStdioHttpRelay)', () => {
           defaultRisk: 'ask',
         },
       });
+
       const afterRestart = await client.callTool({ name: 'relay_list', arguments: {} });
       assert.equal(afterRestart.isError, undefined);
       assert.ok(JSON.stringify(afterRestart).includes('via-relay'));
@@ -191,35 +152,30 @@ describe('Stdio-to-Streamable-HTTP relay (startStdioHttpRelay)', () => {
     const dir = mkdtempSync(join(tmpdir(), 'brud-mcp-relay-down-'));
     const home = join(dir, '.brud');
     const relayEntry = resolve(import.meta.dirname, '../../dist/index.js');
+    const script = `
+      import { startStdioHttpRelay } from ${JSON.stringify(relayEntry)};
+      const relay = await startStdioHttpRelay({ url: 'http://127.0.0.1:1/mcp', home: ${JSON.stringify(home)}, appName: 'Cresco' });
+      process.exit(relay.exitedImmediately ? 0 : 1);
+    `;
 
-    const child = spawn(
-      process.execPath,
-      [
-        '--input-type=module',
-        '-e',
-        `
-        import { startStdioHttpRelay } from ${JSON.stringify(relayEntry)};
-        const relay = await startStdioHttpRelay({ url: 'http://127.0.0.1:59999/mcp', home: ${JSON.stringify(home)}, appName: 'Cresco' });
-        if (relay.exitedImmediately) process.exit(0);
-        await relay.done;
-        `,
-      ],
-      { cwd: tmpdir(), stdio: ['pipe', 'pipe', 'pipe'] },
-    );
-
-    const outChunks: Buffer[] = [];
-    const errChunks: Buffer[] = [];
-    child.stdout.on('data', (c) => outChunks.push(Buffer.from(c)));
-    child.stderr.on('data', (c) => errChunks.push(Buffer.from(c)));
-
-    const code = await new Promise<number | null>((r) => child.once('exit', r));
     try {
+      const child = spawn(process.execPath, ['--input-type=module', '-e', script], {
+        cwd: tmpdir(),
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (d) => { stdout += d.toString(); });
+      child.stderr.on('data', (d) => { stderr += d.toString(); });
+
+      const code = await new Promise<number | null>((resolveExit) => {
+        child.once('exit', resolveExit);
+      });
+
       assert.equal(code, 0);
-      assert.equal(Buffer.concat(outChunks).toString('utf8').trim(), '');
-      assert.equal(
-        Buffer.concat(errChunks).toString('utf8').trim(),
-        'Cresco is not running. Start it with BRUD_MCP=1, then restart Claude.',
-      );
+      assert.equal(stdout.trim(), '');
+      assert.ok(stderr.includes('Cresco is not running. Start it with BRUD_MCP=1, then restart Claude.'), stderr);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
