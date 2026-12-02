@@ -37,8 +37,8 @@ test('brud connect writes absolute binary and --config paths that work from anot
   assert.equal(res.code, 0, res.err);
 
   const parsed = JSON.parse(readFileSync(clientConfigPath, 'utf8'));
-  const entry = parsed.mcpServers?.brud;
-  assert.ok(entry, 'mcpServers.brud should be created');
+  const entry = parsed.mcpServers?.['test-app'];
+  assert.ok(entry, 'mcpServers["test-app"] should be created');
   assert.equal(isAbsolute(entry.command), true, 'command must be absolute');
   assert.equal(entry.command, join(binDir, 'brud'));
   assert.deepEqual(entry.args, [

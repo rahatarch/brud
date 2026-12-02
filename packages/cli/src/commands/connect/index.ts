@@ -2,6 +2,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFile
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { flagOn, flagText, UsageError, type FlagSpec, type ParsedArgs } from '../../core/args.js';
+import { CommandError } from '../../core/errors.js';
 import type { Io } from '../../core/io.js';
 import type { Style } from '../../core/report.js';
 
@@ -90,6 +91,49 @@ function buildHttpEntry(
   };
 }
 
+function sanitizeServerKey(raw: string, _client: SupportedClient): string {
+  return raw
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^[-_]+|[-_]+$/g, '');
+}
+
+function readFlagValueFromArgs(args: readonly unknown[], flag: string): string | undefined {
+  const index = args.indexOf(flag);
+  if (index >= 0 && typeof args[index + 1] === 'string') {
+    return args[index + 1] as string;
+  }
+  return undefined;
+}
+
+function entryMatchesApp(entry: unknown, brudHome: string, httpUrl?: string): boolean {
+  if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+    return false;
+  }
+  const obj = entry as Record<string, unknown>;
+  if (Array.isArray(obj.args)) {
+    const existingHome = readFlagValueFromArgs(obj.args, '--home');
+    if (existingHome) {
+      return resolve(existingHome) === resolve(brudHome);
+    }
+    const existingArgUrl = readFlagValueFromArgs(obj.args, '--url');
+    if (existingArgUrl && httpUrl) {
+      return existingArgUrl === httpUrl;
+    }
+    return false;
+  }
+  const existingUrl = typeof obj.url === 'string'
+    ? obj.url
+    : typeof obj.serverUrl === 'string'
+      ? obj.serverUrl
+      : undefined;
+  if (existingUrl && httpUrl) {
+    return existingUrl === httpUrl;
+  }
+  return false;
+}
+
 export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promise<number> {
   const clientRaw = args.positionals[0]?.toLowerCase();
   if (clientRaw !== 'claude' && clientRaw !== 'claude-code' && clientRaw !== 'cursor' && clientRaw !== 'windsurf') {
@@ -100,18 +144,42 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
 
   const cwd = io.cwd ?? process.cwd();
   const client: SupportedClient = clientRaw;
-  const serverName = flagText(args, 'name') ?? 'brud';
   const httpUrl = flagText(args, 'url');
   const tokenFile = flagText(args, 'token-file');
   const brudHome = resolve(cwd, flagText(args, 'home') ?? io.env?.BRUD_DAEMON_HOME ?? process.env.BRUD_DAEMON_HOME ?? join(cwd, '.brud'));
   const targetPath = resolve(cwd, flagText(args, 'config-file') ?? resolveClientConfigPath(client, process.platform, homedir(), cwd));
 
+  const explicitConfig = flagText(args, 'config');
+  const defaultMcpConfig = join(cwd, 'brud.mcp.json');
+  const homeParentConfig = join(dirname(brudHome), 'brud.mcp.json');
+  const resolvedConfig = explicitConfig
+    ? resolve(cwd, explicitConfig)
+    : existsSync(defaultMcpConfig)
+      ? resolve(defaultMcpConfig)
+      : existsSync(homeParentConfig)
+        ? resolve(homeParentConfig)
+        : undefined;
+
+  const explicitName = flagText(args, 'name');
+  let serverName: string;
+  if (explicitName !== undefined) {
+    serverName = sanitizeServerKey(explicitName, client);
+    if (!serverName) {
+      throw new UsageError('--name must contain at least one letter, digit, "-" or "_".');
+    }
+  } else if (resolvedConfig) {
+    const mcpModule = await import('@brud/mcp');
+    const config = mcpModule.loadMcpConfig(resolvedConfig);
+    serverName = sanitizeServerKey(config.name, client) || 'brud';
+  } else {
+    serverName = 'brud';
+  }
+
   mkdirSync(dirname(targetPath), { recursive: true });
 
-  let backupPath: string | undefined;
   let existing: Record<string, unknown> = {};
-  if (existsSync(targetPath)) {
-    backupPath = createTimestampedBackup(targetPath);
+  const targetExists = existsSync(targetPath);
+  if (targetExists) {
     const parsed: unknown = JSON.parse(readFileSync(targetPath, 'utf8'));
     if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
       existing = parsed as Record<string, unknown>;
@@ -125,6 +193,22 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
   )
     ? { ...(existing.mcpServers as Record<string, unknown>) }
     : {};
+
+  if (serverName in mcpServers && !entryMatchesApp(mcpServers[serverName], brudHome, httpUrl)) {
+    throw new CommandError(
+      'CONNECT_CONFLICT',
+      `MCP server "${serverName}" already exists in ${targetPath} and points to a different app. Re-run with --name <other> to avoid overwriting it.`,
+    );
+  }
+
+  let backupPath: string | undefined;
+  if (targetExists) {
+    backupPath = createTimestampedBackup(targetPath);
+  }
+
+  if (serverName !== 'brud' && 'brud' in mcpServers && entryMatchesApp(mcpServers.brud, brudHome, httpUrl)) {
+    delete mcpServers.brud;
+  }
 
   const resolvedTokenFile = tokenFile ? resolve(cwd, tokenFile) : join(brudHome, 'mcp-http.token');
   let embeddedToken: string | undefined;
@@ -152,13 +236,6 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
     mcpServers[serverName] = buildHttpEntry(client as Exclude<SupportedClient, 'claude'>, httpUrl, embeddedToken);
   } else {
     const stdioCmd = resolveStdioCommand(cwd);
-    const explicitConfig = flagText(args, 'config');
-    const defaultMcpConfig = join(cwd, 'brud.mcp.json');
-    const resolvedConfig = explicitConfig
-      ? resolve(cwd, explicitConfig)
-      : existsSync(defaultMcpConfig)
-        ? resolve(defaultMcpConfig)
-        : undefined;
     mcpServers[serverName] = {
       command: stdioCmd.command,
       args: [
