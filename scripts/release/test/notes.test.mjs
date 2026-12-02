@@ -46,12 +46,14 @@ test('the body appends Packages and Verification and a compare link', () => {
   const body = buildBody({
     notes: good,
     packages: [{ name: '@brud/kernel', version: '0.0.2', integrity: `sha512-${'A'.repeat(40)}` }],
+    crates: [{ name: 'brud-sdk', version: '0.0.2' }],
     nodeRange: '>=22',
     commit: 'abc123', tag: 'v0.0.2', runUrl: 'https://example.test/run/1',
     repo: 'o/r', previousTag: 'v0.0.1',
   });
   assert.match(body, /## Packages/);
   assert.match(body, /\| `@brud\/kernel` \| 0\.0\.2 \|/);
+  assert.match(body, /\| `brud-sdk` \| 0\.0\.2 \| https:\/\/crates\.io\/crates\/brud-sdk\/0\.0\.2 \|/);
   assert.match(body, /Requires Node\.js >=22\./);
   assert.match(body, /## Verification/);
   assert.match(body, /abc123/);

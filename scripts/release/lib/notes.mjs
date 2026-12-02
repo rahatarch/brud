@@ -62,9 +62,12 @@ export function readNotes(root, version) {
 }
 
 /** Human notes plus the generated Packages and Verification sections. */
-export function buildBody({ notes, packages, nodeRange, commit, tag, runUrl, repo, previousTag }) {
+export function buildBody({ notes, packages, crates = [], nodeRange, commit, tag, runUrl, repo, previousTag }) {
   const rows = packages
     .map((p) => `| \`${p.name}\` | ${p.version} | \`${p.integrity.slice(0, 24)}...\` |`)
+    .join('\n');
+  const crateRows = crates
+    .map((c) => `| \`${c.name}\` | ${c.version} | https://crates.io/crates/${c.name}/${c.version} |`)
     .join('\n');
   const compare = previousTag
     ? `https://github.com/${repo}/compare/${previousTag}...${tag}`
@@ -77,6 +80,9 @@ export function buildBody({ notes, packages, nodeRange, commit, tag, runUrl, rep
     '| Package | Version | Integrity (sha512) |',
     '|:--|:--|:--|',
     rows,
+    ...(crateRows
+      ? ['', '| Crate | Version | Registry |', '|:--|:--|:--|', crateRows]
+      : []),
     '',
     nodeRange ? `Requires Node.js ${nodeRange}.` : '',
     '',
