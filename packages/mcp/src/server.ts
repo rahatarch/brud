@@ -91,6 +91,19 @@ function hasElicitationUrlCapability(ctx: ServerContext, server: Server): boolea
  * Creates one configured `@modelcontextprotocol/server` `Server` instance
  * wired to a BrudOS `KernelExecutor` and shared approval panel.
  */
+function stripUserIdFromSchema(inputSchema: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const schema: Record<string, unknown> = { ...inputSchema };
+  if (typeof schema.properties === 'object' && schema.properties !== null && !Array.isArray(schema.properties)) {
+    const props = { ...(schema.properties as Record<string, unknown>) };
+    delete props.userId;
+    schema.properties = props;
+  }
+  if (Array.isArray(schema.required)) {
+    schema.required = schema.required.filter((k) => k !== 'userId');
+  }
+  return schema;
+}
+
 export function createBrudMcpServer(options: {
   readonly config: BrudMcpConfig;
   readonly executor: KernelExecutor;
@@ -124,10 +137,8 @@ export function createBrudMcpServer(options: {
     const tools = await refreshTools();
     return {
       tools: tools.map((tool) => {
-        const schema: Record<string, unknown> = { type: 'object' as const, ...(tool.inputSchema as Record<string, unknown>) };
-        if (options.actAsUser && Array.isArray(schema.required)) {
-          schema.required = schema.required.filter((k) => k !== 'userId');
-        }
+        const baseSchema: Record<string, unknown> = { type: 'object' as const, ...(tool.inputSchema as Record<string, unknown>) };
+        const schema = options.actAsUser ? stripUserIdFromSchema(baseSchema) : baseSchema;
         return {
           name: tool.name,
           description: tool.description,
@@ -170,15 +181,32 @@ export function createBrudMcpServer(options: {
         : {})
       : rawArgs;
 
+    // Reject AI-supplied userId when actAsUser is configured so the caller can never spoof another user
+    if (options.actAsUser && Object.prototype.hasOwnProperty.call(effectiveArgs, 'userId')) {
+      await logDecision(options, {
+        client: clientName,
+        tool: toolName,
+        decision: 'refused',
+        detail: 'AI client attempted to supply userId while actAsUser is enforced',
+      });
+      return {
+        isError: true,
+        content: [{ type: 'text', text: PRIVATE_REFUSAL_MESSAGE }],
+      };
+    }
+
     // Validate and serialize before asking for approval so poisoned inputs never enter the queue
     let brudText: string;
     try {
       const injectedParams = options.actAsUser ? { userId: options.actAsUser } : undefined;
+      const sanitizedSchema = options.actAsUser && tool.inputSchema
+        ? stripUserIdFromSchema(tool.inputSchema as Record<string, unknown>)
+        : tool.inputSchema;
       brudText = serializeBrudCall(
         tool.kind,
         effectiveOp,
         effectiveArgs,
-        tool.isOpenKind ? undefined : tool.inputSchema,
+        tool.isOpenKind ? undefined : sanitizedSchema,
         injectedParams,
       );
     } catch (error: unknown) {

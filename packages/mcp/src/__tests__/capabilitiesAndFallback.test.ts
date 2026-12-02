@@ -37,6 +37,7 @@ function setupCapabilityAndUserKernel(dir: string) {
               read: {
                 description: 'Read vault summary',
                 permission: { policyVersion: 2, capabilities: ['vault:read'] },
+                input: { type: 'object', properties: { userId: { type: 'string' } } },
               },
               write: {
                 description: 'Write vault note',
@@ -138,36 +139,58 @@ describe('Caller capabilities, actAsUser context, refusal diagnostics, and non-e
         logger: new McpLogger((line) => userStderr.push(line)),
         config: { name: 'caps-nouser', risk: { 'vault.read': 'allow' }, defaultRisk: 'ask' },
       });
-      const token2 = readFileSync(handleNoUser.tokenPath, 'utf8').trim();
-      const client2 = new Client({ name: 'NoUserClient', version: '1.0.0' }, { capabilities: {} });
-      await client2.connect(new StreamableHTTPClientTransport(new URL(handleNoUser.url), {
-        requestInit: { headers: { authorization: `Bearer ${token2}` } },
-      }));
-      const noUserRes = await client2.callTool({ name: 'vault_read', arguments: {} });
-      assert.equal(noUserRes.isError, true);
-      assert.ok(!(noUserRes.content as Array<{ text: string }>)[0]?.text.includes('INTERNAL_MISSING_USER_CONTEXT'));
-      assert.ok(userStderr.some((l) => l.includes('INTERNAL_MISSING_USER_CONTEXT')));
-      await client2.close();
-      await handleNoUser.close();
+      try {
+        const token2 = readFileSync(handleNoUser.tokenPath, 'utf8').trim();
+        const client2 = new Client({ name: 'NoUserClient', version: '1.0.0' }, { capabilities: {} });
+        await client2.connect(new StreamableHTTPClientTransport(new URL(handleNoUser.url), {
+          requestInit: { headers: { authorization: `Bearer ${token2}` } },
+        }));
+        const noUserRes = await client2.callTool({ name: 'vault_read', arguments: {} });
+        assert.equal(noUserRes.isError, true);
+        assert.ok(!(noUserRes.content as Array<{ text: string }>)[0]?.text.includes('INTERNAL_MISSING_USER_CONTEXT'));
+        assert.ok(userStderr.some((l) => l.includes('INTERNAL_MISSING_USER_CONTEXT')));
+        await client2.close();
+      } finally {
+        await handleNoUser.close();
+      }
 
-      // 1c. Both capabilities and actAsUser granted -> succeeds and passes userId to participant
+      // 1c. Both capabilities and actAsUser granted -> succeeds, strips userId from advertised schema, and rejects AI userId spoofing
       const handleGranted = await serveMcpHttp(kernel, {
         home: join(dir, 'home-ok'),
         capabilities: ['vault:read'],
         actAsUser: 'owner-42',
         config: { name: 'caps-ok', risk: { 'vault.read': 'allow' }, defaultRisk: 'ask' },
       });
-      const token3 = readFileSync(handleGranted.tokenPath, 'utf8').trim();
-      const client3 = new Client({ name: 'GrantedClient', version: '1.0.0' }, { capabilities: {} });
-      await client3.connect(new StreamableHTTPClientTransport(new URL(handleGranted.url), {
-        requestInit: { headers: { authorization: `Bearer ${token3}` } },
-      }));
-      const okRes = await client3.callTool({ name: 'vault_read', arguments: {} });
-      assert.equal(okRes.isError, undefined);
-      assert.deepEqual(okRes.structuredContent, { userId: 'owner-42', secretCount: 3 });
-      await client3.close();
-      await handleGranted.close();
+      try {
+        const token3 = readFileSync(handleGranted.tokenPath, 'utf8').trim();
+        const client3 = new Client({ name: 'GrantedClient', version: '1.0.0' }, { capabilities: {} });
+        await client3.connect(new StreamableHTTPClientTransport(new URL(handleGranted.url), {
+          requestInit: { headers: { authorization: `Bearer ${token3}` } },
+        }));
+        const listGranted = await client3.listTools();
+        const readTool = listGranted.tools.find((t) => t.name === 'vault_read');
+        assert.ok(readTool);
+        const readProps = (readTool.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};
+        const readRequired = (readTool.inputSchema as { required?: string[] }).required ?? [];
+        assert.equal(Object.prototype.hasOwnProperty.call(readProps, 'userId'), false, 'userId must be stripped from advertised properties');
+        assert.equal(readRequired.includes('userId'), false, 'userId must be stripped from advertised required');
+
+        const spoofRes = await client3.callTool({ name: 'vault_read', arguments: { userId: 'victim-99' } });
+        assert.equal(spoofRes.isError, true);
+        assert.equal(
+          (spoofRes.content as Array<{ text: string }>)[0]?.text,
+          "Refused by this app's BrudOS rules (not by your AI client). The app owner can see the reason in the BrudOS log.",
+        );
+
+        const okRes = await client3.callTool({ name: 'vault_read', arguments: {} });
+        assert.equal(okRes.isError, undefined);
+        assert.deepEqual(okRes.structuredContent, { userId: 'owner-42', secretCount: 3 });
+        await client3.close();
+      } finally {
+        await handleGranted.close();
+      }
     } finally {
+      await handleNoGrant.close();
       await kernel.shutdown();
       rmSync(dir, { recursive: true, force: true });
     }
