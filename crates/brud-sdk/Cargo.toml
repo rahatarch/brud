@@ -4,5 +4,8 @@ version = "0.0.1"
 edition = "2021"
 license = "Apache-2.0"
 description = "Rust SDK for building BrudOS participants (WASM cage & native)"
+repository = "https://github.com/rahatarch/brud"
+homepage = "https://github.com/rahatarch/brud/tree/main/docs-next/08-rust"
+readme = "README.md"
 
 [dependencies]

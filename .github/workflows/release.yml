@@ -99,6 +99,15 @@ jobs:
           npm run test:cli
           npm run check:boundaries
           npx eslint packages/kernel packages/sdk packages/daemon packages/protocol
+      - name: Install Rust toolchain & test brud-sdk crate
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Test & dry-run package brud-sdk crate
+        run: |
+          cargo test --manifest-path crates/brud-sdk/Cargo.toml
+          cargo build --manifest-path crates/brud-sdk/Cargo.toml --target wasm32-unknown-unknown --release
+          cargo publish --manifest-path crates/brud-sdk/Cargo.toml --dry-run
       - name: Pack the tarballs (once; these exact files are tested and published)
         if: needs.verify.outputs.adopt != 'true'
         run: node scripts/release/pack.mjs --out dist-release
@@ -171,6 +180,14 @@ jobs:
       - name: Publish the tested tarballs
         if: needs.verify.outputs.adopt != 'true'
         run: node scripts/release/publish.mjs --dir dist-release
+      - name: Install Rust toolchain for crates.io publish
+        if: needs.verify.outputs.adopt != 'true' && secrets.CARGO_REGISTRY_TOKEN != ''
+        uses: dtolnay/rust-toolchain@stable
+      - name: Publish brud-sdk to crates.io
+        if: needs.verify.outputs.adopt != 'true' && secrets.CARGO_REGISTRY_TOKEN != ''
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish --manifest-path crates/brud-sdk/Cargo.toml
       - name: Nothing to publish
         if: needs.verify.outputs.adopt == 'true'
         run: echo "Every package at this version is already on npm. Skipping publish; the GitHub Release will attach the registry copies."

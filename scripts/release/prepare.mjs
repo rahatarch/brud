@@ -2,7 +2,7 @@
 // Step 1 of a release: bump every version and commit. Publishes nothing, tags nothing.
 //   npm run release:prepare -- <version> [--dry-run]
 // Needs docs/release-notes/v<version>.md to exist already (merge it first).
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, parseArgs } from './lib/args.mjs';
 import { git, failIfAny, run } from './lib/exec.mjs';
@@ -48,6 +48,10 @@ for (const m of loadWorkspaceManifests(ROOT)) {
 }
 const contract = join(ROOT, CONTRACT_FILE);
 writeFileSync(contract, updateContract(readFileSync(contract, 'utf8'), version));
+const cargoPath = join(ROOT, 'crates', 'brud-sdk', 'Cargo.toml');
+if (existsSync(cargoPath)) {
+  writeFileSync(cargoPath, readFileSync(cargoPath, 'utf8').replace(/^version\s*=\s*"[^"]+"/m, `version = "${version}"`));
+}
 run('npm', ['install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: ROOT });
 
 const after = checkVersions(ROOT, { version });
