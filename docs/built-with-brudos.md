@@ -14,7 +14,7 @@ Applications built directly on BrudOS by the BrudOS team.
 [![Cresco Financial Dashboard](assets/cresco-ui.png)](https://cresco.akkharlabs.com/)
 
 ### Overview
-Cresco is a full multi-user, multi-currency (**BDT** & **USD**) financial and project management platform. Its core business logic was built once as a standard application, and BrudOS exposes those existing features to an AI Financial Assistant with strict user isolation, permission checks, and usage limits enforced automatically.
+Cresco is a full multi-user, multi-currency (**BDT** & **USD**) financial and project management platform. Its business logic was written once as a standard web application, and BrudOS made the entire application AI-compatible automatically—letting an AI Financial Assistant operate the same features with built-in security and boundaries.
 
 ### Features
 - **Unified Net Worth & Totals:** View total Net Worth, earnings, expenses, and savings converted into your chosen display currency (**BDT** or **USD**) without hiding any accounts or transactions.
@@ -29,7 +29,6 @@ Cresco is a full multi-user, multi-currency (**BDT** & **USD**) financial and pr
 - **AI Financial Assistant:** Streamed conversational ledger assistant that answers financial questions and performs real actions (logging earnings, expenses, clients, projects, or invoices) from natural language, with saved chat history and custom AI provider presets.
 - **Multi-User Isolation, Admin & Exports:** Strict per-user isolation across all ledgers and AI chats, admin role/preset/usage-limit controls, shareable read-only public earnings views (excluding private allocations), and full **CSV** / **JSON** exports.
 
-### How BrudOS Powers Cresco
-- **Strict Multi-User Isolation:** Every user's accounts, clients, projects, invoices, transactions, and AI chats stay isolated at the capability boundary.
-- **Safe AI Actions:** The AI Financial Assistant operates through BrudOS-wrapped capabilities instead of raw database access, respecting private income splits and per-user AI usage limits.
-- **Encrypted Key & Preset Handling:** Custom AI provider API keys and admin controls are managed safely behind BrudOS boundaries.
+### How BrudOS Helps Cresco
+- **Built Once, AI-Ready Everywhere:** Cresco was written as a normal financial application. Rather than rebuilding a separate AI backend or duplicating business logic, BrudOS made the whole application AI-compatible automatically.
+- **Full-App AI Control with Built-In Boundaries:** The AI Financial Assistant can inspect ledgers and perform real actions across accounts, earnings, expenses, clients, projects, milestones, invoices, and savings goals—governed by built-in permission boundaries without custom glue code.
