@@ -12,7 +12,7 @@
 [![Supported platforms: Linux, macOS, and Windows](https://img.shields.io/badge/Linux%20%7C%20macOS%20%7C%20Windows-4493F8?style=flat-square)](#packages)
 [![Status: beta](https://img.shields.io/badge/status-beta-orange?style=flat-square)](https://github.com/rahatarch/brud/releases)
 
-[Quick start](#quick-start) · [Why BrudOS](#why-brudos) · [Community builds](#community-builds) · [Run in the background](#run-in-the-background) · [Packages](#packages) · [FAQ](#faq) · [Documentation](#documentation)
+[Quick start](#quick-start) · [Why BrudOS](#why-brudos) · [Pre-built capabilities](#pre-built-capabilities) · [Community builds](#community-builds) · [Run in the background](#run-in-the-background) · [Packages](#packages) · [FAQ](#faq) · [Documentation](#documentation)
 
 <code>npm install @brud/kernel @brud/sdk</code>
 
@@ -70,6 +70,14 @@ Start the app and give me the URL so I can try it right away.
 Your AI will fetch the docs, install BrudOS, wire up your feature behind a safe permission boundary, and show you the verified result.
 
 Want to see the manual walkthrough? Check the [getting-started tutorials](docs-next/02-getting-started).
+
+## Pre-built capabilities
+
+Official, ready-to-use building blocks maintained by the BrudOS team—install only what your app needs:
+
+| Package | What it does | How to use |
+|:--|:--|:--|
+| [`@brud/db`](packages/participants/db/README.md) | Safe, private data and encrypted secrets storage (Memory, File, or SQLite) | `npm install @brud/db` — see the [`@brud/db` docs](packages/participants/db/docs/README.md) |
 
 ## Community builds
 
