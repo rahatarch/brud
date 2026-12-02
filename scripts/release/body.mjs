@@ -10,22 +10,24 @@ import { failIfAny } from './lib/exec.mjs';
 
 const args = parseArgs(process.argv.slice(2));
 const dir = resolve(args.dir ?? 'dist-release');
-const { version, packages } = JSON.parse(readFileSync(join(dir, 'release-manifest.json'), 'utf8'));
+const { version, packages, crates: manifestCrates } = JSON.parse(readFileSync(join(dir, 'release-manifest.json'), 'utf8'));
 const tag = args.tag ?? `v${version}`;
 const notes = readNotes(ROOT, version);
 if (notes === null) failIfAny('Release notes are missing:', [`docs/release-notes/v${version}.md`]);
 failIfAny('The release notes are not ready:', checkNotes(notes, version, { first: !args.previous }));
 const kernel = loadCore(ROOT).find((p) => p.json.name === '@brud/kernel');
-const crates = ['crates/brud-sdk/Cargo.toml', 'crates/brud-daemon-client/Cargo.toml']
-  .map((rel) => join(ROOT, rel))
-  .filter((file) => existsSync(file))
-  .map((file) => {
-    const cargo = readFileSync(file, 'utf8');
-    const name = cargo.match(/^name\s*=\s*"([^"]+)"/m)?.[1];
-    const crateVersion = cargo.match(/^version\s*=\s*"([^"]+)"/m)?.[1] ?? version;
-    return name ? { name, version: crateVersion } : null;
-  })
-  .filter(Boolean);
+const crates = Array.isArray(manifestCrates) && manifestCrates.length > 0
+  ? manifestCrates
+  : ['crates/brud-sdk/Cargo.toml', 'crates/brud-daemon-client/Cargo.toml']
+      .map((rel) => join(ROOT, rel))
+      .filter((file) => existsSync(file))
+      .map((file) => {
+        const cargo = readFileSync(file, 'utf8');
+        const name = cargo.match(/^name\s*=\s*"([^"]+)"/m)?.[1];
+        const crateVersion = cargo.match(/^version\s*=\s*"([^"]+)"/m)?.[1] ?? version;
+        return name ? { name, version: crateVersion } : null;
+      })
+      .filter(Boolean);
 const body = buildBody({
   notes,
   packages,

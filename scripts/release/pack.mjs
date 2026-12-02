@@ -2,7 +2,7 @@
 // Packs the core packages once, checks the tarballs, and writes SHA256SUMS and a manifest.
 //   node scripts/release/pack.mjs [--out dir] [--skip-cli]
 //   node scripts/release/pack.mjs --from-registry <version> [--out dir]   (adopt what is on npm)
-import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { ROOT, parseArgs } from './lib/args.mjs';
 import { failIfAny, run } from './lib/exec.mjs';
@@ -90,7 +90,31 @@ if (!args['skip-cli']) {
 
 failIfAny('The tarballs failed their checks:', problems);
 
-writeSums(out, entries.map((e) => e.file));
-writeFileSync(join(out, 'release-manifest.json'), `${JSON.stringify({ version, packages: entries }, null, 2)}\n`);
+const crateEntries = [];
+if (!fromRegistry) {
+  for (const crateDir of ['crates/brud-sdk', 'crates/brud-daemon-client']) {
+    const cargoPath = join(ROOT, crateDir, 'Cargo.toml');
+    if (!existsSync(cargoPath)) continue;
+    const name = readFileSync(cargoPath, 'utf8').match(/^name\s*=\s*"([^"]+)"/m)?.[1];
+    if (!name) continue;
+    const file = `${name}-${version}.crate`;
+    const src = join(ROOT, crateDir, 'target', 'package', file);
+    if (!existsSync(src)) continue;
+    const dest = join(out, file);
+    copyFileSync(src, dest);
+    crateEntries.push({
+      name,
+      version,
+      file,
+      sha256: sha256Hex(dest),
+      integrity: sriSha512(dest),
+      size: statSync(dest).size,
+    });
+    console.log(`  packed ${file} (${(statSync(dest).size / 1024).toFixed(1)} kB)`);
+  }
+}
+
+writeSums(out, [...entries, ...crateEntries].map((e) => e.file));
+writeFileSync(join(out, 'release-manifest.json'), `${JSON.stringify({ version, packages: entries, crates: crateEntries }, null, 2)}\n`);
 failIfAny('SHA256SUMS does not verify:', verifySums(out));
 console.log(`Packed ${entries.length} packages for ${version} into ${out}`);

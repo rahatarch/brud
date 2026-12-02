@@ -67,7 +67,7 @@ export function buildBody({ notes, packages, crates = [], nodeRange, commit, tag
     .map((p) => `| \`${p.name}\` | ${p.version} | \`${p.integrity.slice(0, 24)}...\` |`)
     .join('\n');
   const crateRows = crates
-    .map((c) => `| \`${c.name}\` | ${c.version} | https://crates.io/crates/${c.name}/${c.version} |`)
+    .map((c) => `| \`${c.name}\` | ${c.version} | ${c.integrity ? `\`${c.integrity.slice(0, 24)}...\`` : `https://crates.io/crates/${c.name}/${c.version}`} |`)
     .join('\n');
   const compare = previousTag
     ? `https://github.com/${repo}/compare/${previousTag}...${tag}`
@@ -81,7 +81,7 @@ export function buildBody({ notes, packages, crates = [], nodeRange, commit, tag
     '|:--|:--|:--|',
     rows,
     ...(crateRows
-      ? ['', '| Crate | Version | Registry |', '|:--|:--|:--|', crateRows]
+      ? ['', '| Crate | Version | Integrity (sha512) |', '|:--|:--|:--|', crateRows]
       : []),
     '',
     nodeRange ? `Requires Node.js ${nodeRange}.` : '',
