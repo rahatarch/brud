@@ -19,12 +19,14 @@ problems.push(...vProblems);
 const core = loadCore(ROOT);
 const expected = version ?? core[0].json.version;
 
-const cargoPath = join(ROOT, 'crates', 'brud-sdk', 'Cargo.toml');
-if (existsSync(cargoPath)) {
-  const cargo = readFileSync(cargoPath, 'utf8');
-  const verMatch = cargo.match(/^version\s*=\s*"([^"]+)"/m);
-  if (!verMatch || verMatch[1] !== expected) {
-    problems.push(`crates/brud-sdk/Cargo.toml version is "${verMatch?.[1] ?? 'missing'}", expected "${expected}"`);
+for (const relCargo of ['crates/brud-sdk/Cargo.toml', 'crates/brud-daemon-client/Cargo.toml']) {
+  const cargoPath = join(ROOT, relCargo);
+  if (existsSync(cargoPath)) {
+    const cargo = readFileSync(cargoPath, 'utf8');
+    const verMatch = cargo.match(/^version\s*=\s*"([^"]+)"/m);
+    if (!verMatch || verMatch[1] !== expected) {
+      problems.push(`${relCargo} version is "${verMatch?.[1] ?? 'missing'}", expected "${expected}"`);
+    }
   }
 }
 

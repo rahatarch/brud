@@ -36,7 +36,7 @@ else problems.push(...checkNotes(notes, version, { first: priorTags.length === 0
 failIfAny(`Cannot prepare ${version}:`, problems);
 
 if (dry) {
-  console.log(`Dry run: ${current} -> ${version} would update root package.json, ${core.length} core packages, every internal range, ${CONTRACT_FILE}, crates/brud-sdk/Cargo.toml, and package-lock.json.`);
+  console.log(`Dry run: ${current} -> ${version} would update root package.json, ${core.length} core packages, every internal range, ${CONTRACT_FILE}, crates/brud-sdk/Cargo.toml, crates/brud-daemon-client/Cargo.toml, and package-lock.json.`);
   process.exit(0);
 }
 
@@ -57,9 +57,11 @@ for (const m of loadWorkspaceManifests(ROOT)) {
 }
 const contract = join(ROOT, CONTRACT_FILE);
 writeFileSync(contract, updateContract(readFileSync(contract, 'utf8'), version));
-const cargoPath = join(ROOT, 'crates', 'brud-sdk', 'Cargo.toml');
-if (existsSync(cargoPath)) {
-  writeFileSync(cargoPath, readFileSync(cargoPath, 'utf8').replace(/^version\s*=\s*"[^"]+"/m, `version = "${version}"`));
+for (const relCargo of ['crates/brud-sdk/Cargo.toml', 'crates/brud-daemon-client/Cargo.toml']) {
+  const cargoPath = join(ROOT, relCargo);
+  if (existsSync(cargoPath)) {
+    writeFileSync(cargoPath, readFileSync(cargoPath, 'utf8').replace(/^version\s*=\s*"[^"]+"/m, `version = "${version}"`));
+  }
 }
 run('npm', ['install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: ROOT });
 
