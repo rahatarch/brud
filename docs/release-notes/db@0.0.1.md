@@ -1,4 +1,6 @@
-# `@brud/db` 0.0.1
+# db 0.0.1
+
+## Summary
 
 First public release of `@brud/db` — safe, built-in data and secrets storage for BrudOS apps.
 

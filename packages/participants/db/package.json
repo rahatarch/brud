@@ -19,11 +19,13 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "dist",
-    "docs",
-    "README.md",
-    "BENCHMARKS.md"
+    "dist"
   ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rahatarch/brud.git",
+    "directory": "packages/participants/db"
+  },
   "engines": {
     "node": ">=22"
   },
