@@ -20,7 +20,7 @@
 [![Supported platforms: Linux, macOS, and Windows](https://img.shields.io/badge/Linux%20%7C%20macOS%20%7C%20Windows-4493F8?style=flat-square)](#packages)
 [![Status: beta](https://img.shields.io/badge/status-beta-orange?style=flat-square)](https://github.com/rahatarch/brud/releases)
 
-[Quick start](#quick-start) · [Why BrudOS](#why-brudos) · [Supported languages](#supported-languages) · [Pre-built capabilities](#pre-built-capabilities) · [Built with BrudOS](#built-with-brudos) · [Community builds](#community-builds) · [Run in the background](#run-in-the-background) · [Packages](#packages) · [FAQ](#faq) · [Documentation](#documentation)
+[Quick start](#quick-start) · [Why BrudOS](#why-brudos) · [Supported languages](#supported-languages) · [Pre-built capabilities](#pre-built-capabilities) · [Built with BrudOS](#built-with-brudos) · [Community builds](#community-builds) · [Discord](#builders-discord) · [Run in the background](#run-in-the-background) · [Packages](#packages) · [FAQ](#faq) · [Documentation](#documentation)
 
 <code>npm install @brud/kernel @brud/sdk</code>
 
@@ -114,6 +114,12 @@ then wire it into my app following its AI Agent Guide and verify it works end-to
 - **[Finance](docs/community-builds.md#finance)** — Local-first personal finance app with browser UI, Claude MCP access, and Telegram recaps. Built by [@twaseenmustafa](https://github.com/twaseenmustafa) · [Repository →](https://github.com/twaseenmustafa/Finance) · [Full details →](docs/community-builds.md)
 
 [View all Community builds →](docs/community-builds.md)
+
+## Builders Discord
+
+We run a small, curated Discord server (~50 active builders) for people actively building apps, extensions, or contributing to BrudOS. Working builds shared in `#showcase` are featured under [Community builds](docs/community-builds.md).
+
+To request an invite, message **`rahatarch`** on Discord (or [open an issue](https://github.com/rahatarch/brud/issues)) with a quick note on what you're building.
 
 ## Run in the background
 
