@@ -1,0 +1,58 @@
+{
+  "manifestVersion": 3,
+  "name": "BrudOS",
+  "namespace": "BrudOS",
+  "files": [
+    "tokens.css"
+  ],
+  "libraries": [],
+  "components": [],
+  "assetGroups": [
+    {
+      "name": "Logos",
+      "tile": "l",
+      "order": [
+        "brudos-logo.svg",
+        "brudos-logo-black.svg",
+        "brudos-logo-white.svg"
+      ],
+      "files": [
+        {
+          "path": "assets/Logos/brudos-logo.svg",
+          "id": "3821a0b8a23e51874c3ed7ef4c67541d"
+        },
+        {
+          "path": "assets/Logos/brudos-logo-black.svg",
+          "id": "a0056da51a26729a434f4633c379b81e"
+        },
+        {
+          "path": "assets/Logos/brudos-logo-white.svg",
+          "id": "852ec6dadccb14f084294721a8fe18be"
+        }
+      ]
+    }
+  ],
+  "storage": {
+    "files": {
+      "assets/Logos/brudos-logo-black.svg": {
+        "store": "blob",
+        "id": "a0056da51a26729a434f4633c379b81e",
+        "bytes": 252,
+        "type": "image/svg+xml"
+      },
+      "assets/Logos/brudos-logo-white.svg": {
+        "store": "blob",
+        "id": "852ec6dadccb14f084294721a8fe18be",
+        "bytes": 267,
+        "type": "image/svg+xml"
+      },
+      "assets/Logos/brudos-logo.svg": {
+        "store": "blob",
+        "id": "3821a0b8a23e51874c3ed7ef4c67541d",
+        "bytes": 267,
+        "type": "image/svg+xml"
+      }
+    },
+    "blobBytesUsed": 786
+  }
+}

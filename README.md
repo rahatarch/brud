@@ -1,6 +1,12 @@
 <div align="center">
 
-# BrudOS
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/brudos-lockup-white.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/brand/brudos-lockup.svg" />
+    <img src="assets/brand/brudos-lockup.svg" height="56" alt="BrudOS" />
+  </picture>
+</h1>
 
 ### Turn existing application features into AI-ready capabilities—without rebuilding your app.
 

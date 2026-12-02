@@ -1,0 +1,37 @@
+<!-- @dsCard height=288 -->
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+html,body{margin:0;background:var(--surface);}
+.cover{position:relative;width:960px;height:288px;overflow:hidden;background:var(--surface);font-family:Inter,system-ui,sans-serif;}
+svg{position:absolute;left:0;top:0}
+.ink{fill:var(--ink)}.amber{fill:var(--amber)}.raised{fill:var(--surface-raised)}.dot{fill:var(--muted)}
+.text{position:absolute;left:40px;bottom:32px;max-width:440px}
+.name{margin:0;font-size:120px;line-height:.92;font-weight:700;letter-spacing:-0.04em;color:var(--ink)}
+.tag{margin:12px 0 0;font-size:14px;line-height:20px;color:var(--muted)}
+</style></head><body>
+<div class="cover">
+<svg width="960" height="288" viewBox="0 0 960 288" aria-hidden="true">
+<!--
+blocks: ink top module 400x96 and bottom module 400x96 (space-8 multiples), amber bridge 64x32, surface-raised slit band
+arrangement: two slabs bleeding off the right edge, joined at the left by the amber bridge (the #4 Bridge mark, unrolled)
+pattern: dot grid at space-4 pitch. "Precise, technical, mono, a 4px grid" is the system's own voice (README: Shape)
+scales: space-4 / space-8 pitches and gaps; radius-none on every block
+-->
+<rect class="raised" x="624" y="128" width="336" height="32"/>
+<rect class="ink" x="560" y="32" width="400" height="96"/>
+<rect class="ink" x="560" y="160" width="400" height="96"/>
+<rect class="amber" x="560" y="128" width="64" height="32"/>
+<g class="dot">
+<circle cx="496" cy="40" r="1.5"/><circle cx="512" cy="40" r="1.5"/><circle cx="528" cy="40" r="1.5"/>
+<circle cx="496" cy="72" r="1.5"/><circle cx="512" cy="72" r="1.5"/><circle cx="528" cy="72" r="1.5"/>
+<circle cx="496" cy="104" r="1.5"/><circle cx="512" cy="104" r="1.5"/><circle cx="528" cy="104" r="1.5"/>
+<circle cx="496" cy="136" r="1.5"/><circle cx="512" cy="136" r="1.5"/><circle cx="528" cy="136" r="1.5"/>
+<circle cx="496" cy="168" r="1.5"/><circle cx="512" cy="168" r="1.5"/><circle cx="528" cy="168" r="1.5"/>
+<circle cx="496" cy="200" r="1.5"/><circle cx="512" cy="200" r="1.5"/><circle cx="528" cy="200" r="1.5"/>
+<circle cx="496" cy="232" r="1.5"/><circle cx="512" cy="232" r="1.5"/><circle cx="528" cy="232" r="1.5"/>
+</g>
+</svg>
+<div class="text"><h1 class="name">BrudOS</h1><p class="tag">Keep your existing code. Let AI agents use it safely.</p></div>
+</div>
+</body></html>

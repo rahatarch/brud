@@ -1,0 +1,82 @@
+/* BrudOS — generated from tokens.json */
+:root, [data-theme="light"] {
+  --surface: #ffffff; /* Page background. The mark always sits on this. */
+  --surface-raised: #f5f5f4; /* Cards, code blocks, panels on surface. */
+  --border: #e5e5e5; /* Hairlines and dividers. Never decorative. */
+  --ink: #0a0a0a; /* Primary text and the logo mark on surface. */
+  --muted: #5c5c5c; /* Secondary text, captions, metadata on surface. */
+  --amber: #f4c430; /* Signal Amber: the gate in the logo, focus rings, one highlight per screen. Fills only, never text on surface (light). */
+  --amber-text: #8a6100; /* Amber when it must be text or an icon on surface. */
+  --allowed: #15803d; /* Activity feed: call allowed. Always pair with a label or icon. */
+  --blocked: #b91c1c; /* Activity feed: call blocked. Always pair with a label or icon. */
+}
+[data-theme="dark"] {
+  --surface: #0a0a0a;
+  --surface-raised: #171717;
+  --border: #2a2a2a;
+  --ink: #f5f5f4;
+  --muted: #a3a3a3;
+  --amber: #f4c430;
+  --amber-text: #f4c430;
+  --allowed: #4ade80;
+  --blocked: #f87171;
+}
+:root {
+  --space-1: 4px; /* Icon gaps; the logo's grid unit at 16px. */
+  --space-2: 8px; /* Tight padding, inline gaps. */
+  --space-4: 16px; /* Card and button padding. */
+  --space-8: 32px; /* Section spacing; minimum clear space around the mark at 64px. */
+  --radius-none: 0px; /* Default. Square, engineered edges like the mark's spine. */
+  --radius-sm: 4px; /* Inputs, badges, code blocks. */
+  --radius-full: 9999px; /* Pills only; echoes the mark's round ends. */
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --text-display: 700 64px/64px var(--font-sans);
+  --text-h1: 700 32px/40px var(--font-sans);
+  --text-h2: 600 20px/28px var(--font-sans);
+  --text-body: 400 15px/24px var(--font-sans);
+  --text-small: 400 13px/20px var(--font-sans);
+  --text-code: 400 14px/22px var(--font-mono);
+}
+.display {
+  font-family: var(--font-sans);
+  font-size: 64px;
+  line-height: 64px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.h1 {
+  font-family: var(--font-sans);
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.h2 {
+  font-family: var(--font-sans);
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.body {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 24px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.small {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.code {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
