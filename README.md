@@ -48,9 +48,12 @@ Just copy and paste one of the prompts below into your AI assistant (Cursor, Cla
 
 ```text
 Download and extract https://github.com/rahatarch/brud/releases/download/docs-latest/brud-docs.zip
-into a temporary folder and read the BrudOS documentation (start with 02-getting-started).
-Then install @brud/kernel and @brud/sdk, wrap [my existing feature, e.g. "my user-lookup function"]
-so an AI agent can call it safely, run a quick verification script to prove it works,
+into a temporary folder and read the BrudOS documentation (read ALL of 02-getting-started,
+especially own-a-kind-and-route-text.md).
+Then install @brud/kernel and @brud/sdk, and wrap [my existing feature, e.g. "my user-lookup function"]
+directly by importing/reusing it—do NOT duplicate its logic into a new file.
+Define a Brud Kind and Operation so an AI agent can discover and route commands to it
+(not just programmatic JS exposure), verify it by routing a real command through BrudOS,
 and explain the result to me in plain English—with zero internal jargon.
 ```
 
@@ -58,11 +61,14 @@ and explain the result to me in plain English—with zero internal jargon.
 
 ```text
 Download and extract https://github.com/rahatarch/brud/releases/download/docs-latest/brud-docs.zip
-into a temporary folder and read the BrudOS documentation (start with 02-getting-started).
+into a temporary folder and read the BrudOS documentation (read ALL of 02-getting-started,
+especially own-a-kind-and-route-text.md).
 Initialize a new Node.js 22+ project, install @brud/kernel and @brud/sdk, and build
 [what I want to build, e.g. "a mini Cursor / Copilot local web app where I can enter my own API Key, Provider, Model, and Prompt"].
 Wire up real agentic capabilities (like reading/writing workspace files and running safe actions)
-behind BrudOS permission boundaries, and show a live activity feed of every action allowed or blocked.
+as Brud Kinds and Operations behind BrudOS permission boundaries, and show a live activity feed
+of every action allowed or blocked.
+Verify that commands route through BrudOS end-to-end.
 Build the UI and explain the result in plain, everyday language—do not use internal jargon—so the value is immediately clear.
 Start the app and give me the URL so I can try it right away.
 ```
@@ -78,6 +84,15 @@ Official, ready-to-use building blocks maintained by the BrudOS team—install o
 | Package | What it does | How to use |
 |:--|:--|:--|
 | [`@brud/db`](packages/participants/db/README.md) | Safe, private data and encrypted secrets storage (Memory, File, or SQLite) | `npm install @brud/db` — see the [`@brud/db` docs](packages/participants/db/docs/README.md) |
+
+> **Tip:** Every official pre-built package includes its own documentation inside `node_modules/@brud/<package>/docs/` once installed.
+
+You can paste this prompt into your AI assistant to wire up any installed pre-built package:
+
+```text
+Read the documentation inside node_modules/@brud/ for the pre-built package I just installed,
+then wire it into my app following its AI Agent Guide and verify it works end-to-end.
+```
 
 ## Community builds
 
