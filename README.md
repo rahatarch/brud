@@ -34,7 +34,7 @@ Giving an AI raw access to your app is risky: a single mistake or bad prompt can
 
 - **Keep your existing code.** Wrap the features you already have instead of starting over or rebuilding your app around AI.
 - **You decide what AI can do.** Every feature has an owner that controls who can call it and what they receive. BrudOS enforces those rules automatically.
-- **Untrusted code stays isolated.** Third-party or untrusted extensions run inside a locked-down sandbox with no access to your files, network, or system commands.
+- **Untrusted code stays isolated.** Third-party or untrusted extensions run inside a locked-down sandbox with no access to your files, network, or system commands. They can only access resources that you explicitly provide or grant, within boundaries you control.
 - **Know who did what.** Every action is tied to a verified identity, so you always have a clear record of what ran and who asked for it.
 - **Lightweight and local-first.** Runs directly in your Node.js app or as a local background service with zero external cloud dependencies.
 
