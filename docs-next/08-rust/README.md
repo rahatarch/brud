@@ -34,7 +34,7 @@ This creates:
 
 ## 2. Real-World Request Handling & Routing
 
-When the WASM cage invokes your participant, `brud_invoke` receives a UTF-8 JSON object:
+When the sandbox invokes your participant, your handler receives a UTF-8 JSON object:
 
 ```json
 {
@@ -154,3 +154,4 @@ You can run fast unit tests directly on `handle(...)` in Rust, and use `brud_sdk
 - **`target 'wasm32-unknown-unknown' may not be installed`**: run `rustup target add wasm32-unknown-unknown`.
 - **Response rejected by kernel**: ensure your handler always returns valid JSON produced by `brud_sdk::ok_response` or `brud_sdk::err_response`, and stays under the 1 MiB response limit.
 - **Fuel exhausted**: increase `limits.fuel` in `brud.participant.src.json` or avoid heavy allocations inside hot loops.
+- **Calling another participant from Rust WASM**: `brud-sdk` handles incoming requests and does not yet expose an outbound `brud::call` host import; use a JS/TS guest (`brud.call`), a native addon, or [`brud-daemon-client`](daemon-client.md) when you need outbound calls.

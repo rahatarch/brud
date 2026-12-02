@@ -4,7 +4,9 @@ BrudOS is a small, domain-neutral kernel for building software out of independen
 
 This folder is the human-written documentation. Read it from the top if you have never seen BrudOS. AI agents can use it to build on BrudOS without guessing.
 
-> **Status.** These docs describe the core packages (`@brud/kernel`, `@brud/protocol`, `@brud/sdk`, `@brud/daemon`, and `@brud/cli`) as of **v0.0.2**. The composed services (filesystem, workspace, terminal and so on) are separate packages with their own docs. They are not covered here.
+> **Status.** These docs cover BrudOS **v0.1.0**: the five core npm packages (`@brud/kernel`, `@brud/protocol`, `@brud/sdk`, `@brud/daemon`, `@brud/cli`), the Rust crates (`brud-sdk`, `brud-daemon-client`), and [Pre-Built Components](01-introduction/prebuilt-components.md) (`@brud/db`, `@brud/workspace`).
+
+**Building with an AI assistant?** Point it at **[AI-AGENT-GUIDE.md](AI-AGENT-GUIDE.md)** first — it includes the **When to Use What** decision matrix so neither you nor your agent re-implements `@brud/db`, `@brud/workspace`, or the wrong runtime boundary.
 
 ## Where do I start?
 

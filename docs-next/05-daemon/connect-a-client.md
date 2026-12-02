@@ -32,4 +32,8 @@ The tier (`ui` or `ai`) is fixed by the authenticated session. A request cannot 
 
 `client.request(method, params, options)` accepts an abort signal and a timeout. `client.cancel(id)` sends a cancellation.
 
+## Tying daemon lifetime to the client process
+
+When spawning `brud-daemon` as a child of your own app, you can pass `--parent-pid <pid>` on the CLI or `tieLifetimeToClient: true` to `spawnDaemon({ home, tieLifetimeToClient: true })`. The daemon monitors that parent PID and shuts itself down cleanly if the spawning process exits. (`connectToDaemon({ home, tier, spawnIfMissing: true })` is also available when you want auto-spawn with standard idle lifetime; use `spawnDaemon` directly when you need `tieLifetimeToClient`.)
+
 **Next:** [Protocol reference](protocol-reference.md)
