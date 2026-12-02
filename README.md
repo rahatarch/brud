@@ -6,13 +6,15 @@
 
 **Keep your existing code. Let AI agents use it safely.**
 
+[![GitHub release](https://img.shields.io/github/v/release/rahatarch/brud?style=flat-square&label=release)](https://github.com/rahatarch/brud/releases)
 [![npm version](https://img.shields.io/npm/v/@brud/kernel?style=flat-square&logo=npm&label=%40brud%2Fkernel)](https://www.npmjs.com/package/@brud/kernel)
+[![crates.io](https://img.shields.io/crates/v/brud-sdk?style=flat-square&logo=rust&label=brud-sdk)](https://crates.io/crates/brud-sdk)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-f4c430?style=flat-square)](LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22-brightgreen?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
 [![Supported platforms: Linux, macOS, and Windows](https://img.shields.io/badge/Linux%20%7C%20macOS%20%7C%20Windows-4493F8?style=flat-square)](#packages)
 [![Status: beta](https://img.shields.io/badge/status-beta-orange?style=flat-square)](https://github.com/rahatarch/brud/releases)
 
-[Quick start](#quick-start) · [Why BrudOS](#why-brudos) · [Pre-built capabilities](#pre-built-capabilities) · [Community builds](#community-builds) · [Run in the background](#run-in-the-background) · [Packages](#packages) · [FAQ](#faq) · [Documentation](#documentation)
+[Quick start](#quick-start) · [Why BrudOS](#why-brudos) · [Supported languages](#supported-languages) · [Pre-built capabilities](#pre-built-capabilities) · [Community builds](#community-builds) · [Run in the background](#run-in-the-background) · [Packages](#packages) · [FAQ](#faq) · [Documentation](#documentation)
 
 <code>npm install @brud/kernel @brud/sdk</code>
 
@@ -127,7 +129,17 @@ npx brud-daemon --home ~/.brud --foreground
 
 See [Run the daemon](docs-next/05-daemon/run-the-daemon.md) and [Connect a client](docs-next/05-daemon/connect-a-client.md) for setup details.
 
+## Supported languages
+
+| Language | What you can build | Packages | Guide |
+|:--|:--|:--|:--|
+| **TypeScript / JavaScript** | Host apps, official extensions, and sandboxed WebAssembly extensions | `@brud/kernel`, `@brud/sdk`, `@brud/daemon`, `@brud/cli` | [Getting started](docs-next/02-getting-started/README.md) |
+| **Rust** | Host apps, official native extensions, and sandboxed WebAssembly extensions | `brud-sdk`, `brud-daemon-client` | [Build with Rust](docs-next/08-rust/README.md) |
+| **AssemblyScript** | Sandboxed WebAssembly extensions (experimental) | `npx brud init --guest --lang assemblyscript` | [CLI docs](packages/cli/README.md) |
+
 ## Packages
+
+### npm (`@brud/*`)
 
 | Package | What it does |
 |:--|:--|
@@ -136,6 +148,13 @@ See [Run the daemon](docs-next/05-daemon/run-the-daemon.md) and [Connect a clien
 | [`@brud/cli`](https://www.npmjs.com/package/@brud/cli) | Creates new projects, checks setups, and packages features |
 | [`@brud/daemon`](https://www.npmjs.com/package/@brud/daemon) | Runs BrudOS as a local background service for agents and editors |
 | [`@brud/protocol`](https://www.npmjs.com/package/@brud/protocol) | Shared message types used to talk to the background service |
+
+### crates.io (`Rust`)
+
+| Crate | What it does |
+|:--|:--|
+| [`brud-sdk`](https://crates.io/crates/brud-sdk) | Zero-dependency Rust SDK for sandboxed WebAssembly and native extensions |
+| [`brud-daemon-client`](https://crates.io/crates/brud-daemon-client) | Encrypted local socket client for building Rust host applications |
 
 Prebuilt sandbox binaries are included for Linux (x64, arm64), macOS (x64, arm64), and Windows (x64).
 
