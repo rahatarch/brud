@@ -33,6 +33,7 @@
   "peerDependencies": {
     "@brud/daemon": "^0.1.0",
     "@brud/kernel": "^0.1.0",
+    "@brud/mcp": "^0.1.0",
     "@brud/sdk": "^0.1.0"
   },
   "peerDependenciesMeta": {
@@ -40,6 +41,9 @@
       "optional": true
     },
     "@brud/kernel": {
+      "optional": true
+    },
+    "@brud/mcp": {
       "optional": true
     },
     "@brud/sdk": {

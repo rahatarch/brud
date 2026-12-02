@@ -13,6 +13,8 @@ import { INSPECT_FLAGS, runInspect } from './commands/inspect/index.js';
 import { PACK_FLAGS, runPack } from './commands/pack/index.js';
 import { SEAL_FLAGS, runSeal } from './commands/seal/index.js';
 import { RUN_FLAGS, runRun } from './commands/run/index.js';
+import { MCP_FLAGS, runMcp } from './commands/mcp/index.js';
+import { CONNECT_FLAGS, runConnect } from './commands/connect/index.js';
 
 interface Command {
   readonly summary: string;
@@ -32,6 +34,8 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   add: { summary: 'Add a Brud participant package (inspected before it is installed)', usage: 'brud add <name[@version] | ./file.tgz | ./folder> [--dry-run] [--write] [--allow-scripts] [--config path]', flags: ADD_FLAGS, run: runAdd },
   pack: { summary: 'Build a caged participant package (experimental)', usage: 'brud pack [dir] [--out dir] [--verify]', flags: PACK_FLAGS, run: runPack },
   seal: { summary: 'Generate the build seal for a composition (a builder runs it once per release)', usage: 'brud seal [config] [--out file]', flags: SEAL_FLAGS, run: runSeal },
+  mcp: { summary: 'Start the @brud/mcp stdio bridge for AI clients', usage: 'brud mcp [--config path] [--home dir] [--client name]', flags: MCP_FLAGS, run: runMcp },
+  connect: { summary: 'Configure Claude Desktop, Cursor, or Windsurf to use BrudOS MCP', usage: 'brud connect <claude|cursor|windsurf> [--home dir] [--name server]', flags: CONNECT_FLAGS, run: runConnect },
 };
 
 /** Exit codes, documented in `brud --help`. */
