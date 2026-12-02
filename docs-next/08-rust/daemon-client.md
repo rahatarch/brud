@@ -2,7 +2,7 @@
 
 You can write a host application (such as a Tauri desktop app, CLI, or backend service) completely in Rust using `brud-daemon-client`.
 
-Your Rust host talks to `brud-daemon` over an encrypted local socket (`Noise_NNpsk0_25519_ChaChaPoly_SHA256`), which means it can boot and call **both** Rust/WebAssembly participants and existing JavaScript/TypeScript participants (such as `@brud/db` and `@brud/workspace`) without writing any Node.js code.
+Your Rust host talks to `brud-daemon` over an encrypted local socket (Noise protocol), which means it can boot and call **both** Rust/WebAssembly participants and existing JavaScript/TypeScript participants (such as `@brud/db` and `@brud/workspace`) without writing any Node.js code.
 
 ---
 

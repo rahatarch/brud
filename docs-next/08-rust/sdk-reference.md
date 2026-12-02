@@ -48,7 +48,9 @@ Grants different methods depending on the caller's permissions. Returns `None` i
 ### Response Helpers & Macro
 - **`ok_response(value_json: &str) -> String`** — Returns `{"ok":true,"value":...}`.
 - **`err_response(code: &str, message: &str) -> String`** — Returns `{"ok":false,"error":{"code":...,"message":...}}`.
-- **`export_brud_invoke!(handler)`** — Exports the `brud_alloc`, `brud_free`, and `brud_invoke` functions needed by the sandbox.
+- **`export_brud_invoke!(handler)`** — Exports the sandbox entry points for your handler.
+
+> **Note on outbound calls (`brud.call`):** `brud-sdk` currently handles incoming requests into your Rust WASM participant; it does not yet expose an outbound `brud::call` wrapper to invoke other participants from inside WASM. If your extension must orchestrate calls to other participants (such as `@brud/db`), write a JS/TS guest (`brud.call`), an official native Rust addon, or orchestrate from a Rust host via [`brud-daemon-client`](daemon-client.md).
 
 ---
 
