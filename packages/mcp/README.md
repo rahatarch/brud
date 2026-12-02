@@ -84,6 +84,8 @@ In v1, BrudOS follows the standard MCP permission model where the AI client's na
 - **`ask`**: runs when called, and is advertised with `readOnlyHint: false, destructiveHint: true` so the AI client prompts you before calling it.
 - **`block`**: hidden from `tools/list` and refused before `kernel.route` if called directly.
 
+Your AI client decides when to ask you. Set it to ask before running write tools; Auto/always-allow modes skip prompts. Actions set to `block` stay impossible in every mode.
+
 > **Note:** Mapping `allow` / `ask` to `readOnlyHint` / `destructiveHint` is an approximation until operation-level hints ([issue #24](https://github.com/rahatarch/brud/issues/24)) land.
 
 ---
