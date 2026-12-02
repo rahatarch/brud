@@ -6,7 +6,7 @@ import { CommandError, describeError } from '../../core/errors.js';
 export const SOURCE_FILE = 'brud.participant.src.json';
 
 /** Languages `brud pack` can compile into a cage guest. */
-export type GuestLanguage = 'assemblyscript' | 'javascript';
+export type GuestLanguage = 'assemblyscript' | 'javascript' | 'rust';
 
 export interface Limits {
   readonly fuel: number;

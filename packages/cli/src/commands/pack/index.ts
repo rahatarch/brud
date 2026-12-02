@@ -10,6 +10,7 @@ import { loadPackage } from '../../core/project.js';
 import { hasFailure, printFindings, type Finding, type Style } from '../../core/report.js';
 import { compileAssemblyScript } from './assemblyscript.js';
 import { buildJavaScriptGuest } from './javascript/index.js';
+import { compileRust } from './rust.js';
 import { insideDir, readSource, type Source } from './source.js';
 import { verifyPackage } from './verify.js';
 
@@ -32,6 +33,12 @@ async function buildGuest(dir: string, source: Source, wasmPath: string): Promis
     await compileAssemblyScript(dir, entry, wasmPath);
 
     return [{ id: 'pack.language', title: 'Compiled AssemblyScript ahead of time: the cage runs native-speed code', status: 'info' }];
+  }
+
+  if (source.guest.language === 'rust') {
+    await compileRust(dir, entry, wasmPath);
+
+    return [{ id: 'pack.language', title: 'Compiled Rust ahead of time to wasm32: the cage runs native-speed code', status: 'info' }];
   }
 
   const { scriptBytes } = await buildJavaScriptGuest(dir, entry, wasmPath);
