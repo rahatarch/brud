@@ -48,7 +48,7 @@ Write a commit message for a reader with no memory of the work. Describe the fin
 
 ## Issue & Pull Request Workflow
 
-Follow the Issue & Branch Policy in [CONTRIBUTING.md](CONTRIBUTING.md#pull-request-process):
+Follow the Issue & Branch Policy in [CONTRIBUTING.md](CONTRIBUTING.md#pull-request-process) and the standards in [docs/standards/issues.md](docs/standards/issues.md) and [docs/standards/pull-requests.md](docs/standards/pull-requests.md):
 
 - **Never commit directly to `main`.** Every change (code, build, workflow, or documentation) must be made on a dedicated branch and merged through a Pull Request after CI checks pass.
 - For code, build, or workflow changes (`packages/`, `crates/`, `scripts/`, `.github/workflows/`), also create or reference a GitHub Issue and link it in the PR with `Closes #<issue>`.
