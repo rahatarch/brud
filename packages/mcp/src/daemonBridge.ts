@@ -31,7 +31,8 @@ export class DaemonConnectionSetupError extends Error {
   }
 }
 
-const PRIVATE_REFUSAL_MESSAGE = "not allowed by this app's rules";
+export const PRIVATE_REFUSAL_MESSAGE =
+  "Refused by this app's BrudOS rules (not by your AI client). The app owner can see the reason in the BrudOS log.";
 
 /**
  * Interprets `@brud/kernel@0.1.0` `Router.route()` results:
@@ -211,9 +212,26 @@ export function createEmbeddedKernelExecutor(
       return withSyntax((syntax) => syntax.kinds() as unknown as readonly KernelKindInfo[]);
     },
     async routeOne(text: string): Promise<RouteCallOutcome> {
+      const obsBefore = typeof kernel.readObservations === 'function' ? kernel.readObservations().length : 0;
       try {
         const routed = await withSyntax((syntax) => syntax.route(text, { maxOperations: 1 }));
-        return interpretRouteResult(routed as Record<string, unknown>);
+        const outcome = interpretRouteResult(routed as Record<string, unknown>);
+        if (!outcome.ok && typeof kernel.readObservations === 'function') {
+          const newObs = kernel.readObservations().slice(obsBefore);
+          const detailObs = newObs
+            .map((entry) => {
+              const e = entry as unknown as { readonly detail?: unknown; readonly reason?: unknown; readonly code?: unknown; readonly event?: unknown };
+              return e.detail ?? e.reason ?? e.code ?? e.event;
+            })
+            .filter((v): v is string => typeof v === 'string' && v.length > 0);
+          if (detailObs.length > 0 && outcome.internalReason && !outcome.internalReason.includes(detailObs[0]!)) {
+            return {
+              ...outcome,
+              internalReason: `${outcome.internalReason} (${detailObs.join('; ')})`,
+            };
+          }
+        }
+        return outcome;
       } catch (error: unknown) {
         return {
           ok: false,

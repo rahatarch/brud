@@ -106,14 +106,16 @@ export function serializeBrudCall(
   operation: string,
   args: Record<string, unknown> = {},
   inputSchema?: Readonly<Record<string, unknown>>,
+  injectedParams?: Readonly<Record<string, unknown>>,
 ): string {
   assertSafeIdentifier(kind, 'kind');
   assertSafeIdentifier(operation, 'operation');
   validateKeysAgainstSchema(args, inputSchema);
 
+  const merged: Record<string, unknown> = { ...args, ...(injectedParams ?? {}) };
   const lines: string[] = ['[BRUD]', `[CALL ${kind} ${operation}]`];
-  for (const key of Object.keys(args).sort()) {
-    const encoded = encodeParamValue(args[key], key);
+  for (const key of Object.keys(merged).sort()) {
+    const encoded = encodeParamValue(merged[key], key);
     lines.push(`${key}: ${encoded}`);
   }
   lines.push('[END]', '[/BRUD]');

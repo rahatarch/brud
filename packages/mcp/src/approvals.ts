@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { redactSecrets } from './logger.js';
 
 export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired';
@@ -17,10 +17,33 @@ export interface PendingApproval {
 }
 
 interface InternalApproval extends PendingApproval {
+  readonly requestKey: string;
   oneTimeTokenHash?: string;
+  pendingToken?: string;
   oneTimeConsumed: boolean;
+  retryConsumed: boolean;
   timer?: ReturnType<typeof setTimeout>;
   readonly waiters: Array<(status: ApprovalStatus) => void>;
+}
+
+function stableSortValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(stableSortValue);
+  }
+  if (typeof value === 'object' && value !== null) {
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      sorted[key] = stableSortValue((value as Record<string, unknown>)[key]);
+    }
+    return sorted;
+  }
+  return value;
+}
+
+export function canonicalRequestKey(tool: string, args: Record<string, unknown>): string {
+  return createHash('sha256')
+    .update(JSON.stringify({ tool, args: stableSortValue(args) }))
+    .digest('hex');
 }
 
 function sha256Hex(value: string): string {
@@ -58,6 +81,7 @@ export class ApprovalQueue {
 
     const record: InternalApproval = {
       approvalId,
+      requestKey: canonicalRequestKey(input.tool, input.args),
       client: input.client,
       tool: input.tool,
       kind: input.kind,
@@ -67,7 +91,9 @@ export class ApprovalQueue {
       expiresAtMs,
       status: 'pending',
       oneTimeTokenHash: sha256Hex(oneTimeToken),
+      pendingToken: oneTimeToken,
       oneTimeConsumed: false,
+      retryConsumed: false,
       waiters: [],
     };
 
@@ -76,6 +102,7 @@ export class ApprovalQueue {
         record.status = 'expired';
         record.reason = 'Approval timed out';
         record.oneTimeTokenHash = undefined;
+        record.pendingToken = undefined;
         for (const resolveWaiter of record.waiters.splice(0)) {
           resolveWaiter('expired');
         }
@@ -103,7 +130,51 @@ export class ApprovalQueue {
     }
     record.oneTimeConsumed = true;
     record.oneTimeTokenHash = undefined;
+    record.pendingToken = undefined;
     return this.toPublic(record);
+  }
+
+  /**
+   * Resolves a retry for clients without MRTR/elicitation support by matching
+   * `(tool, canonical(args))`. Approved and denied entries are single-use.
+   */
+  resolveRetry(
+    tool: string,
+    args: Record<string, unknown>,
+  ): { readonly status: 'approved' | 'denied' | 'pending'; readonly approvalId: string; readonly oneTimeToken?: string } | null {
+    const key = canonicalRequestKey(tool, args);
+    const records = [...this.items.values()].reverse();
+    for (const record of records) {
+      if (record.requestKey !== key || record.retryConsumed) {
+        continue;
+      }
+      if (record.status === 'pending' && Date.now() > record.expiresAtMs) {
+        this.decide(record.approvalId, 'denied', 'Approval expired');
+        record.status = 'expired';
+        record.retryConsumed = true;
+        return null;
+      }
+      if (record.status === 'expired') {
+        record.retryConsumed = true;
+        return null;
+      }
+      if (record.status === 'approved') {
+        record.retryConsumed = true;
+        return { status: 'approved', approvalId: record.approvalId };
+      }
+      if (record.status === 'denied') {
+        record.retryConsumed = true;
+        return { status: 'denied', approvalId: record.approvalId };
+      }
+      if (record.status === 'pending') {
+        return {
+          status: 'pending',
+          approvalId: record.approvalId,
+          ...(record.pendingToken ? { oneTimeToken: record.pendingToken } : {}),
+        };
+      }
+    }
+    return null;
   }
 
   decide(approvalId: string, decision: 'approved' | 'denied', reason?: string): PendingApproval | null {
@@ -121,6 +192,7 @@ export class ApprovalQueue {
     record.status = decision;
     record.reason = reason;
     record.oneTimeTokenHash = undefined;
+    record.pendingToken = undefined;
     for (const resolveWaiter of record.waiters.splice(0)) {
       resolveWaiter(decision);
     }

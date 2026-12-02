@@ -41,6 +41,10 @@ export interface SharedPanelHandle {
   getApprovalStatus(approvalId: string): Promise<ApprovalStatus>;
   waitForApproval(approvalId: string): Promise<ApprovalStatus>;
   decideApproval(approvalId: string, decision: 'approved' | 'denied', reason?: string): Promise<PendingApproval | null>;
+  resolveRetryApproval(input: {
+    readonly tool: string;
+    readonly args: Record<string, unknown>;
+  }): Promise<{ readonly status: 'approved' | 'denied' | 'pending'; readonly approvalId: string; readonly approvalUrl?: string } | null>;
   consumeOneTimeToken(approvalId: string, token: string): PendingApproval | null;
   recordLog(entry: Omit<McpAuditLogEntry, 'timestamp'>): Promise<void>;
   listState(): Promise<{ readonly approvals: readonly PendingApproval[]; readonly logs: readonly McpAuditLogEntry[] }>;
@@ -308,6 +312,33 @@ async function startLeaderPanel(ctx: {
       return;
     }
 
+    if (url.pathname === '/api/approvals/retry' && method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const tool = String(body.tool ?? '');
+        const args = (typeof body.args === 'object' && body.args !== null && !Array.isArray(body.args))
+          ? (body.args as Record<string, unknown>)
+          : {};
+        const match = queue.resolveRetry(tool, args);
+        if (!match) {
+          sendJson(res, 200, { match: null });
+          return;
+        }
+        sendJson(res, 200, {
+          match: {
+            status: match.status,
+            approvalId: match.approvalId,
+            ...(match.oneTimeToken
+              ? { approvalUrl: `http://127.0.0.1:${boundPort}/approve?id=${match.approvalId}&token=${match.oneTimeToken}` }
+              : {}),
+          },
+        });
+      } catch (error: unknown) {
+        sendJson(res, 400, { error: error instanceof Error ? error.message : 'Bad request' });
+      }
+      return;
+    }
+
     const statusMatch = /^\/api\/approvals\/([^/]+)\/status$/.exec(url.pathname);
     if (statusMatch && method === 'GET') {
       const approvalId = statusMatch[1] ?? '';
@@ -393,6 +424,19 @@ async function startLeaderPanel(ctx: {
     },
     async decideApproval(approvalId, decision, reason) {
       return queue.decide(approvalId, decision, reason);
+    },
+    async resolveRetryApproval(input) {
+      const match = queue.resolveRetry(input.tool, input.args);
+      if (!match) {
+        return null;
+      }
+      return {
+        status: match.status,
+        approvalId: match.approvalId,
+        ...(match.oneTimeToken
+          ? { approvalUrl: `http://127.0.0.1:${boundPort}/approve?id=${match.approvalId}&token=${match.oneTimeToken}` }
+          : {}),
+      };
     },
     consumeOneTimeToken(approvalId, token) {
       return queue.consumeOneTimeToken(approvalId, token);
@@ -489,6 +533,20 @@ function createFollowerProxy(ctx: {
         return null;
       }
       return await res.json() as PendingApproval;
+    },
+    async resolveRetryApproval(input) {
+      const res = await fetch(`${ctx.baseUrl}/api/approvals/retry`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(input),
+      });
+      if (!res.ok) {
+        return null;
+      }
+      const data = await res.json() as {
+        match: { status: 'approved' | 'denied' | 'pending'; approvalId: string; approvalUrl?: string } | null;
+      };
+      return data.match;
     },
     consumeOneTimeToken() {
       return null;

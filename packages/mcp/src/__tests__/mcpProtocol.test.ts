@@ -46,7 +46,7 @@ function createMockExecutor(calls: string[]): KernelExecutor {
       if (text.includes('[CALL note refused]')) {
         return {
           ok: false,
-          privateError: "not allowed by this app's rules",
+          privateError: "Refused by this app's BrudOS rules (not by your AI client). The app owner can see the reason in the BrudOS log.",
           internalReason: 'POLICY_CAPABILITY_MISSING: note.secret',
         };
       }
@@ -183,7 +183,10 @@ describe('Dual-protocol MCP server, MRTR ask flow, private refusals, & stdout di
       await new Promise((r) => setTimeout(r, 80));
       const refusedRes = responses.find((r) => r.id === 6)?.result as { content: Array<{ text: string }>; isError: boolean };
       assert.equal(refusedRes.isError, true);
-      assert.equal(refusedRes.content[0]?.text, "not allowed by this app's rules");
+      assert.equal(
+        refusedRes.content[0]?.text,
+        "Refused by this app's BrudOS rules (not by your AI client). The app owner can see the reason in the BrudOS log.",
+      );
       assert.ok(!refusedRes.content[0]?.text.includes('POLICY_CAPABILITY_MISSING'));
     } finally {
       await stdioHandle.close();
@@ -192,7 +195,7 @@ describe('Dual-protocol MCP server, MRTR ask flow, private refusals, & stdout di
     }
   });
 
-  it('supports legacy 2025-11-25 initialize handshake and denies ask without elicitation/progressToken', async () => {
+  it('supports legacy 2025-11-25 initialize handshake and returns approval link fallback without elicitation/progressToken', async () => {
     const home = mkdtempSync(join(tmpdir(), 'brud-mcp-legacy-'));
     const calls: string[] = [];
     const logger = new McpLogger(() => {});
@@ -235,8 +238,10 @@ describe('Dual-protocol MCP server, MRTR ask flow, private refusals, & stdout di
       const initRes = responses.find((r) => r.id === 1)?.result as { protocolVersion?: string };
       assert.equal(initRes?.protocolVersion, '2025-11-25');
 
-      const denyRes = responses.find((r) => r.id === 2)?.result as { isError?: boolean };
-      assert.equal(denyRes?.isError, true);
+      const fallbackRes = responses.find((r) => r.id === 2)?.result as { isError?: boolean; content: Array<{ text: string }> };
+      assert.equal(fallbackRes?.isError, undefined);
+      assert.ok(fallbackRes?.content[0]?.text.includes('This action needs your approval'));
+      assert.ok(fallbackRes?.content[0]?.text.includes('/approve?id='));
       assert.equal(calls.length, 0);
     } finally {
       await stdioHandle.close();

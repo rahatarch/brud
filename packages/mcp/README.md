@@ -20,15 +20,59 @@ After your app starts BrudOS with `bootKernel(...)`:
 ```js
 import { serveMcpHttp } from '@brud/mcp';
 
-const mcp = await serveMcpHttp(kernel, { config: 'brud.mcp.json' });
+const mcp = await serveMcpHttp(kernel, {
+  config: 'brud.mcp.json',
+  capabilities: ['ledger:read'], // explicit, minimal capabilities granted to AI callers
+  actAsUser: 'owner-1',          // optional explicit user context for single-user local apps
+  notify: false,                 // optional OS desktop notification for approval links (default: false)
+});
 // Point your AI client at mcp.url using the token in mcp.tokenPath
 ```
 
-Connect Claude Code or Cursor to the running server:
+Connect Claude Desktop, Claude Code, Cursor, or Windsurf to the running server:
 
 ```bash
-npx brud connect claude --url http://127.0.0.1:<port>/mcp --token-file .brud/mcp-http.token
+npx brud connect claude --url http://127.0.0.1:<port>/mcp --home .brud
 ```
+
+---
+
+## Which capabilities does the AI caller get?
+
+By default, AI callers receive **no kernel capabilities (`[]`)**. BrudOS never grants "everything" automatically.
+
+Pass only the minimal `capabilities: string[]` your AI workflows actually need in `serveMcpHttp(kernel, { capabilities: [...] })`. If a participant operation requires a capability that you did not list, the kernel refuses the call even if `brud.mcp.json` sets its risk to `"allow"`.
+
+---
+
+## Single-user context (`actAsUser`)
+
+For local, single-user apps whose participants expect a user identifier, pass `actAsUser: '<userId>'` to `serveMcpHttp`:
+
+```js
+await serveMcpHttp(kernel, {
+  config: 'brud.mcp.json',
+  capabilities: ['ledger:read'],
+  actAsUser: 'user-1',
+});
+```
+
+- `actAsUser` is forwarded to participants as `operation.parameters.userId` (and overrides any `userId` supplied by the AI client).
+- `@brud/mcp` **never defaults `actAsUser` silently**. Leave it unset if your app does not need a user context.
+- Multi-user identity mapping is tracked in [issue #25](https://github.com/rahatarch/brud/issues/25).
+
+---
+
+## Diagnostics & refusal logs
+
+When a tool call is refused by BrudOS rules or the kernel, the AI client only receives:
+
+> `Refused by this app's BrudOS rules (not by your AI client). The app owner can see the reason in the BrudOS log.`
+
+The internal reason (for example, `PERMISSION_DENIED` for a missing capability) is **never sent to the AI client**. As the app owner, you can inspect the exact reason in:
+
+1. **Host app `stderr`**: look for `[brud-mcp] ... -> refused (<reason>)` lines.
+2. **Control panel log**: open the local control panel (`mcp.panelUrl`) or query `GET <panelUrl>/api/state` with the panel bearer token (`<home>/mcp-panel.token`).
 
 ---
 

@@ -11,6 +11,9 @@ import {
   serializeBrudCall,
 } from '../index.js';
 
+const EXPECTED_REFUSAL =
+  "Refused by this app's BrudOS rules (not by your AI client). The app owner can see the reason in the BrudOS log.";
+
 describe('Real @brud/kernel@0.1.0 participant route-result & daemon error surfacing', () => {
   it('interprets real participant success, failed, and refused outcomes', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'brud-mcp-real-kernel-'));
@@ -86,13 +89,13 @@ describe('Real @brud/kernel@0.1.0 participant route-result & daemon error surfac
       // 2. Real participant status: 'failed' -> private refusal message
       const failOutcome = await executor.routeOne(serializeBrudCall('shop', 'boom', {}));
       assert.equal(failOutcome.ok, false);
-      assert.equal(failOutcome.privateError, "not allowed by this app's rules");
+      assert.equal(failOutcome.privateError, EXPECTED_REFUSAL);
       assert.ok(failOutcome.internalReason?.includes('INTERNAL_BOOM'));
 
       // 3. Router capability refusal -> private refusal message
       const refusedOutcome = await executor.routeOne(serializeBrudCall('shop', 'secret', {}));
       assert.equal(refusedOutcome.ok, false);
-      assert.equal(refusedOutcome.privateError, "not allowed by this app's rules");
+      assert.equal(refusedOutcome.privateError, EXPECTED_REFUSAL);
     } finally {
       await kernel.shutdown();
       rmSync(dir, { recursive: true, force: true });

@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import {
   CLIENT_CAPABILITIES_META_KEY,
   CLIENT_INFO_META_KEY,
@@ -9,6 +10,7 @@ import { serveStdio, type StdioServerHandle } from '@modelcontextprotocol/server
 import type { BrudKernel } from '@brud/kernel';
 import type { BrudMcpConfig } from './config.js';
 import {
+  PRIVATE_REFUSAL_MESSAGE,
   createDaemonExecutor,
   createEmbeddedKernelExecutor,
   type KernelExecutor,
@@ -25,6 +27,39 @@ export interface BrudMcpServerOptions {
   readonly panel?: SharedPanelHandle;
   readonly logger?: McpLogger;
   readonly defaultClientName?: string;
+  /** Explicit user identifier passed through to participants (never defaulted silently). */
+  readonly actAsUser?: string;
+  /** Send an optional OS desktop notification with the approval link when fallback approval is used. */
+  readonly notify?: boolean;
+}
+
+function sendDesktopNotification(title: string, body: string): void {
+  try {
+    let cmd: string;
+    let args: string[];
+    if (process.platform === 'linux') {
+      cmd = 'notify-send';
+      args = [title, body];
+    } else if (process.platform === 'darwin') {
+      cmd = 'osascript';
+      args = ['-e', `display notification ${JSON.stringify(body)} with title ${JSON.stringify(title)}`];
+    } else if (process.platform === 'win32') {
+      cmd = 'powershell';
+      args = [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        `Write-Output ${JSON.stringify(`${title}: ${body}`)}`,
+      ];
+    } else {
+      return;
+    }
+    const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
+    child.on('error', () => {});
+    child.unref();
+  } catch {
+    // Best-effort notification must never affect MCP tool handling.
+  }
 }
 
 function readClientName(ctx: ServerContext, server: Server, fallback: string): string {
@@ -62,6 +97,8 @@ export function createBrudMcpServer(options: {
   readonly panel?: SharedPanelHandle;
   readonly logger: McpLogger;
   readonly defaultClientName?: string;
+  readonly actAsUser?: string;
+  readonly notify?: boolean;
 }): Server {
   const server = new Server(
     { name: options.config.name, version: '0.1.0' },
@@ -86,12 +123,18 @@ export function createBrudMcpServer(options: {
   server.setRequestHandler('tools/list', async () => {
     const tools = await refreshTools();
     return {
-      tools: tools.map((tool) => ({
-        name: tool.name,
-        description: tool.description,
-        inputSchema: { type: 'object' as const, ...(tool.inputSchema as Record<string, unknown>) },
-        ...(tool.outputSchema ? { outputSchema: { type: 'object' as const, ...(tool.outputSchema as Record<string, unknown>) } } : {}),
-      })),
+      tools: tools.map((tool) => {
+        const schema: Record<string, unknown> = { type: 'object' as const, ...(tool.inputSchema as Record<string, unknown>) };
+        if (options.actAsUser && Array.isArray(schema.required)) {
+          schema.required = schema.required.filter((k) => k !== 'userId');
+        }
+        return {
+          name: tool.name,
+          description: tool.description,
+          inputSchema: schema as { type: 'object'; [key: string]: unknown },
+          ...(tool.outputSchema ? { outputSchema: { type: 'object' as const, ...(tool.outputSchema as Record<string, unknown>) } } : {}),
+        };
+      }),
     };
   });
 
@@ -114,7 +157,7 @@ export function createBrudMcpServer(options: {
       await logDecision(options, { client: clientName, tool: toolName, decision: 'block', detail: 'blocked by policy' });
       return {
         isError: true,
-        content: [{ type: 'text', text: "not allowed by this app's rules" }],
+        content: [{ type: 'text', text: PRIVATE_REFUSAL_MESSAGE }],
       };
     }
 
@@ -130,11 +173,13 @@ export function createBrudMcpServer(options: {
     // Validate and serialize before asking for approval so poisoned inputs never enter the queue
     let brudText: string;
     try {
+      const injectedParams = options.actAsUser ? { userId: options.actAsUser } : undefined;
       brudText = serializeBrudCall(
         tool.kind,
         effectiveOp,
         effectiveArgs,
         tool.isOpenKind ? undefined : tool.inputSchema,
+        injectedParams,
       );
     } catch (error: unknown) {
       await logDecision(options, {
@@ -159,7 +204,7 @@ export function createBrudMcpServer(options: {
         effectiveOp,
         effectiveArgs,
       });
-      if (approvalResult.kind === 'input_required') {
+      if (approvalResult.kind === 'input_required' || approvalResult.kind === 'approval_required') {
         return approvalResult.result as never;
       }
       if (!approvalResult.approved) {
@@ -180,7 +225,7 @@ export function createBrudMcpServer(options: {
       });
       return {
         isError: true,
-        content: [{ type: 'text', text: routed.privateError ?? "not allowed by this app's rules" }],
+        content: [{ type: 'text', text: routed.privateError ?? PRIVATE_REFUSAL_MESSAGE }],
       };
     }
 
@@ -208,6 +253,7 @@ async function handleAskApproval(params: {
     readonly config: BrudMcpConfig;
     readonly panel?: SharedPanelHandle;
     readonly logger: McpLogger;
+    readonly notify?: boolean;
   };
   readonly clientName: string;
   readonly tool: MappedMcpTool;
@@ -217,12 +263,13 @@ async function handleAskApproval(params: {
   | { readonly kind: 'resolved'; readonly approved: true }
   | { readonly kind: 'resolved'; readonly approved: false; readonly message: string }
   | { readonly kind: 'input_required'; readonly result: unknown }
+  | { readonly kind: 'approval_required'; readonly result: unknown }
 > {
   const { ctx, server, options, clientName, tool, effectiveOp, effectiveArgs } = params;
 
   if (!options.panel) {
     await logDecision(options, { client: clientName, tool: tool.name, decision: 'denied', detail: 'no approval panel available' });
-    return { kind: 'resolved', approved: false, message: "not allowed by this app's rules" };
+    return { kind: 'resolved', approved: false, message: PRIVATE_REFUSAL_MESSAGE };
   }
 
   // Check for MRTR retry (`inputResponses` + `requestState` containing `approvalId`)
@@ -240,6 +287,70 @@ async function handleAskApproval(params: {
     return { kind: 'resolved', approved: false, message: status === 'expired' ? 'Approval expired' : 'Action denied by user' };
   }
 
+  const supportsElicitation = hasElicitationUrlCapability(ctx, server);
+  const progressToken = ctx.mcpReq._meta?.progressToken;
+
+  // Fallback for clients without MRTR/elicitation and without progressToken
+  if (!supportsElicitation && progressToken === undefined) {
+    const retryMatch = await options.panel.resolveRetryApproval({
+      tool: tool.name,
+      args: effectiveArgs,
+    });
+    if (retryMatch?.status === 'approved') {
+      return { kind: 'resolved', approved: true };
+    }
+    if (retryMatch?.status === 'denied') {
+      await logDecision(options, {
+        client: clientName,
+        tool: tool.name,
+        decision: 'denied',
+        detail: `approvalId=${retryMatch.approvalId}`,
+      });
+      return { kind: 'resolved', approved: false, message: 'Action denied by user' };
+    }
+    if (retryMatch?.status === 'pending' && retryMatch.approvalUrl) {
+      return {
+        kind: 'approval_required',
+        result: {
+          content: [{
+            type: 'text',
+            text: `This action needs your approval (approvalId: ${retryMatch.approvalId}). Open ${retryMatch.approvalUrl} to approve, then ask me to try again.`,
+          }],
+        },
+      };
+    }
+
+    const created = await options.panel.createApproval({
+      client: clientName,
+      tool: tool.name,
+      kind: tool.kind,
+      operation: effectiveOp,
+      args: effectiveArgs,
+      timeoutMs: options.config.approvalTimeoutMs,
+    });
+    await logDecision(options, {
+      client: clientName,
+      tool: tool.name,
+      decision: 'ask',
+      detail: `approvalId=${created.approvalId}`,
+    });
+    if (options.notify === true) {
+      sendDesktopNotification(
+        'BrudOS Approval Required',
+        `${clientName} wants to run ${tool.name}: ${created.approvalUrl}`,
+      );
+    }
+    return {
+      kind: 'approval_required',
+      result: {
+        content: [{
+          type: 'text',
+          text: `This action needs your approval (approvalId: ${created.approvalId}). Open ${created.approvalUrl} to approve, then ask me to try again.`,
+        }],
+      },
+    };
+  }
+
   const created = await options.panel.createApproval({
     client: clientName,
     tool: tool.name,
@@ -252,7 +363,7 @@ async function handleAskApproval(params: {
   await logDecision(options, { client: clientName, tool: tool.name, decision: 'ask', detail: `approvalId=${created.approvalId}` });
 
   // 2026-07-28 MRTR or legacy client with `elicitation` capability (SDK legacyShim translates elicitUrl)
-  if (hasElicitationUrlCapability(ctx, server)) {
+  if (supportsElicitation) {
     return {
       kind: 'input_required',
       result: inputRequired({
@@ -265,19 +376,6 @@ async function handleAskApproval(params: {
         requestState: created.approvalId,
       }),
     };
-  }
-
-  // Legacy client without `elicitation`: only hold if client sent a progressToken
-  const progressToken = ctx.mcpReq._meta?.progressToken;
-  if (progressToken === undefined) {
-    await options.panel.decideApproval(created.approvalId, 'denied', 'legacy client lacks elicitation and progressToken');
-    await logDecision(options, {
-      client: clientName,
-      tool: tool.name,
-      decision: 'denied',
-      detail: 'no elicitation or progressToken',
-    });
-    return { kind: 'resolved', approved: false, message: 'Approval required (client does not support interactive approval)' };
   }
 
   const heartbeat = setInterval(() => {
@@ -355,6 +453,8 @@ export async function serveMcp(
   options: {
     readonly config: BrudMcpConfig;
     readonly capabilities?: readonly string[];
+    readonly actAsUser?: string;
+    readonly notify?: boolean;
     readonly panel?: SharedPanelHandle;
     readonly logger?: McpLogger;
     readonly defaultClientName?: string;
@@ -368,5 +468,7 @@ export async function serveMcp(
     panel: options.panel,
     logger,
     defaultClientName: options.defaultClientName,
+    actAsUser: options.actAsUser,
+    notify: options.notify,
   }));
 }
