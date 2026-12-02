@@ -31,8 +31,8 @@
     "test": "node --import tsx --test \"__tests__/**/*.test.ts\""
   },
   "peerDependencies": {
-    "@brud/kernel": "^0.0.2",
-    "@brud/sdk": "^0.0.2"
+    "@brud/kernel": "^0.1.0",
+    "@brud/sdk": "^0.1.0"
   },
   "devDependencies": {
     "@types/node": "22.x",
