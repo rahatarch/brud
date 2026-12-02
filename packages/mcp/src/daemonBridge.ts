@@ -1,4 +1,6 @@
-import { connectToDaemon, type DaemonClient } from '@brud/daemon';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { connectToDaemon, DaemonStartupTimeoutError, type DaemonClient } from '@brud/daemon';
 import { ExposedApiRegistryToken, type BrudKernel } from '@brud/kernel';
 import type { KernelBootResult, KernelKindInfo, KernelKindsResult } from '@brud/protocol';
 
@@ -20,35 +22,83 @@ export interface KernelExecutor {
   close(): Promise<void>;
 }
 
+export class DaemonConnectionSetupError extends Error {
+  readonly code = 'MCP_DAEMON_SETUP_ERROR';
+
+  constructor(message: string, options?: { readonly cause?: unknown }) {
+    super(message, options);
+    this.name = 'DaemonConnectionSetupError';
+  }
+}
+
 const PRIVATE_REFUSAL_MESSAGE = "not allowed by this app's rules";
 
-function interpretRouteResult(routed: Record<string, unknown>): RouteCallOutcome {
-  const ops = Array.isArray(routed.operations) ? routed.operations : [];
-  const first = ops[0] as Record<string, unknown> | undefined;
-  const status = typeof first?.status === 'string' ? first.status : undefined;
+/**
+ * Interprets `@brud/kernel@0.1.0` `Router.route()` results:
+ * - Top-level: `{ status: 'success' | 'failed' | ..., operations: RouteOutcome[], dispatched, failed, parseError? }`
+ * - Outcome: `{ status: 'dispatched' | 'refused' | 'operation_not_declared' | 'unknown_kind' | ..., error?, result?: { status: 'success' | 'failed' | 'aborted' | 'skipped', data?, error? } }`
+ */
+export function interpretRouteResult(routed: Record<string, unknown>): RouteCallOutcome {
+  if (routed.parseError && typeof routed.parseError === 'object') {
+    const pe = routed.parseError as { code?: unknown; friendly?: unknown };
+    return {
+      ok: false,
+      privateError: PRIVATE_REFUSAL_MESSAGE,
+      internalReason: String(pe.friendly ?? pe.code ?? 'parse error'),
+    };
+  }
 
-  if (routed.ok === true && (!first || status === 'ok' || status === 'routed' || status === undefined)) {
-    const value = first?.result ?? first?.data ?? routed;
+  const ops = Array.isArray(routed.operations) ? routed.operations : [];
+  const first = ops[0] as {
+    readonly status?: string;
+    readonly error?: unknown;
+    readonly result?: { readonly status?: string; readonly data?: unknown; readonly error?: unknown };
+  } | undefined;
+
+  const failedCount = typeof routed.failed === 'number' ? routed.failed : 0;
+  const topOk = (routed.status === 'success' || routed.ok === true) && failedCount === 0;
+
+  if (!first) {
+    return topOk
+      ? { ok: true, value: routed }
+      : { ok: false, privateError: PRIVATE_REFUSAL_MESSAGE, internalReason: String(routed.error ?? routed.status ?? 'route failed') };
+  }
+
+  const outcomeStatus = first.status;
+  const participantResult = first.result;
+
+  if (
+    topOk
+    && (outcomeStatus === 'dispatched' || outcomeStatus === 'routed' || outcomeStatus === 'success' || outcomeStatus === undefined)
+    && (!participantResult || participantResult.status === 'success')
+  ) {
+    const value = participantResult
+      ? (participantResult.data !== undefined ? participantResult.data : participantResult)
+      : routed;
     return { ok: true, value };
   }
 
-  const reason = typeof first?.error === 'string'
-    ? first.error
-    : typeof first?.status === 'string'
-      ? first.status
-      : typeof routed.error === 'string'
-        ? routed.error
-        : 'operation refused or failed';
+  const internalReason = participantResult?.error !== undefined
+    ? (typeof participantResult.error === 'string' ? participantResult.error : JSON.stringify(participantResult.error))
+    : typeof first.error === 'string'
+      ? first.error
+      : typeof outcomeStatus === 'string'
+        ? outcomeStatus
+        : typeof participantResult?.status === 'string'
+          ? participantResult.status
+          : 'operation refused or failed';
 
   return {
     ok: false,
     privateError: PRIVATE_REFUSAL_MESSAGE,
-    internalReason: reason,
+    internalReason,
   };
 }
 
 /**
  * Connects to `@brud/daemon` strictly as tier `'ai'` with per-client `clientInfo`.
+ * Surfaces actionable daemon startup errors (such as missing `daemon.json`)
+ * instead of waiting for a generic 5000ms startup timeout.
  */
 export async function createDaemonExecutor(options: {
   readonly home: string;
@@ -57,18 +107,53 @@ export async function createDaemonExecutor(options: {
   readonly configPath?: string;
   readonly spawnIfMissing?: boolean;
 }): Promise<KernelExecutor> {
-  const client: DaemonClient = await connectToDaemon({
-    home: options.home,
-    tier: 'ai',
-    spawnIfMissing: options.spawnIfMissing ?? true,
-    clientInfo: {
-      name: options.clientName,
-      version: options.clientVersion ?? '1.0.0',
-    },
-  });
+  const spawnIfMissing = options.spawnIfMissing ?? true;
+  const daemonConfigPath = join(options.home, 'daemon.json');
 
+  if (spawnIfMissing && !existsSync(daemonConfigPath)) {
+    // Check if an already-running daemon exists before failing on missing daemon.json
+    try {
+      const live = await connectToDaemon({
+        home: options.home,
+        tier: 'ai',
+        spawnIfMissing: false,
+        clientInfo: { name: options.clientName, version: options.clientVersion ?? '1.0.0' },
+      });
+      return buildDaemonExecutor(live, options.configPath);
+    } catch {
+      throw new DaemonConnectionSetupError(
+        `Cannot auto-spawn brud-daemon: missing daemon.json in "${options.home}". Create daemon.json first, or use serveMcpHttp(kernel) for embedded apps.`,
+      );
+    }
+  }
+
+  let client: DaemonClient;
+  try {
+    client = await connectToDaemon({
+      home: options.home,
+      tier: 'ai',
+      spawnIfMissing,
+      clientInfo: {
+        name: options.clientName,
+        version: options.clientVersion ?? '1.0.0',
+      },
+    });
+  } catch (error: unknown) {
+    if (error instanceof DaemonStartupTimeoutError && error.cause instanceof Error) {
+      throw new DaemonConnectionSetupError(
+        `brud-daemon failed to start in "${options.home}": ${error.cause.message}`,
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+
+  return buildDaemonExecutor(client, options.configPath);
+}
+
+async function buildDaemonExecutor(client: DaemonClient, configPath?: string): Promise<KernelExecutor> {
   const boot = await client.request('kernel.boot', {
-    ...(options.configPath ? { configPath: options.configPath } : {}),
+    ...(configPath ? { configPath } : {}),
     options: {},
   }) as KernelBootResult;
   const instanceId = boot.instance.instanceId;
@@ -101,7 +186,7 @@ export async function createDaemonExecutor(options: {
 }
 
 /**
- * Wraps an in-process `BrudKernel` directly (for M5 `serveMcp(kernel)`).
+ * Wraps an in-process `BrudKernel` directly (used by `serveMcp` and `serveMcpHttp`).
  */
 export function createEmbeddedKernelExecutor(
   kernel: BrudKernel,
@@ -128,7 +213,7 @@ export function createEmbeddedKernelExecutor(
     async routeOne(text: string): Promise<RouteCallOutcome> {
       try {
         const routed = await withSyntax((syntax) => syntax.route(text, { maxOperations: 1 }));
-        return interpretRouteResult(routed as unknown as Record<string, unknown>);
+        return interpretRouteResult(routed as Record<string, unknown>);
       } catch (error: unknown) {
         return {
           ok: false,

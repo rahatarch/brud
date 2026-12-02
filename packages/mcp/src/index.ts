@@ -22,8 +22,10 @@ export {
   type SharedPanelHandle,
 } from './panelServer.js';
 export {
+  DaemonConnectionSetupError,
   createDaemonExecutor,
   createEmbeddedKernelExecutor,
+  interpretRouteResult,
   type KernelExecutor,
   type RouteCallOutcome,
 } from './daemonBridge.js';
@@ -33,3 +35,13 @@ export {
   startStdioMcpBridge,
   type BrudMcpServerOptions,
 } from './server.js';
+export {
+  loadOrCreateOwnerTokenFile,
+  rotateOwnerTokenFile,
+  writeOwnerTokenFile,
+} from './httpSecurity.js';
+export {
+  serveMcpHttp,
+  type ServeMcpHttpHandle,
+  type ServeMcpHttpOptions,
+} from './httpServer.js';

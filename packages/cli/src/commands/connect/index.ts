@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { flagOn, flagText, UsageError, type FlagSpec, type ParsedArgs } from '../../core/args.js';
@@ -7,12 +7,28 @@ import type { Style } from '../../core/report.js';
 
 export const CONNECT_FLAGS: FlagSpec = {
   boolean: ['help', 'json'],
-  value: ['home', 'name', 'config-file'],
+  value: ['home', 'name', 'config-file', 'url', 'token-file', 'config'],
 };
 
-type SupportedClient = 'claude' | 'cursor' | 'windsurf';
+function resolveStdioCommand(cwd = process.cwd()): { readonly command: string; readonly prefixArgs: readonly string[] } {
+  const localBin = join(cwd, 'node_modules', '.bin', process.platform === 'win32' ? 'brud.cmd' : 'brud');
+  if (existsSync(localBin)) {
+    return { command: resolve(localBin), prefixArgs: [] };
+  }
+  return { command: 'npx', prefixArgs: ['@brud/cli'] };
+}
 
-export function resolveClientConfigPath(client: SupportedClient, platform = process.platform, homeDir = homedir()): string {
+type SupportedClient = 'claude' | 'claude-code' | 'cursor' | 'windsurf';
+
+export function resolveClientConfigPath(
+  client: SupportedClient,
+  platform = process.platform,
+  homeDir = homedir(),
+  cwd = process.cwd(),
+): string {
+  if (client === 'claude-code') {
+    return join(cwd, '.mcp.json');
+  }
   if (client === 'claude') {
     if (platform === 'darwin') {
       return join(homeDir, 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json');
@@ -28,31 +44,82 @@ export function resolveClientConfigPath(client: SupportedClient, platform = proc
   return join(homeDir, '.codeium', 'windsurf', 'mcp_config.json');
 }
 
+function createTimestampedBackup(targetPath: string): string {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  let candidate = `${targetPath}.${stamp}.bak`;
+  let suffix = 1;
+  while (existsSync(candidate)) {
+    candidate = `${targetPath}.${stamp}-${suffix}.bak`;
+    suffix++;
+  }
+  copyFileSync(targetPath, candidate);
+  return candidate;
+}
+
+function buildHttpEntry(
+  client: Exclude<SupportedClient, 'claude'>,
+  url: string,
+  bearerToken?: string,
+): Record<string, unknown> {
+  const authValue = bearerToken
+    ? `Bearer ${bearerToken}`
+    : client === 'claude-code'
+      ? 'Bearer ${BRUD_MCP_TOKEN}'
+      : 'Bearer ${env:BRUD_MCP_TOKEN}';
+
+  if (client === 'claude-code') {
+    return {
+      type: 'http',
+      url,
+      headers: { Authorization: authValue },
+    };
+  }
+  if (client === 'cursor') {
+    return {
+      url,
+      headers: { Authorization: authValue },
+    };
+  }
+  return {
+    serverUrl: url,
+    headers: { Authorization: authValue },
+  };
+}
+
 export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promise<number> {
   const clientRaw = args.positionals[0]?.toLowerCase();
-  if (clientRaw !== 'claude' && clientRaw !== 'cursor' && clientRaw !== 'windsurf') {
-    throw new UsageError('Usage: brud connect <claude|cursor|windsurf> [--home <dir>] [--name <serverName>]');
+  if (clientRaw !== 'claude' && clientRaw !== 'claude-code' && clientRaw !== 'cursor' && clientRaw !== 'windsurf') {
+    throw new UsageError(
+      'Usage: brud connect <claude|claude-code|cursor|windsurf> [--home <dir>] [--url <http://127.0.0.1:port/mcp>] [--token-file <path>] [--name <serverName>]',
+    );
   }
 
+  const cwd = io.cwd ?? process.cwd();
   const client: SupportedClient = clientRaw;
   const serverName = flagText(args, 'name') ?? 'brud';
-  const brudHome = resolve(flagText(args, 'home') ?? process.env.BRUD_DAEMON_HOME ?? join(process.cwd(), '.brud'));
-  const targetPath = resolve(flagText(args, 'config-file') ?? resolveClientConfigPath(client));
+  const httpUrl = flagText(args, 'url');
+  const tokenFile = flagText(args, 'token-file');
+  const brudHome = resolve(cwd, flagText(args, 'home') ?? io.env?.BRUD_DAEMON_HOME ?? process.env.BRUD_DAEMON_HOME ?? join(cwd, '.brud'));
+  const targetPath = resolve(cwd, flagText(args, 'config-file') ?? resolveClientConfigPath(client, process.platform, homedir(), cwd));
+
+  if (httpUrl && client === 'claude') {
+    const message =
+      'Claude Desktop (claude_desktop_config.json) does not support direct HTTP MCP URLs. '
+      + 'Use `brud connect claude-code --url <url>` for Claude Code (.mcp.json), or `brud connect claude` (without --url) for stdio.';
+    if (flagOn(args, 'json')) {
+      io.out(`${JSON.stringify({ ok: false, client, message })}\n`);
+    } else {
+      io.err(`${message}\n`);
+    }
+    return 1;
+  }
 
   mkdirSync(dirname(targetPath), { recursive: true });
 
   let backupPath: string | undefined;
   let existing: Record<string, unknown> = {};
   if (existsSync(targetPath)) {
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    let candidate = `${targetPath}.${stamp}.bak`;
-    let suffix = 1;
-    while (existsSync(candidate)) {
-      candidate = `${targetPath}.${stamp}-${suffix}.bak`;
-      suffix++;
-    }
-    backupPath = candidate;
-    copyFileSync(targetPath, backupPath);
+    backupPath = createTimestampedBackup(targetPath);
     const parsed: unknown = JSON.parse(readFileSync(targetPath, 'utf8'));
     if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
       existing = parsed as Record<string, unknown>;
@@ -67,18 +134,67 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
     ? { ...(existing.mcpServers as Record<string, unknown>) }
     : {};
 
-  mcpServers[serverName] = {
-    command: 'npx',
-    args: ['@brud/cli', 'mcp', '--home', brudHome, '--client', client],
-  };
+  const resolvedTokenFile = tokenFile ? resolve(cwd, tokenFile) : join(brudHome, 'mcp-http.token');
+  let embeddedToken: string | undefined;
+  if (httpUrl && existsSync(resolvedTokenFile)) {
+    const raw = readFileSync(resolvedTokenFile, 'utf8').trim();
+    if (raw.length > 0) {
+      embeddedToken = raw;
+    }
+  }
+
+  if (httpUrl) {
+    mcpServers[serverName] = buildHttpEntry(client as Exclude<SupportedClient, 'claude'>, httpUrl, embeddedToken);
+  } else {
+    const stdioCmd = resolveStdioCommand(cwd);
+    const explicitConfig = flagText(args, 'config');
+    const defaultMcpConfig = join(cwd, 'brud.mcp.json');
+    const resolvedConfig = explicitConfig
+      ? resolve(cwd, explicitConfig)
+      : existsSync(defaultMcpConfig)
+        ? resolve(defaultMcpConfig)
+        : undefined;
+    mcpServers[serverName] = {
+      command: stdioCmd.command,
+      args: [
+        ...stdioCmd.prefixArgs,
+        'mcp',
+        ...(resolvedConfig ? ['--config', resolvedConfig] : []),
+        '--home',
+        brudHome,
+        '--client',
+        client,
+      ],
+    };
+  }
 
   const next = { ...existing, mcpServers };
-  writeFileSync(targetPath, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
+  writeFileSync(targetPath, `${JSON.stringify(next, null, 2)}\n`, { encoding: 'utf8', ...(embeddedToken ? { mode: 0o600 } : {}) });
+  if (embeddedToken) {
+    chmodSync(targetPath, 0o600);
+  }
 
   if (flagOn(args, 'json')) {
-    io.out(`${JSON.stringify({ ok: true, client, serverName, configPath: targetPath, ...(backupPath ? { backupPath } : {}) })}\n`);
+    io.out(
+      `${JSON.stringify({
+        ok: true,
+        client,
+        mode: httpUrl ? 'http' : 'stdio',
+        serverName,
+        configPath: targetPath,
+        ...(httpUrl ? { url: httpUrl, tokenConfigured: Boolean(embeddedToken), tokenFile: resolvedTokenFile } : {}),
+        ...(backupPath ? { backupPath } : {}),
+      })}\n`,
+    );
   } else {
-    io.out(`Connected ${client} to BrudOS MCP (${serverName}).\nConfig: ${targetPath}\n`);
+    io.out(`Connected ${client} to BrudOS MCP (${serverName}, ${httpUrl ? 'http' : 'stdio'}).\nConfig: ${targetPath}\n`);
+    if (httpUrl) {
+      if (embeddedToken) {
+        io.out(`Restart ${client} to connect.\n`);
+      } else {
+        io.out(`Start the app once to create ${resolvedTokenFile}, then re-run brud connect (or set BRUD_MCP_TOKEN).\n`);
+      }
+    }
     if (backupPath) {
       io.out(`Backup: ${backupPath}\n`);
     }

@@ -47,4 +47,57 @@ describe('brud connect', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('embeds bearer token directly when token file exists (0600, never printed) and falls back to env var when absent', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'brud-connect-http-'));
+    const ccFile = join(dir, '.mcp.json');
+    const ccFallbackFile = join(dir, 'fallback.mcp.json');
+    const tokenFile = join(dir, 'mcp-http.token');
+    writeFileSync(tokenFile, 'super-secret-token-value\n', { mode: 0o600 });
+
+    let stdout = '';
+    let stderr = '';
+    const io = {
+      out: (s: string) => { stdout += s; },
+      err: (s: string) => { stderr += s; },
+      in: process.stdin,
+      isTty: false,
+    };
+
+    try {
+      const ccCode = await main(
+        ['connect', 'claude-code', '--url', 'http://127.0.0.1:4321/mcp', '--token-file', tokenFile, '--config-file', ccFile],
+        io as never,
+      );
+      assert.equal(ccCode, EXIT.ok, stderr);
+      assert.ok(!stdout.includes('super-secret-token-value'), 'Token must never be printed to stdout');
+      assert.ok(stdout.includes('Restart claude-code to connect.'));
+
+      const ccParsed = JSON.parse(readFileSync(ccFile, 'utf8')) as {
+        mcpServers: { brud: { type: string; url: string; headers: { Authorization: string } } };
+      };
+      assert.equal(ccParsed.mcpServers.brud.type, 'http');
+      assert.equal(ccParsed.mcpServers.brud.url, 'http://127.0.0.1:4321/mcp');
+      assert.equal(ccParsed.mcpServers.brud.headers.Authorization, 'Bearer super-secret-token-value');
+
+      const fallbackCode = await main(
+        ['connect', 'claude-code', '--url', 'http://127.0.0.1:4321/mcp', '--token-file', join(dir, 'missing.token'), '--config-file', ccFallbackFile],
+        io as never,
+      );
+      assert.equal(fallbackCode, EXIT.ok, stderr);
+      const fallbackParsed = JSON.parse(readFileSync(ccFallbackFile, 'utf8')) as {
+        mcpServers: { brud: { headers: { Authorization: string } } };
+      };
+      assert.equal(fallbackParsed.mcpServers.brud.headers.Authorization, 'Bearer ${BRUD_MCP_TOKEN}');
+
+      const desktopCode = await main(
+        ['connect', 'claude', '--url', 'http://127.0.0.1:4321/mcp'],
+        io as never,
+      );
+      assert.equal(desktopCode, 1);
+      assert.ok(stderr.includes('does not support direct HTTP'));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

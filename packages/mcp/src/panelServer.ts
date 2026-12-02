@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import {
   chmodSync,
   closeSync,
@@ -11,6 +11,13 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { ApprovalQueue, type ApprovalStatus, type PendingApproval } from './approvals.js';
+import {
+  constantTimeEquals,
+  hasBearerToken,
+  isAllowedLocalhostHost,
+  isAllowedLocalhostOrigin,
+  writeOwnerTokenFile,
+} from './httpSecurity.js';
 import { McpLogger, type McpAuditLogEntry } from './logger.js';
 
 export interface PanelMetadata {
@@ -50,15 +57,6 @@ function isPidAlive(pid: number): boolean {
   } catch (error: unknown) {
     return (error as NodeJS.ErrnoException).code === 'EPERM';
   }
-}
-
-function constantTimeEquals(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, 'utf8');
-  const bufB = Buffer.from(b, 'utf8');
-  if (bufA.length !== bufB.length) {
-    return false;
-  }
-  return timingSafeEqual(bufA, bufB);
 }
 
 function parseCookies(header: string | undefined): Record<string, string> {
@@ -220,34 +218,15 @@ async function startLeaderPanel(ctx: {
   readonly tokenPath: string;
   readonly logger: McpLogger;
 }): Promise<SharedPanelHandle> {
-  const bearerToken = randomBytes(32).toString('hex');
-  writeFileSync(ctx.tokenPath, `${bearerToken}\n`, { encoding: 'utf8', mode: 0o600 });
-  chmodSync(ctx.tokenPath, 0o600);
+  const bearerToken = writeOwnerTokenFile(ctx.tokenPath);
 
   const sessionSecret = randomBytes(32).toString('hex');
   const queue = new ApprovalQueue();
   let boundPort = 0;
 
-  const isAllowedHost = (host: string | undefined): boolean => {
-    if (!host) {
-      return false;
-    }
-    return host === `127.0.0.1:${boundPort}`
-      || host === `localhost:${boundPort}`
-      || host === `[::1]:${boundPort}`;
-  };
-
-  const isAllowedOrigin = (origin: string | undefined): boolean => {
-    if (!origin) {
-      return true;
-    }
-    return origin === `http://127.0.0.1:${boundPort}` || origin === `http://localhost:${boundPort}`;
-  };
-
   const isAuthenticated = (req: IncomingMessage): boolean => {
-    const auth = req.headers.authorization;
-    if (typeof auth === 'string' && auth.startsWith('Bearer ')) {
-      return constantTimeEquals(auth.slice('Bearer '.length).trim(), bearerToken);
+    if (hasBearerToken(req.headers.authorization, bearerToken)) {
+      return true;
     }
     const cookies = parseCookies(req.headers.cookie);
     return typeof cookies.brud_mcp_session === 'string'
@@ -255,11 +234,11 @@ async function startLeaderPanel(ctx: {
   };
 
   const server: Server = createServer(async (req, res) => {
-    if (!isAllowedHost(req.headers.host)) {
+    if (!isAllowedLocalhostHost(req.headers.host, boundPort)) {
       sendJson(res, 403, { error: 'Forbidden host header' });
       return;
     }
-    if (!isAllowedOrigin(req.headers.origin)) {
+    if (!isAllowedLocalhostOrigin(req.headers.origin, boundPort)) {
       sendJson(res, 403, { error: 'Forbidden origin header' });
       return;
     }
