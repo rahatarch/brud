@@ -63,7 +63,8 @@ export function checkParticipant(root, name, { version, tag } = {}) {
   if (!j.repository) at('has no repository');
   if (!j.engines?.node) at('has no engines.node');
   if (!j.main && !j.exports) at('has no main or exports');
-  if (JSON.stringify(j.files ?? []) !== '["dist"]') at('files must be exactly ["dist"]');
+  const filesKey = JSON.stringify(j.files ?? []);
+  if (filesKey !== '["dist"]' && filesKey !== '["dist","docs"]') at('files must be exactly ["dist"] or ["dist", "docs"]');
   for (const s of INSTALL_SCRIPTS) if (j.scripts?.[s]) at(`has an install-time script (${s})`);
   for (const f of ['README.md', 'LICENSE']) if (!existsSync(join(root, found.dir, f))) at(`${f} is missing`);
   for (const field of DEP_FIELDS) {
