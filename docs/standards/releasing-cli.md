@@ -2,6 +2,8 @@
 
 How `@brud/cli` (the `brud` command) is released. This is a **separate pipeline** from the BrudOS release described in [`releasing.md`](releasing.md): different tag, different workflow, different scripts, its own version number. A CLI release never touches the kernel, SDK, daemon or protocol, and a BrudOS release never publishes the CLI.
 
+Version rules: see [`docs/standards/versioning.md`](versioning.md).
+
 | | BrudOS release | CLI release |
 |:--|:--|:--|
 | Tag | `v<version>` | `cli-v<version>` |

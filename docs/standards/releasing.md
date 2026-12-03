@@ -2,6 +2,8 @@
 
 How a BrudOS release works end to end: what to run, what each step does, and how to fix the things that go wrong. What a release must contain (notes, assets, versioning) is defined in [`github-releases.md`](github-releases.md).
 
+Version rules: see [`docs/standards/versioning.md`](versioning.md).
+
 **Scope.** Only the kernel, SDK (Node.js `@brud/sdk` and Rust `brud-sdk` on crates.io), Rust daemon client (`brud-daemon-client` on crates.io), daemon and protocol are released this way (`@brud/kernel`, `@brud/sdk`, `@brud/daemon`, `@brud/protocol`, `brud-sdk`, `brud-daemon-client`), in lockstep at one version. The CLI (`releasing-cli.md`) and the composed participants (`releasing-participants.md`) are not part of it.
 
 ## 1. The short version

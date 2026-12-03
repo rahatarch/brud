@@ -2,6 +2,8 @@
 
 One generic pipeline releases every participant (`@brud/<name>`), one participant per run. It is separate from the BrudOS release (`releasing.md`, tags `v*`) and the CLI release (`releasing-cli.md`, tags `cli-v*`).
 
+Version rules: see [`docs/standards/versioning.md`](versioning.md).
+
 ## How it works
 
 - **Tag:** `<name>@<version>`, for example `settings@0.1.0`. The tag names the package (`@brud/settings`); the three tag patterns cannot match each other.

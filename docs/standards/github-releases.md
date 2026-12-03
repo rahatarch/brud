@@ -2,6 +2,8 @@
 
 The single standard for every GitHub Release of BrudOS. If a release needs to break a rule, change this document first, in its own commit.
 
+Version rules: see [`docs/standards/versioning.md`](versioning.md).
+
 It follows what established projects do: [Semantic Versioning](https://semver.org) and `v`-prefixed tags (Linux, Node.js, Electron), [Keep a Changelog](https://keepachangelog.com) change types, Node.js-style `**subsystem:**` entries and checksum files, and Electron-style short, link-heavy notes.
 
 ## 1. Principles
@@ -41,6 +43,7 @@ You write:
 
 | Section | Contents |
 |:--|:--|
+| **Bump type** | One of `PATCH`, `MINOR`, or `MAJOR` (per [`versioning.md`](versioning.md)). |
 | **Summary** | Two to four sentences: what this release is and who should care. For a security release, say so in the first line. |
 | **Changes** | Grouped under Keep a Changelog headings: **Added, Changed, Deprecated, Removed, Fixed, Security**. Leave out empty groups. Optional on the very first release. |
 
@@ -68,6 +71,8 @@ The release is automated. See [`releasing.md`](releasing.md) for the exact steps
 
 ````markdown
 # BrudOS <version>
+
+Bump type: <PATCH | MINOR | MAJOR>
 
 ## Summary
 <Two to four sentences.>
