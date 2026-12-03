@@ -90,6 +90,16 @@ Your AI client decides when to ask you. Set it to ask before running write tools
 
 ---
 
+## Boot values file (`BRUD_MCP_BOOT_VALUES`)
+
+When running the stdio bridge against `@brud/daemon`, you can supply startup boot options without a UI by setting `BRUD_MCP_BOOT_VALUES` to the path of a JSON file:
+
+- **Format:** a JSON object mapping boot field names to values (passed through unchanged as `kernel.boot` options). If `BRUD_MCP_BOOT_VALUES` is unset, `{}` is sent.
+- **Operator allowlist:** the daemon's `clientOptions` allowlist still applies; any disallowed field is rejected by the daemon.
+- **Errors:** if the file is missing, unreadable, not valid JSON, or not a JSON object, the bridge exits immediately with an error message naming the path.
+
+---
+
 ## Control panel (read-only activity log)
 
 BrudOS starts a local read-only activity log on `127.0.0.1` (`mcp.panelUrl`, protected by an owner-only bearer token in `<home>/mcp-panel.token`) so you can inspect every MCP tool call, warning, and refusal.
