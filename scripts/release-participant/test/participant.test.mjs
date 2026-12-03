@@ -44,6 +44,17 @@ test('a consistent participant passes', () => {
   assert.deepEqual(checkParticipant(root, 'settings', { version: '0.1.0', tag: 'settings@0.1.0' }), []);
 });
 
+test('files validation allows ["dist"] and ["dist", "docs"] and rejects other values', () => {
+  const withDocs = makeRepo('0.1.0', { files: ['dist', 'docs'] });
+  assert.deepEqual(checkParticipant(withDocs.root, 'settings', { version: '0.1.0', tag: 'settings@0.1.0' }), []);
+
+  for (const bad of [['dist', 'src'], ['docs'], ['dist', 'docs/**'], undefined]) {
+    const { root } = makeRepo('0.1.0', { files: bad });
+    const problems = checkParticipant(root, 'settings', { version: '0.1.0', tag: 'settings@0.1.0' }).join('\n');
+    assert.match(problems, /files must be exactly \["dist"\] or \["dist", "docs"\]/, `expected failure for ${JSON.stringify(bad)}`);
+  }
+});
+
 test('reserved names and unknown packages are refused', () => {
   const { root } = makeRepo();
   assert.ok(RESERVED.includes('mcp'));
