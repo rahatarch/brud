@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { connectToDaemon, DaemonStartupTimeoutError, type DaemonClient } from '@brud/daemon';
 import { ExposedApiRegistryToken, type BrudKernel } from '@brud/kernel';
@@ -119,6 +119,7 @@ export async function createDaemonExecutor(options: {
   readonly tier?: string;
 }): Promise<KernelExecutor> {
   const tier = assertAiTier(options.tier ?? 'ai');
+  const bootOptions = readBootOptionsFromEnv();
   const spawnIfMissing = options.spawnIfMissing ?? true;
   const daemonConfigPath = join(options.home, 'daemon.json');
 
@@ -131,7 +132,7 @@ export async function createDaemonExecutor(options: {
         spawnIfMissing: false,
         clientInfo: { name: options.clientName, version: options.clientVersion ?? '1.0.0' },
       });
-      return buildDaemonExecutor(live, options.configPath);
+      return buildDaemonExecutor(live, options.configPath, bootOptions);
     } catch {
       throw new DaemonConnectionSetupError(
         `Cannot auto-spawn brud-daemon: missing daemon.json in "${options.home}". Create daemon.json first, or use serveMcpHttp(kernel) for embedded apps.`,
@@ -160,13 +161,36 @@ export async function createDaemonExecutor(options: {
     throw error;
   }
 
-  return buildDaemonExecutor(client, options.configPath);
+  return buildDaemonExecutor(client, options.configPath, bootOptions);
 }
 
-async function buildDaemonExecutor(client: DaemonClient, configPath?: string): Promise<KernelExecutor> {
+/** Reads `BRUD_MCP_BOOT_VALUES` JSON file if set, or returns `{}`. */
+export function readBootOptionsFromEnv(): Record<string, unknown> {
+  const bootValuesPath = process.env.BRUD_MCP_BOOT_VALUES;
+  if (!bootValuesPath) {
+    return {};
+  }
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(bootValuesPath, 'utf8'));
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      process.stderr.write(`[brud-mcp] BRUD_MCP_BOOT_VALUES must be a JSON object: ${bootValuesPath}\n`);
+      process.exit(1);
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    process.stderr.write(`[brud-mcp] Failed to read or parse BRUD_MCP_BOOT_VALUES file: ${bootValuesPath}\n`);
+    process.exit(1);
+  }
+}
+
+async function buildDaemonExecutor(
+  client: DaemonClient,
+  configPath?: string,
+  bootOptions: Record<string, unknown> = readBootOptionsFromEnv(),
+): Promise<KernelExecutor> {
   const boot = await client.request('kernel.boot', {
     ...(configPath ? { configPath } : {}),
-    options: {},
+    options: bootOptions,
   }) as KernelBootResult;
   const instanceId = boot.instance.instanceId;
 
