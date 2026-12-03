@@ -2,6 +2,7 @@
 // This pipeline is standalone: it shares no code with scripts/release (the BrudOS pipeline).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { packageExistsOnNpm } from '../../release-mcp/lib/auth.mjs';
 import { isValid } from './semver.mjs';
 
 export const CLI_DIR = 'packages/cli';
@@ -19,6 +20,20 @@ export function loadCli(root) {
   const file = join(root, CLI_DIR, 'package.json');
   if (!existsSync(file)) throw new Error(`the CLI package is missing: ${CLI_DIR}`);
   return { file, dir: CLI_DIR, json: readJson(file) };
+}
+
+/**
+ * Ensures `@brud/mcp` at the exact version declared in `packages/cli/package.json`
+ * is already published on npm before publishing `@brud/cli`.
+ */
+export function assertMcpDependencyPublished(root, runFn) {
+  const depVersion = loadCli(root).json.dependencies?.['@brud/mcp'];
+  if (!depVersion) throw new Error(`${CLI_NAME} does not declare @brud/mcp in dependencies`);
+  const spec = `@brud/mcp@${depVersion}`;
+  if (!packageExistsOnNpm(spec, runFn)) {
+    throw new Error(`${spec} is not published on npm yet. Release ${spec} before publishing ${CLI_NAME}.`);
+  }
+  return spec;
 }
 
 /**

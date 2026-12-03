@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { buildBody, checkCli, checkNotes, tagFor } from '../lib/cli.mjs';
+import { assertMcpDependencyPublished, buildBody, checkCli, checkNotes, tagFor } from '../lib/cli.mjs';
 import { makeRepo } from './helpers.mjs';
 
 const NOTES = (v) => `# Brud CLI ${v}\n\n## Summary\nA small patch release of the Brud CLI used by tests.\n\n## Changes\n### Fixed\n- **cli:** Fixed a thing. (#1)\n`;
@@ -46,4 +46,20 @@ test('buildBody adds Packages and Verification and never claims BrudOS packages'
   assert.match(body, /npm install -g @brud\/cli/);
   assert.match(body, /compare\/cli-v0\.0\.1\.\.\.cli-v0\.0\.2/);
   assert.doesNotMatch(body, /@brud\/kernel/);
+});
+
+test('assertMcpDependencyPublished fails closed when @brud/mcp is missing or registry query errors, and passes when published', () => {
+  const { root } = makeRepo('0.0.3', { dependencies: { '@brud/mcp': '0.0.1' } });
+  assert.throws(
+    () => assertMcpDependencyPublished(root, () => ({ status: 1, stdout: '', stderr: 'npm error code E404' })),
+    /@brud\/mcp@0\.0\.1 is not published on npm yet/,
+  );
+  assert.throws(
+    () => assertMcpDependencyPublished(root, () => ({ status: 1, stdout: '', stderr: 'npm error code E503' })),
+    /without an explicit E404 code/,
+  );
+  assert.equal(
+    assertMcpDependencyPublished(root, () => ({ status: 0, stdout: '@brud/mcp\n', stderr: '' })),
+    '@brud/mcp@0.0.1',
+  );
 });

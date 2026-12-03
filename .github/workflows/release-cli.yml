@@ -169,6 +169,8 @@ jobs:
         with:
           name: cli-release-tarball
           path: dist-release-cli
+      - name: Verify @brud/mcp dependency is published on npm
+        run: node scripts/release-cli/check-mcp-dep.mjs
       - name: Publish the tested tarball
         if: needs.verify.outputs.adopt != 'true'
         run: node scripts/release-cli/publish.mjs --dir dist-release-cli
