@@ -1,7 +1,7 @@
 {
   "name": "@brud/mcp",
-  "version": "0.1.0",
-  "description": "MCP bridge and approval control panel for BrudOS",
+  "version": "0.0.1",
+  "description": "MCP bridge for BrudOS: exposes app features to AI clients with owner-set permissions.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -24,7 +24,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test \"src/__tests__/*.test.ts\""
   },
