@@ -105,6 +105,6 @@ The runtime is a prebuilt, digest-pinned file in the CLI package. `pack` refuses
 
 ## Not in this release
 
-`brud mcp` and `brud trust` are not shipped. The daemon has no MCP transport at present, and `trust` (print the config line and content hash for a package) is planned.
+`brud mcp` (and `brud connect`) ships in `@brud/cli` 0.0.3; Windsurf support is not yet verified and should be treated as experimental. `brud trust` (print the config line and content hash for a package) is still planned.
 
 **Next:** [Your first participant](your-first-participant.md)
