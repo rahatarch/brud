@@ -1,9 +1,10 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { flagOn, flagText, UsageError, type FlagSpec, type ParsedArgs } from '../../core/args.js';
 import { CommandError } from '../../core/errors.js';
 import type { Io } from '../../core/io.js';
+import { readOwnPackage } from '../../core/project.js';
 import type { Style } from '../../core/report.js';
 
 export const CONNECT_FLAGS: FlagSpec = {
@@ -11,21 +12,35 @@ export const CONNECT_FLAGS: FlagSpec = {
   value: ['home', 'name', 'config-file', 'url', 'token-file', 'config'],
 };
 
+function isEphemeralPath(targetPath: string): boolean {
+  const normalized = resolve(targetPath);
+  const tmpRoot = resolve(tmpdir());
+  return normalized.startsWith(tmpRoot) || normalized.includes(`${join('_npx')}`);
+}
+
+function npxFallbackCommand(): { readonly command: string; readonly prefixArgs: readonly string[] } {
+  return { command: 'npx', prefixArgs: ['-y', `@brud/cli@${readOwnPackage().version}`] };
+}
+
 export function resolveStdioCommand(
   cwd = process.cwd(),
   platform = process.platform,
   argv1 = process.argv[1],
 ): { readonly command: string; readonly prefixArgs: readonly string[] } {
+  if (isEphemeralPath(cwd)) {
+    return npxFallbackCommand();
+  }
+
   if (platform === 'win32') {
     const installedCliJs = join(cwd, 'node_modules', '@brud', 'cli', 'dist', 'cli.js');
-    if (existsSync(installedCliJs)) {
+    if (existsSync(installedCliJs) && !isEphemeralPath(installedCliJs)) {
       return { command: process.execPath, prefixArgs: [resolve(installedCliJs)] };
     }
     const localBin = join(cwd, 'node_modules', '.bin', 'brud');
     if (existsSync(localBin)) {
       try {
         const target = realpathSync(localBin);
-        if (target.endsWith('.js')) {
+        if (target.endsWith('.js') && !isEphemeralPath(target)) {
           return { command: process.execPath, prefixArgs: [target] };
         }
       } catch {
@@ -34,31 +49,33 @@ export function resolveStdioCommand(
     }
     if (argv1 && existsSync(argv1)) {
       const resolvedArgv = resolve(argv1);
-      if (resolvedArgv.endsWith('.js')) {
-        return { command: process.execPath, prefixArgs: [resolvedArgv] };
-      }
-      if (resolvedArgv.endsWith('brud.cmd') || resolvedArgv.endsWith('brud.exe')) {
-        return { command: resolvedArgv, prefixArgs: [] };
+      if (!isEphemeralPath(resolvedArgv)) {
+        if (resolvedArgv.endsWith('.js')) {
+          return { command: process.execPath, prefixArgs: [resolvedArgv] };
+        }
+        if (resolvedArgv.endsWith('brud.cmd') || resolvedArgv.endsWith('brud.exe')) {
+          return { command: resolvedArgv, prefixArgs: [] };
+        }
       }
     }
     const localCmd = join(cwd, 'node_modules', '.bin', 'brud.cmd');
-    if (existsSync(localCmd)) {
+    if (existsSync(localCmd) && !isEphemeralPath(localCmd)) {
       return { command: resolve(localCmd), prefixArgs: [] };
     }
-    return { command: 'npx', prefixArgs: ['@brud/cli'] };
+    return npxFallbackCommand();
   }
 
   const localBin = join(cwd, 'node_modules', '.bin', 'brud');
-  if (existsSync(localBin)) {
+  if (existsSync(localBin) && !isEphemeralPath(localBin)) {
     return { command: resolve(localBin), prefixArgs: [] };
   }
   if (argv1 && existsSync(argv1)) {
     const resolvedArgv = resolve(argv1);
-    if (resolvedArgv.endsWith('cli.js') || resolvedArgv.endsWith('brud')) {
+    if (!isEphemeralPath(resolvedArgv) && (resolvedArgv.endsWith('cli.js') || resolvedArgv.endsWith('brud'))) {
       return { command: resolvedArgv, prefixArgs: [] };
     }
   }
-  return { command: 'npx', prefixArgs: ['@brud/cli'] };
+  return npxFallbackCommand();
 }
 
 type SupportedClient = 'claude' | 'claude-code' | 'cursor' | 'windsurf';
@@ -102,13 +119,10 @@ function createTimestampedBackup(targetPath: string): string {
 function buildHttpEntry(
   client: Exclude<SupportedClient, 'claude'>,
   url: string,
-  bearerToken?: string,
 ): Record<string, unknown> {
-  const authValue = bearerToken
-    ? `Bearer ${bearerToken}`
-    : client === 'claude-code'
-      ? 'Bearer ${BRUD_MCP_TOKEN}'
-      : 'Bearer ${env:BRUD_MCP_TOKEN}';
+  const authValue = client === 'claude-code'
+    ? 'Bearer ${BRUD_MCP_TOKEN}'
+    : 'Bearer ${env:BRUD_MCP_TOKEN}';
 
   if (client === 'claude-code') {
     return {
@@ -184,10 +198,20 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
   const client: SupportedClient = clientRaw;
   const httpUrl = flagText(args, 'url');
   const tokenFile = flagText(args, 'token-file');
-  const brudHome = resolve(cwd, flagText(args, 'home') ?? io.env?.BRUD_DAEMON_HOME ?? process.env.BRUD_DAEMON_HOME ?? join(cwd, '.brud'));
+  const explicitHome = flagText(args, 'home');
+  const explicitConfig = flagText(args, 'config');
+
+  const hasCwdApp = existsSync(join(cwd, 'brud.config.json')) || existsSync(join(cwd, 'brud.mcp.json'));
+  const hasExplicitConfig = explicitConfig !== undefined && existsSync(resolve(cwd, explicitConfig));
+  const hasExplicitHome = explicitHome !== undefined && existsSync(resolve(cwd, explicitHome));
+  if (!hasCwdApp && !hasExplicitConfig && !hasExplicitHome) {
+    io.err('No BrudOS app found in this folder. Run `npx -y @brud/cli init` to create one, then run connect again.\n');
+    return 1;
+  }
+
+  const brudHome = resolve(cwd, explicitHome ?? io.env?.BRUD_DAEMON_HOME ?? process.env.BRUD_DAEMON_HOME ?? join(cwd, '.brud'));
   const targetPath = resolve(cwd, flagText(args, 'config-file') ?? resolveClientConfigPath(client, process.platform, homedir(), cwd));
 
-  const explicitConfig = flagText(args, 'config');
   const defaultMcpConfig = join(cwd, 'brud.mcp.json');
   const homeParentConfig = join(dirname(brudHome), 'brud.mcp.json');
   const resolvedConfig = explicitConfig
@@ -249,13 +273,6 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
   }
 
   const resolvedTokenFile = tokenFile ? resolve(cwd, tokenFile) : join(brudHome, 'mcp-http.token');
-  let embeddedToken: string | undefined;
-  if (httpUrl && existsSync(resolvedTokenFile)) {
-    const raw = readFileSync(resolvedTokenFile, 'utf8').trim();
-    if (raw.length > 0) {
-      embeddedToken = raw;
-    }
-  }
 
   if (httpUrl && client === 'claude') {
     const stdioCmd = resolveStdioCommand(cwd);
@@ -271,7 +288,7 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
       ],
     };
   } else if (httpUrl) {
-    mcpServers[serverName] = buildHttpEntry(client as Exclude<SupportedClient, 'claude'>, httpUrl, embeddedToken);
+    mcpServers[serverName] = buildHttpEntry(client as Exclude<SupportedClient, 'claude'>, httpUrl);
   } else {
     const stdioCmd = resolveStdioCommand(cwd);
     mcpServers[serverName] = {
@@ -289,11 +306,7 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
   }
 
   const next = { ...existing, mcpServers };
-  writeFileSync(targetPath, `${JSON.stringify(next, null, 2)}\n`, { encoding: 'utf8', ...(embeddedToken ? { mode: 0o600 } : {}) });
-  if (embeddedToken) {
-    const mcpModule = await import('@brud/mcp');
-    mcpModule.restrictOwnerFilePermissions(targetPath);
-  }
+  writeFileSync(targetPath, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
 
   if (flagOn(args, 'json')) {
     io.out(
@@ -303,7 +316,7 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
         mode: httpUrl ? (client === 'claude' ? 'relay' : 'http') : 'stdio',
         serverName,
         configPath: targetPath,
-        ...(httpUrl ? { url: httpUrl, tokenConfigured: Boolean(embeddedToken), tokenFile: resolvedTokenFile } : {}),
+        ...(httpUrl ? { url: httpUrl, envVar: 'BRUD_MCP_TOKEN', tokenFile: resolvedTokenFile } : {}),
         ...(backupPath ? { backupPath } : {}),
       })}\n`,
     );
@@ -313,11 +326,7 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
     if (httpUrl && client === 'claude') {
       io.out('Quit and reopen Claude Desktop to load the updated MCP server.\n');
     } else if (httpUrl) {
-      if (embeddedToken) {
-        io.out(`Restart ${client} to connect.\n`);
-      } else {
-        io.out(`Start the app once to create ${resolvedTokenFile}, then re-run brud connect (or set BRUD_MCP_TOKEN).\n`);
-      }
+      io.out(`Set BRUD_MCP_TOKEN from ${resolvedTokenFile} in your shell or ${client} environment, then restart ${client}.\n`);
     }
     if (backupPath) {
       io.out(`Backup: ${backupPath}\n`);

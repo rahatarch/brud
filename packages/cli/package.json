@@ -1,6 +1,6 @@
 {
   "name": "@brud/cli",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "The Brud CLI: set up, check, run, call and package BrudOS participants",
   "type": "module",
   "bin": {
@@ -30,10 +30,12 @@
     "sync:templates": "node scripts/sync-templates.mjs",
     "test": "node --import tsx --test \"src/**/*.test.ts\""
   },
+  "dependencies": {
+    "@brud/mcp": "0.0.1"
+  },
   "peerDependencies": {
     "@brud/daemon": "^0.1.0",
     "@brud/kernel": "^0.1.0",
-    "@brud/mcp": "^0.1.0",
     "@brud/sdk": "^0.1.0"
   },
   "peerDependenciesMeta": {
@@ -41,9 +43,6 @@
       "optional": true
     },
     "@brud/kernel": {
-      "optional": true
-    },
-    "@brud/mcp": {
       "optional": true
     },
     "@brud/sdk": {
