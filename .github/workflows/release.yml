@@ -90,12 +90,14 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Build
-        run: npm run build:protocol && npm run build:kernel && npm run build:sdk && npm run build:services && npm run build:daemon && npm run build:cli
+        run: npm run build:protocol && npm run build:kernel && npm run build:sdk && npm run build:services && npm run build:daemon && npm run build:mcp && npm run build:cli
       - name: Tests and checks
         run: |
           npm run test:kernel
           npm run test:sdk
           npm run test:daemon
+          npm run test:mcp
+          npm run test:release-mcp
           npm run test:cli
           npm run check:boundaries
           npx eslint packages/kernel packages/sdk packages/daemon packages/protocol

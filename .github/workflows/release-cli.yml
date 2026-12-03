@@ -91,10 +91,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Build (the CLI's tests run against the real kernel, so it is built first)
-        run: npm run build:protocol && npm run build:kernel && npm run build:sdk && npm run build:services && npm run build:daemon && npm run build:cli
+      - name: Build (the CLI depends on @brud/mcp and tests against the real kernel)
+        run: npm run build:protocol && npm run build:kernel && npm run build:sdk && npm run build:services && npm run build:daemon && npm run build:mcp && npm run build:cli
       - name: Tests and checks
         run: |
+          npm run test:mcp
+          npm run test:release-mcp
           npm run test:cli
           npm run check:boundaries
           npx eslint packages/cli
