@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { packageExistsOnNpm, resolvePublishAuth, selectPublishAuth } from '../lib/auth.mjs';
-import { buildBody, checkMcp, checkTarballFiles, checkVersionNotOnNpm, shouldPublish, tagFor } from '../lib/mcp.mjs';
+import { buildBody, checkMcp, checkTarballFiles, checkVersionNotOnNpm, resolveCheckoutRef, shouldPublish, tagFor } from '../lib/mcp.mjs';
 import { makeRepo } from './helpers.mjs';
 
 const scriptsDir = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -251,4 +251,42 @@ test('dry-run switch skips publish when dry_run is true and publishes on tag pus
     }
   }
   assert.equal(hasPublishInChain(jobs, 'registry-check'), true);
+});
+
+test('resolveCheckoutRef handles tag push, dry run without tag, real publish without tag, and manual run with tag', () => {
+  assert.equal(
+    resolveCheckoutRef({ eventName: 'push', ref: 'refs/tags/mcp-v0.0.1', sha: 'deadbeef' }),
+    'refs/tags/mcp-v0.0.1',
+  );
+  assert.equal(
+    resolveCheckoutRef({ eventName: 'workflow_dispatch', sha: 'deadbeef', tag: '', dryRun: true }),
+    'deadbeef',
+  );
+  assert.throws(
+    () => resolveCheckoutRef({ eventName: 'workflow_dispatch', sha: 'deadbeef', tag: '', dryRun: false }),
+    /A real publish needs a tag\./,
+  );
+  assert.equal(
+    resolveCheckoutRef({ eventName: 'workflow_dispatch', sha: 'deadbeef', tag: 'mcp-v0.0.1', dryRun: true }),
+    'refs/tags/mcp-v0.0.1',
+  );
+  assert.equal(
+    resolveCheckoutRef({ eventName: 'workflow_dispatch', sha: 'deadbeef', tag: 'mcp-v0.0.1', dryRun: false }),
+    'refs/tags/mcp-v0.0.1',
+  );
+
+  const workflowPath = process.env.BRUD_MCP_WORKFLOW_PATH
+    ?? join(scriptsDir, '..', '..', '.github', 'workflows', 'release-mcp.yml');
+  const workflow = readFileSync(workflowPath, 'utf8');
+
+  const tagBlock = /tag:\r?\n((?:\s{8}.*\r?\n)*)/.exec(workflow)?.[1] ?? '';
+  assert.match(tagBlock, /required:\s*false/);
+  assert.match(workflow, /CHECKOUT_REF:.*github\.sha/);
+
+  const jobs = parseWorkflowJobs(workflow);
+  assert.ok(jobs.verify, 'verify job must exist');
+  assert.match(jobs.verify.block, /workflow_dispatch/);
+  assert.match(jobs.verify.block, /inputs\.dry_run.*false/);
+  assert.match(jobs.verify.block, /-z "\$TAG"/);
+  assert.match(jobs.verify.block, /A real publish needs a tag\./);
 });
