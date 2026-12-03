@@ -183,14 +183,72 @@ test('buildBody includes Packages and Verification sections', () => {
   assert.match(body, /## Verification/);
 });
 
+function parseWorkflowJobs(workflowText) {
+  const jobsSection = workflowText.split(/\r?\njobs:\r?\n/)[1] ?? '';
+  const jobs = {};
+  let current = null;
+  let blockLines = [];
+  const flush = () => {
+    if (!current) return;
+    const block = blockLines.join('\n');
+    const ifMatch = /^\s{4}if:\s*(.+)$/m.exec(block);
+    const needsMatch = /^\s{4}needs:\s*(.+)$/m.exec(block);
+    const rawNeeds = needsMatch ? needsMatch[1].trim() : '';
+    const needs = rawNeeds.startsWith('[')
+      ? rawNeeds.slice(1, -1).split(',').map((s) => s.trim()).filter(Boolean)
+      : (rawNeeds ? [rawNeeds] : []);
+    jobs[current] = { ifLine: ifMatch ? ifMatch[1].trim() : null, needs, block };
+  };
+  for (const line of jobsSection.split(/\r?\n/)) {
+    const m = /^  ([a-z0-9-]+):\s*$/.exec(line);
+    if (m) {
+      flush();
+      current = m[1];
+      blockLines = [];
+    } else if (current) {
+      blockLines.push(line);
+    }
+  }
+  flush();
+  return jobs;
+}
+
+function hasPublishInChain(jobs, jobId, seen = new Set()) {
+  if (seen.has(jobId)) return false;
+  seen.add(jobId);
+  for (const dep of jobs[jobId]?.needs ?? []) {
+    if (dep === 'publish' || hasPublishInChain(jobs, dep, seen)) return true;
+  }
+  return false;
+}
+
 test('dry-run switch skips publish when dry_run is true and publishes on tag push or dry_run false', () => {
   assert.equal(shouldPublish({ eventName: 'push' }), true);
   assert.equal(shouldPublish({ eventName: 'workflow_dispatch', dryRun: true }), false);
   assert.equal(shouldPublish({ eventName: 'workflow_dispatch' }), false);
   assert.equal(shouldPublish({ eventName: 'workflow_dispatch', dryRun: false }), true);
 
-  const workflow = readFileSync(join(scriptsDir, '..', '..', '.github', 'workflows', 'release-mcp.yml'), 'utf8');
-  assert.match(workflow, /dry_run:/);
-  assert.match(workflow, /default:\s*true/);
-  assert.match(workflow, /if:\s*github\.event_name == 'push' \|\| inputs\.dry_run == false/);
+  const workflowPath = process.env.BRUD_MCP_WORKFLOW_PATH
+    ?? join(scriptsDir, '..', '..', '.github', 'workflows', 'release-mcp.yml');
+  const workflow = readFileSync(workflowPath, 'utf8');
+
+  const dryRunBlock = /dry_run:\r?\n((?:\s{8}.*\r?\n)*)/.exec(workflow)?.[1] ?? '';
+  assert.match(dryRunBlock, /type:\s*boolean/);
+  assert.match(dryRunBlock, /default:\s*true/);
+
+  const jobs = parseWorkflowJobs(workflow);
+  assert.ok(jobs.publish, 'publish job must exist');
+  assert.equal(jobs.publish.ifLine, "github.event_name == 'push' || inputs.dry_run == false");
+
+  const releasingJobs = Object.entries(jobs)
+    .filter(([, j]) => /publish\.mjs|npm publish|gh release create/.test(j.block))
+    .map(([id]) => id);
+  assert.ok(releasingJobs.includes('publish'));
+  assert.ok(releasingJobs.includes('github-release'));
+  for (const id of releasingJobs) {
+    if (id !== 'publish') {
+      assert.equal(hasPublishInChain(jobs, id), true, `${id} must depend on publish`);
+    }
+  }
+  assert.equal(hasPublishInChain(jobs, 'registry-check'), true);
 });
