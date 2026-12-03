@@ -68,7 +68,7 @@ export function createBrudMcpServer(options: {
   readonly warnedUndeclaredOps?: Set<string>;
 }): Server {
   const server = new Server(
-    { name: options.config.name, version: '0.1.0' },
+    { name: options.config.name, version: '0.0.1' },
     {
       capabilities: {
         tools: { listChanged: true },

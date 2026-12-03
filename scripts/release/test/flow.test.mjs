@@ -45,10 +45,11 @@ function setup() {
   git(root, 'commit', '-m', 'initial');
   git(root, 'remote', 'add', 'origin', remote);
   git(root, 'push', '-u', 'origin', 'main');
+  git(root, 'checkout', '-b', 'release/0.0.2');
   return { root, remote, write };
 }
 
-test('prepare then tag: bumps everything, commits, creates an annotated tag, pushes it', () => {
+test('prepare then tag: bumps everything on release branch, commits only named files, creates an annotated tag, pushes it', () => {
   const { root, remote } = setup();
 
   const dry = script('prepare.mjs', root, ['0.0.2', '--dry-run']);
@@ -58,12 +59,17 @@ test('prepare then tag: bumps everything, commits, creates an annotated tag, pus
   const prep = script('prepare.mjs', root, ['0.0.2']);
   assert.equal(prep.status, 0, `${prep.stdout}\n${prep.stderr}`);
   assert.equal(git(root, 'log', '-1', '--format=%s'), 'release: v0.0.2');
+  const committed = git(root, 'diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD').split('\n').sort();
+  assert.ok(committed.includes('package-lock.json'));
+  assert.ok(committed.includes('packages/kernel/package.json'));
   assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, '0.0.2');
   assert.equal(JSON.parse(readFileSync(join(root, 'packages/kernel/package.json'), 'utf8')).version, '0.0.2');
   assert.equal(JSON.parse(readFileSync(join(root, 'packages/daemon/package.json'), 'utf8')).dependencies['@brud/kernel'], '^0.0.2');
   assert.equal(JSON.parse(readFileSync(join(root, 'packages/services/settings/package.json'), 'utf8')).dependencies['@brud/kernel'], '*');
   assert.match(readFileSync(join(root, 'packages/sdk/src/core/contract.ts'), 'utf8'), /SDK_VERSION = '0\.0\.2'/);
 
+  git(root, 'checkout', 'main');
+  git(root, 'merge', '--ff-only', 'release/0.0.2');
   // Not pushed yet: tagging must refuse until HEAD equals origin/main.
   const early = script('tag.mjs', root, ['0.0.2']);
   assert.notEqual(early.status, 0);
@@ -80,13 +86,21 @@ test('prepare then tag: bumps everything, commits, creates an annotated tag, pus
   assert.match(again.stderr, /already exists/);
 });
 
-test('prepare refuses: missing notes, a lower version, a dirty tree', () => {
+test('prepare refuses: on main, missing notes, a lower version, a dirty tree (untracked file not committed)', () => {
   const { root, write } = setup();
+  git(root, 'checkout', 'main');
+  const onMain = script('prepare.mjs', root, ['0.0.2']);
+  assert.notEqual(onMain.status, 0);
+  assert.match(onMain.stderr, /Refusing to prepare a release on main/);
+  assert.equal(git(root, 'log', '-1', '--format=%s'), 'initial');
+
+  git(root, 'checkout', 'release/0.0.2');
   assert.match(script('prepare.mjs', root, ['0.0.3']).stderr, /release notes first/);
   assert.match(script('prepare.mjs', root, ['0.0.1']).stderr, /must be greater/);
   assert.match(script('prepare.mjs', root, ['not-a-version']).stderr, /not a valid version/);
   write('stray.txt', 'x');
   assert.match(script('prepare.mjs', root, ['0.0.2']).stderr, /uncommitted changes/);
+  assert.equal(git(root, 'ls-files', 'stray.txt'), '');
 });
 
 test('a failed bump leaves the tree untouched', () => {
@@ -98,7 +112,7 @@ test('a failed bump leaves the tree untouched', () => {
   });
   git(root, 'add', '-A');
   git(root, 'commit', '-m', 'odd range');
-  git(root, 'push', 'origin', 'main');
+  git(root, 'push', 'origin', 'release/0.0.2');
   const prep = script('prepare.mjs', root, ['0.0.2']);
   assert.notEqual(prep.status, 0);
   assert.equal(git(root, 'status', '--porcelain'), '');

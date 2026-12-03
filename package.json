@@ -53,6 +53,7 @@
     "release:docs:verify": "node scripts/release-docs/verify.mjs",
     "release:docs:tag": "node scripts/release-docs/tag.mjs",
     "test:release-cli": "node --test \"scripts/release-cli/test/*.test.mjs\"",
+    "test:release-mcp": "node --test \"scripts/release-mcp/test/*.test.mjs\"",
     "release:cli:verify": "node scripts/release-cli/verify.mjs",
     "release:cli:prepare": "node scripts/release-cli/prepare.mjs",
     "release:cli:tag": "node scripts/release-cli/tag.mjs",

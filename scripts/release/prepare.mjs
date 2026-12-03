@@ -15,6 +15,10 @@ const version = args._[0];
 const dry = Boolean(args['dry-run']);
 const problems = [];
 
+if (git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim() === 'main') {
+  failIfAny('Refusing to prepare a release on main.', ['Create a release branch first.']);
+}
+
 if (!version || !isValid(version)) {
   failIfAny('Usage: npm run release:prepare -- <version>', [`"${version ?? ''}" is not a valid version (x.y.z or x.y.z-beta.1)`]);
 }
@@ -40,12 +44,14 @@ if (dry) {
   process.exit(0);
 }
 
+const changedFiles = [];
 const rootManifestPath = join(ROOT, 'package.json');
 if (existsSync(rootManifestPath)) {
   const rootManifest = readJson(rootManifestPath);
   if (rootManifest.version !== version) {
     rootManifest.version = version;
     writeJson(rootManifestPath, rootManifest);
+    changedFiles.push(rootManifestPath);
   }
 }
 
@@ -53,17 +59,23 @@ const coreNames = new Set(core.map((p) => p.json.name));
 for (const m of loadWorkspaceManifests(ROOT)) {
   const before = JSON.stringify(m.json);
   bumpManifest(m.json, version, coreNames);
-  if (JSON.stringify(m.json) !== before) writeJson(m.file, m.json);
+  if (JSON.stringify(m.json) !== before) {
+    writeJson(m.file, m.json);
+    changedFiles.push(m.file);
+  }
 }
 const contract = join(ROOT, CONTRACT_FILE);
 writeFileSync(contract, updateContract(readFileSync(contract, 'utf8'), version));
+changedFiles.push(contract);
 for (const relCargo of ['crates/brud-sdk/Cargo.toml', 'crates/brud-daemon-client/Cargo.toml']) {
   const cargoPath = join(ROOT, relCargo);
   if (existsSync(cargoPath)) {
     writeFileSync(cargoPath, readFileSync(cargoPath, 'utf8').replace(/^version\s*=\s*"[^"]+"/m, `version = "${version}"`));
+    changedFiles.push(cargoPath);
   }
 }
 run('npm', ['install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: ROOT });
+changedFiles.push(join(ROOT, 'package-lock.json'));
 
 const after = checkVersions(ROOT, { version });
 if (after.length) {
@@ -71,7 +83,7 @@ if (after.length) {
   failIfAny('The bump left the tree inconsistent, so it was reverted:', after);
 }
 
-git(['add', '-A']);
+git(['add', '--', ...new Set(changedFiles)]);
 git(['commit', '-m', `release: v${version}`, '-m', `Bump the BrudOS root and core packages (protocol, kernel, sdk, daemon) from ${current} to ${version}.`]);
 console.log(`\nCommitted "release: v${version}".`);
 console.log('Next:');

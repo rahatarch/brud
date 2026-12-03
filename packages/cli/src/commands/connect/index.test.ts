@@ -39,15 +39,10 @@ test('brud connect writes absolute binary and --config paths that work from anot
   const parsed = JSON.parse(readFileSync(clientConfigPath, 'utf8'));
   const entry = parsed.mcpServers?.['test-app'];
   assert.ok(entry, 'mcpServers["test-app"] should be created');
-  assert.equal(isAbsolute(entry.command), true, 'command must be absolute');
-  const expectedPrefix = process.platform === 'win32' ? [distCli] : [];
-  if (process.platform === 'win32') {
-    assert.equal(entry.command, process.execPath);
-  } else {
-    assert.equal(entry.command, join(binDir, 'brud'));
-  }
+  assert.equal(entry.command, 'npx', 'ephemeral tmpdir install must not write a temp binary path');
   assert.deepEqual(entry.args, [
-    ...expectedPrefix,
+    '-y',
+    '@brud/cli@0.0.3',
     'mcp',
     '--config',
     mcpConfigPath,
@@ -61,8 +56,8 @@ test('brud connect writes absolute binary and --config paths that work from anot
   assert.equal(isAbsolute(entry.args[configArgIndex]), true, '--config must be absolute');
   assert.equal(isAbsolute(entry.args[homeArgIndex]), true, '--home must be absolute');
 
-  // Verify the generated entry executes cleanly when launched from a different cwd (/tmp)
-  const check = spawnSync(entry.command, [...expectedPrefix, 'mcp', '--help'], {
+  // Verify the local dist binary still executes cleanly from another cwd
+  const check = spawnSync(process.execPath, [distCli, 'mcp', '--help'], {
     cwd: tmpdir(),
     encoding: 'utf8',
   });

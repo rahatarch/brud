@@ -10,11 +10,13 @@ describe('brud connect', () => {
   it('creates timestamped .bak backups and never overwrites existing backups', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'brud-connect-'));
     const configFile = join(dir, 'mcp.json');
+    writeFileSync(join(dir, 'brud.config.json'), '{}\n');
     writeFileSync(configFile, JSON.stringify({ mcpServers: { other: { command: 'echo' } } }));
 
     let stdout = '';
     let stderr = '';
     const io = {
+      cwd: dir,
       out: (s: string) => { stdout += s; },
       err: (s: string) => { stderr += s; },
       in: process.stdin,
@@ -49,16 +51,21 @@ describe('brud connect', () => {
     }
   });
 
-  it('embeds bearer token directly when token file exists (0600, never printed) and falls back to env var when absent', async () => {
+  it('writes env-var references (never token values) for claude-code, cursor, and windsurf even when token file exists, and keeps claude relay unchanged', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'brud-connect-http-'));
     const ccFile = join(dir, '.mcp.json');
-    const ccFallbackFile = join(dir, 'fallback.mcp.json');
+    const cursorFile = join(dir, 'cursor.mcp.json');
+    const windsurfFile = join(dir, 'windsurf.mcp.json');
+    const ccNoEnvFile = join(dir, 'no-env.mcp.json');
     const tokenFile = join(dir, 'mcp-http.token');
-    writeFileSync(tokenFile, 'super-secret-token-value\n', { mode: 0o600 });
+    const secret = 'super-secret-token-value';
+    writeFileSync(join(dir, 'brud.config.json'), '{}\n');
+    writeFileSync(tokenFile, `${secret}\n`, { mode: 0o600 });
 
     let stdout = '';
     let stderr = '';
     const io = {
+      cwd: dir,
       out: (s: string) => { stdout += s; },
       err: (s: string) => { stderr += s; },
       in: process.stdin,
@@ -71,25 +78,64 @@ describe('brud connect', () => {
         io as never,
       );
       assert.equal(ccCode, EXIT.ok, stderr);
-      assert.ok(!stdout.includes('super-secret-token-value'), 'Token must never be printed to stdout');
-      assert.ok(stdout.includes('Restart claude-code to connect.'));
+      assert.ok(!stdout.includes(secret), 'Token must never be printed to stdout');
+      assert.ok(stdout.includes(tokenFile), 'Output should include token file path');
+      assert.ok(stdout.includes('BRUD_MCP_TOKEN'), 'Output should instruct user to set BRUD_MCP_TOKEN');
 
-      const ccParsed = JSON.parse(readFileSync(ccFile, 'utf8')) as {
+      const ccRaw = readFileSync(ccFile, 'utf8');
+      assert.ok(!ccRaw.includes(secret), 'claude-code config must never contain token value');
+      const ccParsed = JSON.parse(ccRaw) as {
         mcpServers: { brud: { type: string; url: string; headers: { Authorization: string } } };
       };
       assert.equal(ccParsed.mcpServers.brud.type, 'http');
       assert.equal(ccParsed.mcpServers.brud.url, 'http://127.0.0.1:4321/mcp');
-      assert.equal(ccParsed.mcpServers.brud.headers.Authorization, 'Bearer super-secret-token-value');
+      assert.equal(ccParsed.mcpServers.brud.headers.Authorization, 'Bearer ${BRUD_MCP_TOKEN}');
 
-      const fallbackCode = await main(
-        ['connect', 'claude-code', '--url', 'http://127.0.0.1:4321/mcp', '--token-file', join(dir, 'missing.token'), '--config-file', ccFallbackFile],
+      const cursorCode = await main(
+        ['connect', 'cursor', '--url', 'http://127.0.0.1:4321/mcp', '--token-file', tokenFile, '--config-file', cursorFile],
         io as never,
       );
-      assert.equal(fallbackCode, EXIT.ok, stderr);
-      const fallbackParsed = JSON.parse(readFileSync(ccFallbackFile, 'utf8')) as {
-        mcpServers: { brud: { headers: { Authorization: string } } };
+      assert.equal(cursorCode, EXIT.ok, stderr);
+      const cursorRaw = readFileSync(cursorFile, 'utf8');
+      assert.ok(!cursorRaw.includes(secret), 'cursor config must never contain token value');
+      const cursorParsed = JSON.parse(cursorRaw) as {
+        mcpServers: { brud: { url: string; headers: { Authorization: string } } };
       };
-      assert.equal(fallbackParsed.mcpServers.brud.headers.Authorization, 'Bearer ${BRUD_MCP_TOKEN}');
+      assert.equal(cursorParsed.mcpServers.brud.url, 'http://127.0.0.1:4321/mcp');
+      assert.equal(cursorParsed.mcpServers.brud.headers.Authorization, 'Bearer ${env:BRUD_MCP_TOKEN}');
+
+      const windsurfCode = await main(
+        ['connect', 'windsurf', '--url', 'http://127.0.0.1:4321/mcp', '--token-file', tokenFile, '--config-file', windsurfFile],
+        io as never,
+      );
+      assert.equal(windsurfCode, EXIT.ok, stderr);
+      const windsurfRaw = readFileSync(windsurfFile, 'utf8');
+      assert.ok(!windsurfRaw.includes(secret), 'windsurf config must never contain token value');
+      const windsurfParsed = JSON.parse(windsurfRaw) as {
+        mcpServers: { brud: { serverUrl: string; headers: { Authorization: string } } };
+      };
+      assert.equal(windsurfParsed.mcpServers.brud.serverUrl, 'http://127.0.0.1:4321/mcp');
+      assert.equal(windsurfParsed.mcpServers.brud.headers.Authorization, 'Bearer ${env:BRUD_MCP_TOKEN}');
+
+      const prevEnv = process.env.BRUD_MCP_TOKEN;
+      delete process.env.BRUD_MCP_TOKEN;
+      try {
+        stdout = '';
+        const noEnvCode = await main(
+          ['connect', 'claude-code', '--url', 'http://127.0.0.1:4321/mcp', '--token-file', join(dir, 'missing.token'), '--config-file', ccNoEnvFile],
+          io as never,
+        );
+        assert.equal(noEnvCode, EXIT.ok, stderr);
+        assert.ok(stdout.includes('BRUD_MCP_TOKEN'));
+        const noEnvParsed = JSON.parse(readFileSync(ccNoEnvFile, 'utf8')) as {
+          mcpServers: { brud: { headers: { Authorization: string } } };
+        };
+        assert.equal(noEnvParsed.mcpServers.brud.headers.Authorization, 'Bearer ${BRUD_MCP_TOKEN}');
+      } finally {
+        if (prevEnv !== undefined) {
+          process.env.BRUD_MCP_TOKEN = prevEnv;
+        }
+      }
 
       const desktopConfigFile = join(dir, 'claude_desktop_config.json');
       const desktopCode = await main(
@@ -102,13 +148,14 @@ describe('brud connect', () => {
       };
       assert.ok(desktopParsed.mcpServers.brud.command.length > 0);
       assert.deepEqual(desktopParsed.mcpServers.brud.args, [
-        ...(desktopParsed.mcpServers.brud.command === 'npx' ? ['@brud/cli'] : []),
+        ...(desktopParsed.mcpServers.brud.command === 'npx' ? ['-y', '@brud/cli@0.0.3'] : []),
         'mcp',
         '--url',
         'http://127.0.0.1:4321/mcp',
         '--home',
         join(dir, '.brud'),
       ]);
+      assert.ok(!stdout.includes(secret), 'Token must never appear in any command output');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -187,7 +234,8 @@ describe('brud connect', () => {
 
       // 4. Fallback to "brud" when no brud.mcp.json exists (and does NOT remove a different app's entry)
       const fallbackDir = join(dir, 'no-config-app');
-      mkdirSync(fallbackDir, { recursive: true });
+      mkdirSync(join(fallbackDir, '.brud'), { recursive: true });
+      writeFileSync(join(fallbackDir, 'brud.config.json'), '{}\n');
       const fallbackCfg = join(dir, 'fallback-claude.json');
       const run4 = makeIo(fallbackDir);
       const code4 = await main(
@@ -202,28 +250,43 @@ describe('brud connect', () => {
     }
   });
 
-  it('resolves node + cli.js and brud.cmd properly for Windows stdio entries', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'brud-connect-win-'));
-    const binDir = join(dir, 'node_modules', '.bin');
-    const distDir = join(dir, 'dist');
-    mkdirSync(binDir, { recursive: true });
-    mkdirSync(distDir, { recursive: true });
+  it('refuses connect in a folder with no BrudOS app and writes nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'brud-connect-empty-'));
+    const clientCfg = join(dir, 'claude_desktop_config.json');
+    let stdout = '';
+    let stderr = '';
+    const io = {
+      cwd: dir,
+      out: (s: string) => { stdout += s; },
+      err: (s: string) => { stderr += s; },
+      in: process.stdin,
+      isTty: false,
+    };
 
     try {
-      const cliJs = join(distDir, 'cli.js');
-      writeFileSync(cliJs, '// cli entry\n');
+      const code = await main(
+        ['connect', 'claude', '--config-file', clientCfg],
+        io as never,
+      );
+      assert.equal(code, EXIT.failure);
+      assert.equal(
+        stderr.trim(),
+        'No BrudOS app found in this folder. Run `npx -y @brud/cli init` to create one, then run connect again.',
+      );
+      assert.equal(stdout, '');
+      const { existsSync } = await import('node:fs');
+      assert.equal(existsSync(clientCfg), false, 'Client config must not be created when no app exists');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
-      // Without installed @brud/cli, cli.js on win32 uses process.execPath + [cliJs]
-      const viaNode = resolveStdioCommand(dir, 'win32', cliJs);
-      assert.equal(viaNode.command, process.execPath);
-      assert.deepEqual(viaNode.prefixArgs, [cliJs]);
-
-      // With .bin/brud.cmd present and non-.js argv1, win32 resolves brud.cmd
-      const brudCmd = join(binDir, 'brud.cmd');
-      writeFileSync(brudCmd, '@echo off\n');
-      const viaCmd = resolveStdioCommand(dir, 'win32', undefined);
-      assert.equal(viaCmd.command, brudCmd);
-      assert.deepEqual(viaCmd.prefixArgs, []);
+  it('uses stable npx @brud/cli@0.0.3 command when cwd is inside tmpdir()', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'brud-connect-win-'));
+    try {
+      const resolved = resolveStdioCommand(dir, 'win32', join(dir, 'dist', 'cli.js'));
+      assert.equal(resolved.command, 'npx');
+      assert.deepEqual(resolved.prefixArgs, ['-y', '@brud/cli@0.0.3']);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

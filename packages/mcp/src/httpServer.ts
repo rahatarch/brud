@@ -23,7 +23,7 @@ export interface ServeMcpHttpOptions {
   readonly port?: number;
   /** Path to the owner-only `0600` bearer token file. */
   readonly tokenPath?: string;
-  /** Whether to start/join the shared localhost approval control panel (default: `true`). */
+  /** Whether to start/join the shared localhost activity log panel (default: `true`). */
   readonly panel?: boolean;
   /** Fallback client label when request metadata does not specify `clientInfo.name`. */
   readonly clientLabel?: string;

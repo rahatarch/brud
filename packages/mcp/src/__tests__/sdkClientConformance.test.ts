@@ -65,6 +65,7 @@ describe('Independent @modelcontextprotocol/client conformance (2026-07-28 & leg
 
     try {
       await client.connect(clientTransport);
+      assert.equal(client.getServerVersion()?.version, '0.0.1');
       assert.equal(client.getServerCapabilities()?.tools?.listChanged, true);
 
       const list = await client.listTools();
