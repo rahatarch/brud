@@ -11,7 +11,7 @@ One generic pipeline releases every participant (`@brud/<name>`), one participan
 
 ## What makes a package a participant
 
-`package.json` carries `"brud": { "role": "participant" }`, and the name is not reserved (`kernel`, `protocol`, `sdk`, `daemon`, `cli`, `ui`). The pipeline never decides by folder or name prefix.
+`package.json` carries `"brud": { "role": "participant" }`, and the name is not reserved (`kernel`, `protocol`, `sdk`, `daemon`, `cli`, `ui`, `mcp`). The pipeline never decides by folder or name prefix.
 
 ## Gates (`verify`)
 

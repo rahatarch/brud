@@ -46,6 +46,8 @@ test('a consistent participant passes', () => {
 
 test('reserved names and unknown packages are refused', () => {
   const { root } = makeRepo();
+  assert.ok(RESERVED.includes('mcp'));
+  assert.match(checkParticipant(root, 'mcp')[0], /reserved/);
   for (const n of RESERVED) assert.match(checkParticipant(root, n)[0], /reserved/);
   assert.match(checkParticipant(root, 'nope')[0], /no workspace package/);
   assert.match(checkParticipant(root, 'Bad_Name')[0], /not a valid participant name/);
