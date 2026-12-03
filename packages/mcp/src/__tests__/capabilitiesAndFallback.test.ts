@@ -108,7 +108,7 @@ describe('Caller capabilities, actAsUser context, refusal diagnostics, and undec
       const noCapText = (noCapRes.content as Array<{ text: string }>)[0]?.text ?? '';
       assert.equal(
         noCapText,
-        "Refused by this app's BrudOS rules (not by your AI client). The app owner can see the reason in the BrudOS log.",
+        "not allowed by this app's rules",
       );
       assert.ok(!noCapText.includes('PERMISSION_DENIED'), 'Internal reason must not leak to client');
       assert.ok(stderrLines.some((l) => l.includes('refused') && l.includes('PERMISSION_DENIED')));
@@ -169,7 +169,7 @@ describe('Caller capabilities, actAsUser context, refusal diagnostics, and undec
         assert.equal(spoofRes.isError, true);
         assert.equal(
           (spoofRes.content as Array<{ text: string }>)[0]?.text,
-          "Refused by this app's BrudOS rules (not by your AI client). The app owner can see the reason in the BrudOS log.",
+          "not allowed by this app's rules",
         );
 
         const okRes = await client3.callTool({ name: 'vault_read', arguments: {} });

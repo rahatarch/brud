@@ -56,7 +56,7 @@ function createMockExecutor(calls: string[]): KernelExecutor {
       if (text.includes('refused')) {
         return {
           ok: false,
-          privateError: "Refused by this app's BrudOS rules (not by your AI client). The app owner can see the reason in the BrudOS log.",
+          privateError: "not allowed by this app's rules",
           internalReason: 'POLICY_CAPABILITY_MISSING: secret.admin',
         };
       }
@@ -76,7 +76,7 @@ describe('Dual-protocol MCP server, annotations, private refusals, & stdout disc
     const config: BrudMcpConfig = {
       ...DEFAULT_MCP_CONFIG,
       name: 'notes-app',
-      risk: { 'note.delete': 'block' },
+      risk: { 'note.delete': 'block', 'note.refused': 'allow' },
       defaultRisk: 'ask',
     };
 
@@ -150,7 +150,7 @@ describe('Dual-protocol MCP server, annotations, private refusals, & stdout disc
       assert.equal(allowRes?.isError, undefined);
       assert.equal(calls.length, 1);
 
-      // ask executes directly without server-held approval
+      // ask returns approval required error without executing (M2)
       await clientTransport.send({
         jsonrpc: '2.0',
         id: 4,
@@ -159,9 +159,9 @@ describe('Dual-protocol MCP server, annotations, private refusals, & stdout disc
       } as never);
       await new Promise((r) => setTimeout(r, 40));
       const askRes = responses.find((r) => r.id === 4)?.result as { isError?: boolean; content: Array<{ text: string }> };
-      assert.equal(askRes?.isError, undefined);
-      assert.ok(!askRes?.content[0]?.text.includes('/approve'));
-      assert.equal(calls.length, 2);
+      assert.equal(askRes?.isError, true);
+      assert.match(askRes?.content[0]?.text ?? '', /approval is required/i);
+      assert.equal(calls.length, 1);
 
       // block is still refused when called directly
       await clientTransport.send({
@@ -175,9 +175,9 @@ describe('Dual-protocol MCP server, annotations, private refusals, & stdout disc
       assert.equal(blockRes?.isError, true);
       assert.equal(
         blockRes?.content[0]?.text,
-        "Refused by this app's BrudOS rules (not by your AI client). The app owner can see the reason in the BrudOS log.",
+        "not allowed by this app's rules",
       );
-      assert.equal(calls.length, 2);
+      assert.equal(calls.length, 1);
 
       // Private refusal does not leak internalReason to AI client, but logs it for the owner
       await clientTransport.send({
@@ -191,7 +191,7 @@ describe('Dual-protocol MCP server, annotations, private refusals, & stdout disc
       assert.equal(refusedRes.isError, true);
       assert.equal(
         refusedRes.content[0]?.text,
-        "Refused by this app's BrudOS rules (not by your AI client). The app owner can see the reason in the BrudOS log.",
+        "not allowed by this app's rules",
       );
       assert.ok(!refusedRes.content[0]?.text.includes('POLICY_CAPABILITY_MISSING'));
 

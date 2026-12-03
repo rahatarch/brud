@@ -81,14 +81,14 @@ describe('Independent @modelcontextprotocol/client conformance (2026-07-28 & leg
       assert.ok(!JSON.stringify(allowRes).includes('/approve'));
 
       const askRes = await client.callTool({ name: 'note_add', arguments: { text: 'direct ask' } });
-      assert.equal(askRes.isError, undefined);
-      assert.ok(!JSON.stringify(askRes).includes('/approve'));
-      assert.equal(calls.length, 2);
+      assert.equal(askRes.isError, true);
+      assert.match((askRes.content as Array<{ text: string }>)[0]?.text ?? '', /approval is required/i);
+      assert.equal(calls.length, 1);
 
       // Direct call to hidden blocked tool is still refused
       const blockRes = await client.callTool({ name: 'note_purge', arguments: {} });
       assert.equal(blockRes.isError, true);
-      assert.equal(calls.length, 2);
+      assert.equal(calls.length, 1);
     } finally {
       await client.close();
       await stdioHandle.close();
@@ -123,12 +123,12 @@ describe('Independent @modelcontextprotocol/client conformance (2026-07-28 & leg
       assert.equal(allowRes.isError, undefined);
 
       const askRes = await client.callTool({ name: 'note_add', arguments: { text: 'legacy direct' } });
-      assert.equal(askRes.isError, undefined);
-      assert.equal(calls.length, 2);
+      assert.equal(askRes.isError, true);
+      assert.equal(calls.length, 1);
 
       const blockRes = await client.callTool({ name: 'note_purge', arguments: {} });
       assert.equal(blockRes.isError, true);
-      assert.equal(calls.length, 2);
+      assert.equal(calls.length, 1);
     } finally {
       await client.close();
       await stdioHandle.close();
