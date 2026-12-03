@@ -115,10 +115,10 @@ describe('Stdio-to-Streamable-HTTP relay (startStdioHttpRelay)', () => {
       assert.equal(listRes.isError, undefined);
       assert.ok(JSON.stringify(listRes).includes('seed'));
 
-      // ask -> executes directly
+      // ask -> returns approval required error without executing (M2)
       const addRes = await client.callTool({ name: 'relay_add', arguments: { name: 'via-relay' } });
-      assert.equal(addRes.isError, undefined);
-      assert.ok(JSON.stringify(addRes).includes('via-relay'));
+      assert.equal(addRes.isError, true);
+      assert.match(JSON.stringify(addRes), /approval is required/i);
 
       // block -> direct call refused
       const blockRes = await client.callTool({ name: 'relay_drop', arguments: {} });
@@ -137,7 +137,7 @@ describe('Stdio-to-Streamable-HTTP relay (startStdioHttpRelay)', () => {
 
       const afterRestart = await client.callTool({ name: 'relay_list', arguments: {} });
       assert.equal(afterRestart.isError, undefined);
-      assert.ok(JSON.stringify(afterRestart).includes('via-relay'));
+      assert.ok(JSON.stringify(afterRestart).includes('seed'));
 
       const stderrText = Buffer.concat(stderrChunks).toString('utf8');
       assert.ok(!stderrText.includes(token), 'Bearer token must never appear on stderr');

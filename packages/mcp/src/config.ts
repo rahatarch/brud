@@ -14,7 +14,7 @@ export interface BrudMcpConfig {
   readonly ttlMs: number;
 }
 
-const READ_LIKE_OPERATIONS = new Set(['list', 'get', 'read', 'search', 'find', 'view']);
+const READ_LIKE_PREFIXES = ['list', 'get', 'read', 'search', 'find', 'view'];
 
 export const DEFAULT_MCP_CONFIG: BrudMcpConfig = {
   name: 'brud',
@@ -135,7 +135,8 @@ export function resolveRiskLevel(config: BrudMcpConfig, kind: string, operation:
     }
   }
 
-  if (READ_LIKE_OPERATIONS.has(operation.toLowerCase())) {
+  const lowerOp = operation.toLowerCase();
+  if (READ_LIKE_PREFIXES.some((prefix) => lowerOp.startsWith(prefix))) {
     return 'allow';
   }
 

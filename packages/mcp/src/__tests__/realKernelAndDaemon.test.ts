@@ -11,8 +11,7 @@ import {
   serializeBrudCall,
 } from '../index.js';
 
-const EXPECTED_REFUSAL =
-  "Refused by this app's BrudOS rules (not by your AI client). The app owner can see the reason in the BrudOS log.";
+const EXPECTED_REFUSAL = "not allowed by this app's rules";
 
 describe('Real @brud/kernel@0.1.0 participant route-result & daemon error surfacing', () => {
   it('interprets real participant success, failed, and refused outcomes', async () => {

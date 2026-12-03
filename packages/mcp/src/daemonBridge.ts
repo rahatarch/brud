@@ -31,8 +31,17 @@ export class DaemonConnectionSetupError extends Error {
   }
 }
 
-export const PRIVATE_REFUSAL_MESSAGE =
-  "Refused by this app's BrudOS rules (not by your AI client). The app owner can see the reason in the BrudOS log.";
+export const PRIVATE_REFUSAL_MESSAGE = "not allowed by this app's rules";
+
+/**
+ * Ensures `@brud/mcp` connects to `@brud/daemon` strictly as the `'ai'` tier.
+ */
+export function assertAiTier(tier: string): 'ai' {
+  if (tier !== 'ai') {
+    throw new DaemonConnectionSetupError(`@brud/mcp must connect with the "ai" tier only (refused tier "${tier}")`);
+  }
+  return 'ai';
+}
 
 /**
  * Interprets `@brud/kernel@0.1.0` `Router.route()` results:
@@ -107,7 +116,9 @@ export async function createDaemonExecutor(options: {
   readonly clientVersion?: string;
   readonly configPath?: string;
   readonly spawnIfMissing?: boolean;
+  readonly tier?: string;
 }): Promise<KernelExecutor> {
+  const tier = assertAiTier(options.tier ?? 'ai');
   const spawnIfMissing = options.spawnIfMissing ?? true;
   const daemonConfigPath = join(options.home, 'daemon.json');
 
@@ -116,7 +127,7 @@ export async function createDaemonExecutor(options: {
     try {
       const live = await connectToDaemon({
         home: options.home,
-        tier: 'ai',
+        tier,
         spawnIfMissing: false,
         clientInfo: { name: options.clientName, version: options.clientVersion ?? '1.0.0' },
       });
@@ -132,7 +143,7 @@ export async function createDaemonExecutor(options: {
   try {
     client = await connectToDaemon({
       home: options.home,
-      tier: 'ai',
+      tier,
       spawnIfMissing,
       clientInfo: {
         name: options.clientName,

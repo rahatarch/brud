@@ -144,6 +144,14 @@ export function createBrudMcpServer(options: {
       };
     }
 
+    if (tool.risk === 'ask') {
+      await logDecision(options, { client: clientName, tool: toolName, decision: 'ask', detail: 'approval required' });
+      return {
+        isError: true,
+        content: [{ type: 'text', text: 'Approval is required before this tool can run.' }],
+      };
+    }
+
     const effectiveOp = tool.isOpenKind
       ? String(rawArgs.operation ?? '')
       : tool.operation;
