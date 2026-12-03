@@ -8,6 +8,17 @@ export const MCP_NAME = '@brud/mcp';
 export const TAG_PREFIX = 'mcp-v';
 export const tagFor = (version) => `${TAG_PREFIX}${version}`;
 export const shouldPublish = ({ eventName, dryRun = true }) => eventName === 'push' || dryRun === false;
+
+/**
+ * Resolves the git ref to check out for a release-mcp run, or throws if a real publish has no tag.
+ */
+export function resolveCheckoutRef({ eventName, ref, sha, tag, dryRun = true }) {
+  if (eventName === 'push') return ref;
+  const cleanTag = typeof tag === 'string' ? tag.trim() : '';
+  if (cleanTag) return `refs/tags/${cleanTag}`;
+  if (dryRun === false) throw new Error('A real publish needs a tag.');
+  return sha;
+}
 const DEP_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
 const INSTALL_SCRIPTS = ['preinstall', 'install', 'postinstall'];
 
