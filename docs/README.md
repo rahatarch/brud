@@ -1,3 +1,5 @@
+> **Retired.** This file no longer applies. No replacement exists for contributor deep docs yet.
+
 # Documentation Standards for Deep Documentation
 
 ## Purpose

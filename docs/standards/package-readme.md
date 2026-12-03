@@ -1,3 +1,5 @@
+> **Retired.** This file no longer applies. See the [documentation standard](documentation.md).
+
 # Package README Standards
 
 ## Purpose

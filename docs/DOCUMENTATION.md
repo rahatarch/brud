@@ -1,3 +1,5 @@
+> **Retired.** This file no longer applies. See the [documentation standard](standards/documentation.md).
+
 # Brud Documentation System
 
 ## The Two-Tier Model
