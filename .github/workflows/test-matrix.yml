@@ -2,7 +2,7 @@ name: Cross-Platform Tests
 
 on:
   push:
-    branches: [main, 'feat/**', 'feature/**', 'ci/**']
+    branches: [main, 'feat/**', 'feature/**', 'fix/**', 'ci/**']
     paths:
       - 'packages/kernel/**'
       - 'packages/protocol/**'
@@ -22,6 +22,7 @@ on:
       - 'packages/sdk/**'
       - 'packages/daemon/**'
       - 'packages/mcp/**'
+      - 'packages/cli/**'
       - 'packages/ui/**'
       - 'scripts/**'
       - 'package.json'
