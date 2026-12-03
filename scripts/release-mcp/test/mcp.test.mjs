@@ -1,11 +1,11 @@
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { packageExistsOnNpm, resolvePublishAuth, selectPublishAuth } from '../lib/auth.mjs';
-import { buildBody, checkMcp, checkTarballFiles, checkVersionNotOnNpm, tagFor } from '../lib/mcp.mjs';
+import { buildBody, checkMcp, checkTarballFiles, checkVersionNotOnNpm, shouldPublish, tagFor } from '../lib/mcp.mjs';
 import { makeRepo } from './helpers.mjs';
 
 const scriptsDir = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -181,4 +181,16 @@ test('buildBody includes Packages and Verification sections', () => {
   assert.match(body, /## Packages/);
   assert.match(body, /npm install @brud\/mcp@0\.0\.1/);
   assert.match(body, /## Verification/);
+});
+
+test('dry-run switch skips publish when dry_run is true and publishes on tag push or dry_run false', () => {
+  assert.equal(shouldPublish({ eventName: 'push' }), true);
+  assert.equal(shouldPublish({ eventName: 'workflow_dispatch', dryRun: true }), false);
+  assert.equal(shouldPublish({ eventName: 'workflow_dispatch' }), false);
+  assert.equal(shouldPublish({ eventName: 'workflow_dispatch', dryRun: false }), true);
+
+  const workflow = readFileSync(join(scriptsDir, '..', '..', '.github', 'workflows', 'release-mcp.yml'), 'utf8');
+  assert.match(workflow, /dry_run:/);
+  assert.match(workflow, /default:\s*true/);
+  assert.match(workflow, /if:\s*github\.event_name == 'push' \|\| inputs\.dry_run == false/);
 });

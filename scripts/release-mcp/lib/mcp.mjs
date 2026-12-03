@@ -7,6 +7,7 @@ export const MCP_DIR = 'packages/mcp';
 export const MCP_NAME = '@brud/mcp';
 export const TAG_PREFIX = 'mcp-v';
 export const tagFor = (version) => `${TAG_PREFIX}${version}`;
+export const shouldPublish = ({ eventName, dryRun = true }) => eventName === 'push' || dryRun === false;
 const DEP_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
 const INSTALL_SCRIPTS = ['preinstall', 'install', 'postinstall'];
 
