@@ -13,9 +13,14 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing tag to rehearse (for example mcp-v0.0.1). Nothing is published.'
+        description: 'Existing tag to rehearse (for example mcp-v0.0.1).'
         required: true
         type: string
+      dry_run:
+        description: 'Rehearse verify, pack, and smoke without publishing to npm'
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -132,7 +137,7 @@ jobs:
 
   publish:
     name: Publish to npm (needs approval)
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || inputs.dry_run == false
     needs: [verify, package, smoke]
     runs-on: ubuntu-latest
     # The `release-mcp` environment must require a reviewer: that approval is the human gate.

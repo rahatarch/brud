@@ -91,10 +91,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Build (the CLI's tests run against the real kernel, so it is built first)
-        run: npm run build:protocol && npm run build:kernel && npm run build:sdk && npm run build:services && npm run build:daemon && npm run build:cli
+      - name: Build (the CLI depends on @brud/mcp and tests against the real kernel)
+        run: npm run build:protocol && npm run build:kernel && npm run build:sdk && npm run build:services && npm run build:daemon && npm run build:mcp && npm run build:cli
       - name: Tests and checks
         run: |
+          npm run test:mcp
+          npm run test:release-mcp
           npm run test:cli
           npm run check:boundaries
           npx eslint packages/cli
@@ -159,14 +161,16 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      - name: Use an npm that supports trusted publishing
+      - name: Use an npm that meets the 11.15.0 floor
         run: |
-          npm install -g npm@^11.5.1
-          node -e "const [a,b,c]=require('child_process').execSync('npm --version').toString().trim().split('.').map(Number); if (a<11 || (a===11 && (b<5 || (b===5 && c<1)))) { console.error('npm is too old for trusted publishing'); process.exit(1); } console.log('npm', a+'.'+b+'.'+c)"
+          npm install -g npm@^11.15.0
+          node -e "const [a,b,c]=require('child_process').execSync('npm --version').toString().trim().split('.').map(Number); if (a<11 || (a===11 && b<15)) { console.error('npm is below 11.15.0 floor'); process.exit(1); } console.log('npm', a+'.'+b+'.'+c)"
       - uses: actions/download-artifact@v4
         with:
           name: cli-release-tarball
           path: dist-release-cli
+      - name: Verify @brud/mcp dependency is published on npm
+        run: node scripts/release-cli/check-mcp-dep.mjs
       - name: Publish the tested tarball
         if: needs.verify.outputs.adopt != 'true'
         run: node scripts/release-cli/publish.mjs --dir dist-release-cli

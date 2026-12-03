@@ -6,7 +6,7 @@ import { isValid } from './semver.mjs';
 
 export const SCOPE = '@brud/';
 /** Core and tooling packages share the flat @brud/ namespace; a participant may never take these names. */
-export const RESERVED = ['kernel', 'protocol', 'sdk', 'daemon', 'cli', 'ui'];
+export const RESERVED = ['kernel', 'protocol', 'sdk', 'daemon', 'cli', 'ui', 'mcp'];
 export const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 export const tagFor = (name, version) => `${name}@${version}`;
 const TAG_RE = /^([a-z0-9][a-z0-9-]*)@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;

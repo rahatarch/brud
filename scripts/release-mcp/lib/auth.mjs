@@ -9,15 +9,16 @@ const EXPLICIT_E404_RE = /(?:^|\r?\n)\s*npm\s+(?:error|ERR!)\s+code\s+E404\b/;
  * Queries npm (read-only) to determine whether `pkgName` already exists on the registry.
  * Returns `true` if published, `false` ONLY on an explicit npm E404 code, and throws on everything else.
  */
-export function packageExistsOnNpm(pkgName, runFn) {
-  const r = runFn('npm', ['view', pkgName, 'name', '--prefer-online'], { check: false });
+export function packageExistsOnNpm(pkgSpec, runFn) {
+  const expectedName = pkgSpec.replace(/(?<=.)@[^@]+$/, '');
+  const r = runFn('npm', ['view', pkgSpec, 'name', '--prefer-online'], { check: false });
   const stdout = (r.stdout ?? '').trim();
   const stderr = (r.stderr ?? '').trim();
 
   if (r.status === 0) {
-    if (stdout === pkgName) return true;
+    if (stdout === expectedName) return true;
     throw new Error(
-      `Unexpected response from npm while checking ${pkgName} (expected "${pkgName}", got ${stdout ? `"${stdout}"` : 'empty output'}). Refusing to publish.`,
+      `Unexpected response from npm while checking ${pkgSpec} (expected "${expectedName}", got ${stdout ? `"${stdout}"` : 'empty output'}). Refusing to publish.`,
     );
   }
 
@@ -25,7 +26,7 @@ export function packageExistsOnNpm(pkgName, runFn) {
   if (EXPLICIT_E404_RE.test(combined)) return false;
 
   throw new Error(
-    `npm existence check for ${pkgName} failed (exit ${r.status}) without an explicit E404 code. Refusing to fall back to token bootstrap.\n${combined.trim()}`,
+    `npm existence check for ${pkgSpec} failed (exit ${r.status}) without an explicit E404 code. Refusing to fall back to token bootstrap.\n${combined.trim()}`,
   );
 }
 
