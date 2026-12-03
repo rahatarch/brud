@@ -12,6 +12,10 @@ const version = args._[0];
 const dry = Boolean(args['dry-run']);
 const problems = [];
 
+if (git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim() === 'main') {
+  failIfAny('Refusing to prepare a release on main.', ['Create a release branch first.']);
+}
+
 if (!version || !isValid(version)) {
   failIfAny('Usage: npm run release:cli:prepare -- <version>', [`"${version ?? ''}" is not a valid version (x.y.z or x.y.z-beta.1)`]);
 }
@@ -41,7 +45,7 @@ if (after.length) {
   git(['checkout', '--', '.']);
   failIfAny('The bump left the tree inconsistent, so it was reverted:', after);
 }
-git(['add', '-A']);
+git(['add', '--', 'packages/cli/package.json', 'package-lock.json']);
 git(['commit', '-m', `release(cli): ${tag}`, '-m', `Bump @brud/cli from ${current} to ${version}.`]);
 console.log(`\nCommitted "release(cli): ${tag}".`);
 console.log('Next:');
