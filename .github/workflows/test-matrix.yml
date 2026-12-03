@@ -23,6 +23,7 @@ on:
       - 'packages/daemon/**'
       - 'packages/mcp/**'
       - 'packages/cli/**'
+      - 'packages/participants/**'
       - 'packages/ui/**'
       - 'scripts/**'
       - 'package.json'
