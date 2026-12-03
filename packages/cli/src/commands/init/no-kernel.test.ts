@@ -1,7 +1,8 @@
 // `brud init` in a project that has no kernel: the case the in-repository tests cannot see,
 // because inside this repository the CLI's own install tree always supplies a kernel.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test, type TestContext } from 'node:test';
@@ -28,14 +29,14 @@ function fakeKernel(root: string, modules: readonly string[]): KernelLoader {
   return () => Promise.resolve({ name: '@brud/kernel', root, version: '0.0.0', module: {} } as unknown as KernelPackage);
 }
 
-async function init(cwd: string, argv: readonly string[], load: KernelLoader): Promise<{ code: number; out: string; err: string }> {
+async function init(cwd: string, argv: readonly string[], load?: KernelLoader, installFn?: (dir: string) => Promise<void>): Promise<{ code: number; out: string; err: string }> {
   let out = '';
   let err = '';
   const io: Io = { out: (text) => { out += text; }, err: (text) => { err += text; }, cwd, env: {}, stdin: new PassThrough(), isTty: false };
   const args = parseArgs(argv, INIT_FLAGS);
 
   try {
-    const code = await runInit(io, { json: false, color: false }, args, load);
+    const code = await runInit(io, { json: false, color: false }, args, load, installFn);
 
     return { code, out, err };
   } catch (error) {
@@ -147,4 +148,36 @@ test('a kernel that is present but will not load is a real error, not "not insta
 
   assert.equal(result.code, 2);
   assert.match(result.err, /bad kernel build/u);
+});
+
+test('--no-install with only a global kernel waits for a project kernel and prints next steps', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'brud-no-local-kernel-'));
+
+  t.after(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  const result = await init(dir, ['demo', '--kind', '--no-install']);
+
+  assert.equal(result.code, 0, result.err);
+  assert.ok(existsSync(join(dir, 'demo', 'package.json')));
+  assert.equal(existsSync(join(dir, 'demo', 'brud.config.json')), false);
+  assert.match(result.out, /init --finish/u);
+});
+
+test('--no-install with a project-local kernel writes brud.config.json', async (t) => {
+  const dir = sandbox(t);
+  const result = await init(dir, ['demo', '--kind', '--no-install']);
+
+  assert.equal(result.code, 0, result.err);
+  assert.ok(existsSync(join(dir, 'demo', 'brud.config.json')));
+  assert.doesNotMatch(result.out, /init --finish/u);
+});
+
+test('without --no-install runs install and writes brud.config.json', async (t) => {
+  const dir = sandbox(t);
+  let installed = false;
+  const result = await init(dir, ['demo', '--kind', '--install'], undefined, async () => { installed = true; });
+
+  assert.equal(result.code, 0, result.err);
+  assert.equal(installed, true);
+  assert.ok(existsSync(join(dir, 'demo', 'brud.config.json')));
 });

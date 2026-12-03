@@ -38,9 +38,11 @@ function entryOf(pkg: PackageJson): string {
   return pkg.main ?? 'index.js';
 }
 
-/** Resolves `name/package.json` from `cwd` first (the project's own copy), then from this CLI's install. */
-function locate(name: string, cwd: string): string | undefined {
-  for (const base of [join(cwd, 'noop.js'), import.meta.url]) {
+/** Resolves `name/package.json` from `cwd` first (the project's own copy), then from this CLI's install unless `localOnly` is set. */
+function locate(name: string, cwd: string, localOnly = false): string | undefined {
+  const bases = localOnly ? [join(cwd, 'noop.js')] : [join(cwd, 'noop.js'), import.meta.url];
+
+  for (const base of bases) {
     try {
       return createRequire(base).resolve(`${name}/package.json`);
     } catch {
@@ -57,8 +59,8 @@ function locate(name: string, cwd: string): string | undefined {
  *
  * @throws {CommandError} `PACKAGE_NOT_FOUND` when neither the project nor the CLI has it.
  */
-export async function loadPackage<T>(name: string, cwd: string): Promise<LoadedPackage<T>> {
-  const manifestPath = locate(name, cwd);
+export async function loadPackage<T>(name: string, cwd: string, options: { readonly localOnly?: boolean } = {}): Promise<LoadedPackage<T>> {
+  const manifestPath = locate(name, cwd, options.localOnly);
 
   if (manifestPath === undefined) {
     throw new CommandError('PACKAGE_NOT_FOUND', `${name} is not installed here`);

@@ -15,7 +15,7 @@ import { initTarget } from './target.js';
 
 export const INIT_FLAGS = { boolean: ['kind', 'guest', 'install', 'no-install', 'finish'], value: ['lang'] } as const;
 
-const loadOwnKernel: KernelLoader = (dir) => loadPackage<KernelPackage['module']>('@brud/kernel', dir);
+const loadOwnKernel: KernelLoader = (dir) => loadPackage<KernelPackage['module']>('@brud/kernel', dir, { localOnly: true });
 
 /**
  * `brud init [name]`: scaffolds a project that passes `brud doctor` and `npm test` on first run.
