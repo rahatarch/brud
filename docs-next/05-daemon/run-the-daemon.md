@@ -16,7 +16,7 @@ brud-daemon --home ~/.brud --foreground
 | `--instance-idle-ms <n>` | Idle timeout for each hosted kernel |
 | `--foreground` | Silences the foreground notice. The daemon always runs in the foreground |
 
-Unknown `--` flags are refused. The only socket peer admitted is the process that started the daemon (its parent), so launch it from the program that will use it. `SIGINT` and `SIGTERM` shut it down cleanly.
+Unknown `--` flags are refused. Any same-user local process with a valid tier token may connect over the daemon socket. `SIGINT` and `SIGTERM` shut it down cleanly.
 
 ## The operator config: `daemon.json`
 

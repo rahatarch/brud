@@ -23,7 +23,7 @@ What BrudOS protects, how, and where the limits are.
 ## The daemon channel
 
 - Communication is over a local socket with a Noise channel keyed by a per-tier secret token. Tokens are written owner-only when the daemon starts.
-- On POSIX the socket's ownership and mode are verified. The only peer admitted is the process that launched the daemon.
+- On POSIX the socket's ownership and mode are verified. Any peer running as the same OS user (matching UID on POSIX, or matching user SID on Windows) is admitted at the socket/pipe boundary; the per-tier secret token and Noise handshake remain the credential. Cloud or remote authentication is not covered.
 - The caller tier (`ui` or `ai`) comes from the authenticated session. Requests cannot assert it.
 - The operator decides which startup fields clients may set. Fixed options cannot be overridden.
 - A token for one tier cannot be used as the other. A wrong or swapped token closes the channel at the handshake.
