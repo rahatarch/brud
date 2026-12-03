@@ -146,44 +146,19 @@ describe(
       );
     });
 
-    it('refuses another same-user process with a clear client-process identity error', async () => {
-      const child = await runProbe(daemon, 'raw');
+    it('accepts a second same-user process with a valid token', async () => {
+      const child = await runProbe(daemon, 'client');
       const childPid = probePid(child.stdout);
 
       assert.equal(child.code, 0, child.stderr);
       assert.notEqual(childPid, process.pid, 'the probe must be a different process');
       assert.match(
         child.stdout,
-        /brud-daemon: refused connection:/,
-        `the daemon did not report a clear refusal: ${child.stdout}${child.stderr}`,
-      );
-      assert.match(
-        child.stdout,
-        new RegExp(
-          `peer pid ${childPid} does not match the spawning host pid ${process.pid}`,
-        ),
-        `the refusal did not name the peer identity: ${child.stdout}`,
+        /^CONNECTED/m,
+        `the same-user child process was not accepted: ${child.stdout}${child.stderr}`,
       );
 
-      assert.equal(daemon.isAlive(), true, 'a refused connection must not stop the daemon');
-      await assertParentCanConnect(daemon);
-    });
-
-    it('refuses a real secure-channel client from a different process', async () => {
-      const child = await runProbe(daemon, 'client');
-
-      assert.equal(child.code, 0, child.stderr);
-      assert.match(
-        child.stdout,
-        /^REFUSED:/m,
-        `the different process was not refused: ${child.stdout}${child.stderr}`,
-      );
-      assert.equal(
-        child.stdout.includes('CONNECTED'),
-        false,
-        'a non-parent process completed the secure-channel handshake',
-      );
-
+      assert.equal(daemon.isAlive(), true);
       await assertParentCanConnect(daemon);
     });
   },

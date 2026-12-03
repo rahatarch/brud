@@ -283,7 +283,7 @@ function assertCredentialShape(credentials: PeerCredentials): void {
 }
 
 /**
- * Verifies the connected process against the host that spawned the daemon.
+ * Verifies the connected process belongs to the same OS user as the daemon.
  *
  * The check runs on the accepted socket, before the Noise handshake or any
  * dispatch work. A failure is final: the caller must close the connection.
@@ -319,20 +319,6 @@ export function verifyPeerCredentials(
     );
   }
 
-  if (credentials.pid !== expected.pid) {
-    throw new PeerCredentialError(
-      `peer pid ${credentials.pid} does not match the spawning host pid ${expected.pid}`,
-    );
-  }
-
-  const peerStartTime = readProcessStartTime(host, credentials.pid);
-
-  if (peerStartTime !== expected.startTime) {
-    throw new PeerCredentialError(
-      `peer pid ${credentials.pid} has start time "${peerStartTime}", but the spawning host started at "${expected.startTime}"`,
-    );
-  }
-
   return credentials;
 }
 
@@ -347,13 +333,12 @@ export function isPipePeer(value: PipePeer | PipeRefused): value is PipePeer {
 }
 
 /**
- * Verifies the Windows named-pipe client against the host that spawned the daemon.
+ * Verifies the Windows named-pipe client belongs to the same Windows user SID
+ * as the daemon.
  *
  * The helper reports the connecting process's PID, token user SID, and creation
- * time from one process handle at accept. The check is process-level: another
- * process of the same user has the same SID but a different PID (and usually a
- * different creation time), so it is refused before the Noise handshake or any
- * dispatch work.
+ * time from one process handle at accept. Any process belonging to a different
+ * user SID is refused before the Noise handshake or any dispatch work.
  */
 export function verifyWindowsPeer(
   peer: WindowsPeerIdentity,
@@ -381,20 +366,6 @@ export function verifyWindowsPeer(
   if (peer.user !== expectedSid) {
     throw new PeerCredentialError(
       `peer user SID ${peer.user} does not match the daemon user SID ${expectedSid}`,
-    );
-  }
-
-  if (peer.pid !== expected.pid) {
-    throw new PeerCredentialError(
-      `peer pid ${peer.pid} does not match the spawning host pid ${expected.pid}`,
-    );
-  }
-
-  const peerStartTime = `win32:${peer.birth}`;
-
-  if (peerStartTime !== expected.startTime) {
-    throw new PeerCredentialError(
-      `peer pid ${peer.pid} has start time "${peerStartTime}", but the spawning host started at "${expected.startTime}"`,
     );
   }
 
