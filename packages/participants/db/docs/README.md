@@ -1,82 +1,34 @@
-# `@brud/db` Developer Documentation
+---
+package: "@brud/db"
+version: "0.1.0"
+status: stable
+source: src/index.ts
+---
 
-`@brud/db` is the official storage and secrets participant for BrudOS. It provides per-caller isolated key-value storage (`brud.db`) and AES-256-GCM encrypted secrets storage (`brud.secrets`) across three storage backends (`memory`, `file`, `sqlite`).
+# `@brud/db`
 
-## Contents
+`@brud/db` is the official storage and secrets participant for BrudOS compositions. It exposes two capability-checked APIs—key-value document storage (`brud.db`) and an AES-256-GCM encrypted secrets vault (`brud.secrets`)—isolated per verified caller identity.
 
-- **[API Reference](API_REFERENCE.md)** — Exact methods, TypeScript types, and behavior for `brud.db` and `brud.secrets`.
-- **[AI Agent Guide](AI_AGENT_GUIDE.md)** — Concise rules and patterns for AI coding assistants integrating `@brud/db`.
-- **[Benchmarks](../BENCHMARKS.md)** — Measured throughput, latency, scale, and reliability results.
+## What It Provides
 
-## Configuration
+- **Caller-isolated namespaces:** Every caller is partitioned by the SHA-256 digest of its kernel-issued `caller.identity`. One participant cannot read, list, update, or delete another caller's records or secrets.
+- **Three storage drivers:**
+  - `memory` (`MemoryDriver`): Fast in-memory `Map` storage with `structuredClone` isolation (default).
+  - `file` (`FileDriver`): Atomic JSON persistence on disk (`0700` directories, `0600` files).
+  - `sqlite` (`SQLiteDriver`): Single-file SQLite persistence via Node.js `node:sqlite` (`WAL` mode, `STRICT` tables).
+- **Encrypted secrets vault:** `brud.secrets` encrypts values with AES-256-GCM using a random 96-bit IV and a SHA-256-derived 256-bit key before passing records to the active driver.
 
-Configure `@brud/db` via participant options or boot options:
+## Documentation Pages
 
-| Option | Values | Default | Description |
-|:--|:--|:--|:--|
-| `db.driver` | `'memory' \| 'file' \| 'sqlite'` | `'memory'` | Storage backend |
-| `db.path` | `string` | `'./.brud-data'` (file) / `':memory:'` (sqlite) | Directory for `file` or database file path for `sqlite` |
-| `db.encryptionKey` | `string` | `process.env.BRUD_DB_SECRET_KEY` | **Required.** Master key for encrypting secrets |
+- [Installation](install.md)
+- [Usage](usage.md)
+- [API Reference](reference.md)
+- [Configuration & Security](config-and-security.md)
+- [Troubleshooting](troubleshooting.md)
+- [Limits](limits.md)
+- [For AI Agents](for-agents.md)
 
-> **Security requirement:** `@brud/db` refuses to start if neither `db.encryptionKey` nor `BRUD_DB_SECRET_KEY` is provided.
+## What It Cannot Do
 
-## Quick Example (Inside a BrudOS Participant)
-
-```ts
-import { defineParticipant } from '@brud/sdk/participant';
-import type { DbExposure, SecretsExposure } from '@brud/db';
-
-class NotesService {
-  constructor(
-    private readonly db: DbExposure,
-    private readonly secrets: SecretsExposure,
-  ) {}
-
-  async saveNote(id: string, text: string) {
-    await this.db.set(`note:${id}`, { text, updatedAt: Date.now() });
-  }
-
-  getNote(id: string) {
-    return this.db.get(`note:${id}`);
-  }
-
-  listNotes() {
-    return this.db.list('note:');
-  }
-
-  saveApiKey(key: string) {
-    return this.secrets.set('external-api', key);
-  }
-
-  getApiKey() {
-    return this.secrets.get('external-api');
-  }
-}
-
-export const createService = defineParticipant({
-  id: 'acme.notes',
-  description: 'Notes service backed by @brud/db',
-  requests: [
-    { api: 'brud.db', version: 1 },
-    { api: 'brud.secrets', version: 1 },
-  ],
-  create: (ctx) =>
-    new NotesService(
-      ctx.getApi<DbExposure>('brud.db'),
-      ctx.getApi<SecretsExposure>('brud.secrets'),
-    ),
-  exposes: {
-    'acme.notes': {
-      version: 1,
-      scope: 'any',
-      handle: (_caller, ctx) => ({
-        saveNote: (id: string, text: string) => ctx.instance.saveNote(id, text),
-        getNote: (id: string) => ctx.instance.getNote(id),
-        listNotes: () => ctx.instance.listNotes(),
-        saveApiKey: (key: string) => ctx.instance.saveApiKey(key),
-        getApiKey: () => ctx.instance.getApiKey(),
-      }),
-    },
-  },
-});
-```
+- It is a local, single-host storage participant—not a distributed or networked database.
+- It does not provide multi-process advisory locking for the `file` driver; concurrent `update()` serialization is in-process only.

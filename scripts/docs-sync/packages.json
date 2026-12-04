@@ -1,4 +1,11 @@
 {
-  "adopted": [],
-  "packages": {}
+  "adopted": [
+    "@brud/db"
+  ],
+  "packages": {
+    "@brud/db": {
+      "source": "packages/participants/db/docs",
+      "target": "docs-next/09-participants/db"
+    }
+  }
 }
