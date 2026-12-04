@@ -76,13 +76,17 @@ function formatPrSuffix(pr) {
  * Compiles unreleased Change Fragments for `group` into release notes markdown.
  * Returns `null` when no unreleased fragments exist for `group`.
  */
-export function assembleNotes(group, version, title = TITLE_BY_GROUP[group] ?? group, root = DEFAULT_ROOT) {
+export function assembleNotes(group, version, title = TITLE_BY_GROUP[group] ?? group, options = {}) {
+  const opts = typeof options === 'string' ? { root: options } : (options ?? {});
+  const root = opts.root ?? DEFAULT_ROOT;
   const items = getUnreleasedFragments(group, root);
   if (items.length === 0) return null;
 
   const isMajor = items.some((f) => f.breaking === true || f.bump === 'major');
   const isMinor = !isMajor && items.some((f) => f.bump === 'minor');
   const bumpType = isMajor ? 'MAJOR' : isMinor ? 'MINOR' : 'PATCH';
+  const customSummary = typeof opts.summary === 'string' ? opts.summary.trim() : '';
+  const summaryLine = customSummary || `This release ships ${items.length} change${items.length === 1 ? '' : 's'} for ${title} ${version}.`;
 
   const lines = [
     `# ${title} ${version}`,
@@ -90,7 +94,7 @@ export function assembleNotes(group, version, title = TITLE_BY_GROUP[group] ?? g
     `Bump type: ${bumpType}`,
     '',
     '## Summary',
-    `This release ships ${items.length} change${items.length === 1 ? '' : 's'} for ${title} ${version}.`,
+    summaryLine,
   ];
 
   const breaking = items.filter((f) => f.breaking === true);
@@ -165,12 +169,25 @@ export function updateChangelog(changelogPath, version, date, changesText) {
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 if (isMain) {
-  const [group, version, customTitle] = process.argv.slice(2);
+  const rawArgs = process.argv.slice(2);
+  const positionals = [];
+  let summary;
+  for (let i = 0; i < rawArgs.length; i++) {
+    const a = rawArgs[i];
+    if (a === '--summary') {
+      summary = rawArgs[++i] ?? '';
+    } else if (a.startsWith('--summary=')) {
+      summary = a.slice('--summary='.length);
+    } else {
+      positionals.push(a);
+    }
+  }
+  const [group, version, customTitle] = positionals;
   if (!group || !version) {
-    console.error('Usage: npm run release:notes -- <group> <version> [title]');
+    console.error('Usage: npm run release:notes -- <group> <version> [title] [--summary "<text>"]');
     process.exit(1);
   }
-  const notes = assembleNotes(group, version, customTitle);
+  const notes = assembleNotes(group, version, customTitle, { summary });
   if (notes === null) {
     console.log(`No unreleased fragments found for group "${group}".`);
     process.exit(0);

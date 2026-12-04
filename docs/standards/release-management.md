@@ -184,15 +184,17 @@ Release preparation is always scoped to a single release group. Unrelated fragme
 
 | Command | Target | Group Filter |
 |:--|:--|:--|
-| `npm run release:prepare -- <version>` | Core BrudOS | `group: core` |
-| `npm run release:cli:prepare -- <version>` | CLI (`@brud/cli`) | `group: cli` |
-| `npm run release:mcp:prepare -- <version>` | MCP (`@brud/mcp`) | `group: mcp` |
-| `npm run release:participant:prepare -- <name> <version>` | Participant `<name>` | `group: <name>` |
+| `npm run release:prepare -- <version> [--summary "<text>"]` | Core BrudOS | `group: core` |
+| `npm run release:cli:prepare -- <version> [--summary "<text>"]` | CLI (`@brud/cli`) | `group: cli` |
+| `npm run release:mcp:prepare -- <version> [--summary "<text>"]` | MCP (`@brud/mcp`) | `group: mcp` |
+| `npm run release:participant:prepare -- <name> <version> [--summary "<text>"]` | Participant `<name>` | `group: <name>` |
+| `npm run release:notes -- <group> <version> [title] [--summary "<text>"]` | Preview notes only | `group: <group>` |
 
 During preparation:
 1. Collect all fragments in `.changes/unreleased/` whose `group` matches the target.
 2. Compute the minimum required bump from the collected fragments (`major` > `minor` > `patch`) and verify `<version>` satisfies [`versioning.md`](versioning.md) (for example, rejecting a `patch` version when any matching fragment has `bump: minor` or `breaking: true`).
-3. Leave all fragments belonging to other `group` values untouched in `.changes/unreleased/`.
+3. When `--summary "<text>"` (or `--summary="<text>"`) is passed with non-empty text, inject that text directly under `## Summary`; otherwise, fall back to the default summary line (`This release ships N change(s) for <Title> <version>.`).
+4. Leave all fragments belonging to other `group` values untouched in `.changes/unreleased/`.
 
 ### 4.2 Generating `docs/release-notes/<target>.md`
 

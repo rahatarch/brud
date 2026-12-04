@@ -13,6 +13,7 @@ import { compare, isValid } from './lib/semver.mjs';
 const args = parseArgs(process.argv.slice(2));
 const [name, version] = args._;
 const dry = Boolean(args['dry-run']);
+const summary = typeof args.summary === 'string' ? args.summary : undefined;
 const problems = [];
 if (!name || !version || !isValid(version)) failIfAny('Usage: npm run release:participant:prepare -- <name> <version>', [`"${name ?? ''} ${version ?? ''}" is not a name and a valid version`]);
 const pkg = loadParticipant(ROOT, name);
@@ -25,7 +26,7 @@ if (git(['tag', '--list', tag]).stdout.trim() || git(['ls-remote', '--tags', 'or
 let notes = readNotes(ROOT, name, version);
 let assembled = false;
 if (notes === null) {
-  notes = assembleNotes(name, version, name, ROOT);
+  notes = assembleNotes(name, version, name, { root: ROOT, summary });
   assembled = notes !== null;
 }
 const priorTags = git(['tag', '--list', `${name}@*`]).stdout.split('\n').filter(Boolean);

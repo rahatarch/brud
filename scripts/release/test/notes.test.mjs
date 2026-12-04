@@ -1,5 +1,9 @@
 import { strict as assert } from 'node:assert';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { assembleNotes } from '../lib/assemble-notes.mjs';
 import { buildBody, checkNotes } from '../lib/notes.mjs';
 
 const good = `# BrudOS 0.0.2
@@ -64,4 +68,39 @@ test('the body appends Packages and Verification and a compare link', () => {
 test('with no previous tag the body links the commit history', () => {
   const body = buildBody({ notes: good, packages: [], commit: 'x', tag: 'v0.0.1', repo: 'o/r' });
   assert.match(body, /commits\/v0\.0\.1/);
+});
+
+test('assembleNotes supports custom summary and falls back when empty or omitted', () => {
+  const root = mkdtempSync(join(tmpdir(), 'brud-assemble-'));
+  try {
+    const dir = join(root, '.changes', 'unreleased');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, '20261204-core-fix.md'), `---
+group: core
+component: kernel
+type: Fixed
+bump: patch
+issue: 10
+pr: 11
+breaking: false
+---
+
+Closed idle sockets cleanly.
+`, 'utf8');
+
+    const custom = assembleNotes('core', '0.1.1', 'BrudOS', {
+      root,
+      summary: '  Custom summary testing physical replacement.  ',
+    });
+    assert.match(custom, /## Summary\nCustom summary testing physical replacement\.\n/);
+    assert.deepEqual(checkNotes(custom, '0.1.1'), []);
+
+    const blankFallback = assembleNotes('core', '0.1.1', 'BrudOS', { root, summary: '   ' });
+    assert.match(blankFallback, /## Summary\nThis release ships 1 change for BrudOS 0\.1\.1\.\n/);
+
+    const stringRootFallback = assembleNotes('core', '0.1.1', 'BrudOS', root);
+    assert.match(stringRootFallback, /## Summary\nThis release ships 1 change for BrudOS 0\.1\.1\.\n/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
