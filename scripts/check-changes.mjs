@@ -12,9 +12,23 @@ const UNRELEASED_DIR = join(REPO_ROOT, '.changes', 'unreleased');
 
 const ALLOWED_TYPES = new Set(['Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security']);
 const ALLOWED_BUMPS = new Set(['patch', 'minor', 'major']);
+const FORBIDDEN_COMPONENTS = new Set([
+  'scripts',
+  'ci',
+  'repo',
+  'workflow',
+  'workflows',
+  'internal',
+  'tooling',
+  'docs',
+  'chore',
+  'githooks',
+  'hooks',
+  'benchmarks',
+]);
 const IDENTIFIER_RE = /^[a-z0-9][a-z0-9-]*$/;
 const FILENAME_RE = /^[a-z0-9][a-z0-9-]*\.md$/;
-const REQUIRED_PATH_RE = /^(packages|crates|scripts|\.github\/workflows)\//;
+const REQUIRED_PATH_RE = /^(packages|crates)\//;
 const EXEMPT_DOC_RE = /(^|\/)(README|CHANGELOG)\.md$|\.md$/i;
 
 const LEAK_PATTERNS = [
@@ -146,6 +160,10 @@ function validateFragment(filename, content) {
   if ('component' in fields) {
     if (typeof fields.component !== 'string' || !IDENTIFIER_RE.test(fields.component)) {
       problems.push(`"component" must be a lowercase kebab-case identifier (got ${JSON.stringify(fields.component)})`);
+    } else if (FORBIDDEN_COMPONENTS.has(fields.component)) {
+      problems.push(
+        `component "${fields.component}" is an internal pseudo-component; release notes are strictly for BrudOS Builders (internal updates belong in PR descriptions, not release notes)`,
+      );
     }
   }
 
@@ -225,7 +243,7 @@ function main() {
     failures.push({
       file: '.changes/unreleased/',
       problems: [
-        'PR modifies packages/, crates/, scripts/, or .github/workflows/ without a Change Fragment.',
+        'PR modifies published artifacts (packages/ or crates/) without a Change Fragment.',
         'Create a fragment under .changes/unreleased/ using .changes/template.md (see docs/standards/release-management.md).',
       ],
     });
@@ -233,7 +251,7 @@ function main() {
     failures.push({
       file: '.changes/unreleased/',
       problems: [
-        'PR modifies packages/, crates/, scripts/, or .github/workflows/ without adding a Change Fragment in this branch.',
+        'PR modifies published artifacts (packages/ or crates/) without adding a Change Fragment in this branch.',
       ],
     });
   }
@@ -259,7 +277,7 @@ function main() {
   }
 
   if (!requiresFragment && unreleasedFiles.length === 0) {
-    console.log('Change fragments: ok (no releasable paths changed)');
+    console.log('Internal developer / tooling update: no user-facing release fragment required.');
   } else {
     console.log(`Change fragments: ok (${unreleasedFiles.length} unreleased fragment(s) validated)`);
   }

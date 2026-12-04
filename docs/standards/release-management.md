@@ -96,7 +96,7 @@ breaking: false
 | Field | Type | Allowed Values / Rules |
 |:--|:--|:--|
 | `group` | string | Required. `core`, `cli`, `mcp`, or the participant short name `<participant-name>` (e.g., `db`, `workspace`). |
-| `component` | string | Required. Lowercase subsystem, package, or crate name (e.g., `kernel`, `sdk`, `daemon`, `protocol`, `rust-sdk`, `rust-daemon-client`, `cli`, `mcp`, `db`, `workspace`). |
+| `component` | string | Required. Lowercase published package or crate name (e.g., `kernel`, `sdk`, `daemon`, `protocol`, `rust-sdk`, `brud-daemon-client`, `cli`, `mcp`, `db`, `workspace`). Internal pseudo-components (`scripts`, `ci`, `repo`, `workflow`, `internal`, `tooling`) are forbidden. |
 | `type` | string | Required. Keep a Changelog category: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, or `Security`. |
 | `bump` | string | Required. Semver bump level per [`versioning.md`](versioning.md): `patch`, `minor`, or `major`. |
 | `issue` | integer \| `null` | Required. Linked GitHub Issue number (e.g., `88`), or `null` only when the PR is exempt from requiring an issue. |
@@ -155,24 +155,24 @@ Add `scope: "runtime"` (or `"kernel"`, `"host"`, `"any"`) to each entry under `c
 
 ## 3. PR Gate & Policy
 
+Release notes are strictly for **BrudOS Builders**—they answer what Builders need to know about published npm packages and Rust crates. Internal **BrudOS Developer** updates (CI workflows, build scripts, developer tooling, benchmarks, repository governance, and documentation) are not shipped to Builders and must never appear in published release notes.
+
 ### 3.1 When a Fragment Is Required
 
-A Change Fragment in `.changes/unreleased/` is **mandatory** for any Pull Request that modifies:
-- `packages/**` (source, manifests, or exports)
-- `crates/**` (Rust crates)
-- `scripts/**` (build, verification, or release tooling affecting shipped artifacts)
-- `.github/workflows/**` (build or release workflows affecting shipped artifacts)
+A Change Fragment in `.changes/unreleased/` is **mandatory** only for Pull Requests that modify published artifacts:
+- `packages/**` (source, manifests, or exports, excluding pure markdown docs)
+- `crates/**` (Rust crates, excluding pure markdown docs)
 
 If a single PR spans multiple release groups (for example, `core` and `cli`), it must include a separate fragment for each affected `group`.
 
-### 3.2 Exemptions
+### 3.2 Exemptions & Anti-Pollution Rule
 
-A PR is **exempt** from adding a Change Fragment when it only modifies:
+A PR is **exempt** from adding a Change Fragment when it modifies only internal or non-published paths:
+- `scripts/**`, `.github/**`, `.changes/**`, `.githooks/**`, `benchmarks/**`
 - Documentation (`docs/`, `docs-next/`, `README.md`, `*.md` outside `.changes/`)
-- Typo or comment-only fixes with zero behavioral or build impact
-- Internal test fixtures or repository housekeeping that does not alter any published package or crate
+- Root configuration files (`package.json`, `eslint.config.mjs`, `tsconfig*.json`, etc.) or typo/comment-only fixes
 
-Exempt PRs must state `Release impact: None (docs/chore only)` in the PR description.
+Exempt PRs describe their rationale in the Pull Request description and may state `Release impact: None (internal tooling/docs only)`. Fragments targeting internal pseudo-components (`scripts`, `ci`, `repo`, `workflow`, `internal`, `tooling`) are rejected by `npm run check:changes`.
 
 ---
 
