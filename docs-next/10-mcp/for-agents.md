@@ -1,0 +1,48 @@
+---
+package: "@brud/mcp"
+version: "0.1.0"
+status: beta
+source: src/index.ts
+---
+
+# Guide for AI Coding Assistants
+
+## Checklist: Connect a BrudOS App to MCP
+
+1. **Install `@brud/mcp`:**
+   ```bash
+   npm install @brud/mcp
+   ```
+2. **Generate `brud.mcp.json` in the project root:**
+   ```json
+   {
+     "name": "my-brud-app",
+     "home": "./.brud",
+     "expose": ["notes.*"],
+     "hide": ["notes.purge"],
+     "risk": {
+       "notes.list": "allow",
+       "notes.get": "allow",
+       "notes.delete": "ask"
+     },
+     "defaultRisk": "ask",
+     "ttlMs": 2000
+   }
+   ```
+3. **Ensure `daemon.json` exists in `./.brud`** (for `brud-mcp`), or embed `serveMcp(kernel, { config })` / `serveMcpHttp(kernel, { home: './.brud', actAsUser: 'owner' })` in the host app.
+4. **Verify tool listing programmatically:**
+   ```ts
+   import { loadMcpConfig, mapKindsToMcpTools } from '@brud/mcp';
+   const config = loadMcpConfig(process.cwd());
+   // Compare against kernel.kinds() output
+   ```
+   Or connect your MCP client (`npx brud connect claude`) and inspect `tools/list`.
+
+## Runtime Decision Tree for Agents
+
+- **Tool missing from `tools/list`:** It is either hidden (`hide` / `expose`) or set to `risk: "block"`. Do not guess or fabricate tool names.
+- **`input_required` (`confirm: boolean`) returned:** Present the confirmation message to the human user and retry only after explicit approval (`confirm: true` in `inputResponses`, or `confirmed: true` for legacy clients `< 2026-07-28`).
+- **`Action denied by user.`:** Stop and report the denial; do not re-prompt automatically.
+- **`not allowed by this app's rules`:** Treat as a policy refusal. Do not retry with modified `userId` or bypass parameters.
+- **`MCP_INJECTION_REJECTED`:** Remove raw `\r`/`\n` characters and Brud tokens (`[BRUD]`, `[/BRUD]`, `[CALL`, `[END]`, `{/...}`) from arguments before retrying.
+- **`MCP_SCHEMA_INVALID`:** Fix argument keys/types to match the declared `inputSchema` from `tools/list`.

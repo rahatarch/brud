@@ -1,7 +1,8 @@
 {
   "adopted": [
     "@brud/db",
-    "@brud/workspace"
+    "@brud/workspace",
+    "@brud/mcp"
   ],
   "packages": {
     "@brud/db": {
@@ -11,6 +12,10 @@
     "@brud/workspace": {
       "source": "packages/participants/workspace/docs",
       "target": "docs-next/09-participants/workspace"
+    },
+    "@brud/mcp": {
+      "source": "packages/mcp/docs",
+      "target": "docs-next/10-mcp"
     }
   }
 }

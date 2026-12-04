@@ -17,6 +17,7 @@
   },
   "files": [
     "dist",
+    "docs",
     "!dist/**/__tests__",
     "!dist/**/*.map"
   ],
