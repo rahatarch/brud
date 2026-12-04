@@ -22,7 +22,7 @@
 
 [Quick start](#quick-start) · [How it works](#how-it-works) · [Why BrudOS](#why-brudos) · [See it in action](#see-it-in-action) · [Ready-made pieces](#ready-made-pieces) · [Where it's going](#where-brudos-is-going) · [Discord](#builders-discord) · [FAQ](#faq) · [Docs](#documentation)
 
-<code>npm install @brud/kernel @brud/sdk</code>
+<code>npm install @brud/kernel @brud/sdk @brud/mcp</code>
 
 </div>
 
@@ -75,21 +75,28 @@ You don't need to read docs or write setup code. Your AI coding assistant (Curso
 
 ```text
 Download and extract https://github.com/rahatarch/brud/releases/download/docs-latest/brud-docs.zip
-into a temporary folder. Read AI-AGENT-GUIDE.md and follow its reading order and decision table.
-Then install @brud/kernel and @brud/sdk and make [my feature, e.g. "creating invoices"]
-usable by an AI through BrudOS. Reuse my existing code—do not copy or rewrite it.
-Test it by sending a real AI-style command through BrudOS.
-Then tell me in plain, everyday words what the AI can now do and what it is blocked from doing.
+into a temporary folder. Read docs-next/10-mcp/for-agents.md and follow its guide.
+Install @brud/kernel, @brud/sdk, and @brud/mcp.
+Make [my feature, e.g. "creating invoices and managing orders"] usable by an AI through BrudOS.
+Reuse my existing code—do not copy or rewrite it.
+Configure brud.mcp.json with safe risk rules (reads: allow, mutations: ask, deletes: block).
+Connect my client with `npx brud connect claude` (or cursor / windsurf).
+Then tell me in plain, everyday words:
+1. What the AI can now do freely.
+2. What will ask for my confirmation in chat.
+3. What is strictly blocked.
+4. The exact prompt I should send to Claude right now to test it live!
 ```
 
 ### Option B: Build a new AI app from scratch
 
 ```text
 Download and extract https://github.com/rahatarch/brud/releases/download/docs-latest/brud-docs.zip
-into a temporary folder. Read AI-AGENT-GUIDE.md and follow its reading order and decision table.
-Then create a new Node.js 22+ project with @brud/kernel and @brud/sdk and build
+into a temporary folder. Read AI-AGENT-GUIDE.md and docs-next/10-mcp/for-agents.md and follow their guides.
+Then create a new Node.js 22+ project with @brud/kernel, @brud/sdk, and @brud/mcp and build
 [my idea, e.g. "a mini Cursor in the browser where I enter my own AI key, model and prompt,
 and the AI can read and write files in a project folder"].
+Configure brud.mcp.json with safe risk rules and connect Claude or Cursor via `npx brud connect`.
 Show a live activity feed of every action the AI tried, marked allowed or blocked.
 Test it end to end, start the app, give me the link, and explain it in plain, everyday words.
 ```
@@ -111,6 +118,7 @@ Common parts you don't need to build yourself. Install only what you need.
 
 | Package | What it does | Docs |
 |:--|:--|:--|
+| [`@brud/mcp`](packages/mcp/README.md) | Exposes your app's features to Claude, Cursor, and Windsurf with risk rules and in-chat confirmations | [`@brud/mcp` docs](packages/mcp/docs/README.md) |
 | [`@brud/db`](packages/participants/db/README.md) | Stores your app's data and secrets safely (in memory, in files, or SQLite) | [`@brud/db` docs](packages/participants/db/docs/README.md) |
 | [`@brud/workspace`](packages/participants/workspace/README.md) | Keeps track of project folders and settings in one place | [`@brud/workspace` docs](packages/participants/workspace/docs/README.md) |
 
@@ -156,6 +164,7 @@ Setup: [Run the background service](docs-next/05-daemon/run-the-daemon.md) · [C
 |:--|:--|
 | [`@brud/kernel`](https://www.npmjs.com/package/@brud/kernel) | The core: runs your features and checks the rules on every request |
 | [`@brud/sdk`](https://www.npmjs.com/package/@brud/sdk) | Helps you connect and test your existing features |
+| [`@brud/mcp`](https://www.npmjs.com/package/@brud/mcp) | MCP bridge exposing BrudOS features to AI clients with risk rules and in-chat confirmations |
 | [`@brud/cli`](https://www.npmjs.com/package/@brud/cli) | Creates projects, checks your setup, and packages features |
 | [`@brud/daemon`](https://www.npmjs.com/package/@brud/daemon) | Runs BrudOS in the background for AI tools and editors |
 | [`@brud/protocol`](https://www.npmjs.com/package/@brud/protocol) | Shared message formats for talking to the background service |
