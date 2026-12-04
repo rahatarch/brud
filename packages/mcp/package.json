@@ -30,9 +30,9 @@
     "test": "node --import tsx --test \"src/__tests__/*.test.ts\""
   },
   "dependencies": {
-    "@brud/daemon": "^0.1.0",
-    "@brud/kernel": "^0.1.0",
-    "@brud/protocol": "^0.1.0",
+    "@brud/daemon": "^0.1.1",
+    "@brud/kernel": "^0.1.1",
+    "@brud/protocol": "^0.1.1",
     "@modelcontextprotocol/server": "^2.4.0",
     "zod": "^4.2.0"
   },
