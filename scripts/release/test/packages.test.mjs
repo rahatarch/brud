@@ -98,3 +98,19 @@ test('updateContract rewrites both constants and refuses a file without them', (
   assert.match(out, /SDK_TARGET_KERNEL = '0\.3'/);
   assert.throws(() => updateContract('nothing here', '1.0.0'));
 });
+
+test('nested node_modules entries in package-lock.json are ignored by checkVersions', () => {
+  const { root, write } = makeRepo();
+  const lockPath = join(root, 'package-lock.json');
+  const lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+  lock.packages['packages/cli/node_modules/@brud/mcp'] = {
+    version: '0.0.1',
+    dependencies: {
+      '@brud/daemon': '^0.0.0',
+      '@brud/kernel': '^0.0.0',
+      '@brud/protocol': '^0.0.0',
+    },
+  };
+  write('package-lock.json', lock);
+  assert.deepEqual(checkVersions(root, { version: '0.0.1', tag: 'v0.0.1' }), []);
+});
