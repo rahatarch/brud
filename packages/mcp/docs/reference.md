@@ -15,7 +15,7 @@ Binary entry point: `dist/cli.js` (`bin.brud-mcp`).
 |:--|:--|:--|
 | `--config <path>` | Path to a `.json` config file or directory containing `brud.mcp.json` | `process.cwd()` |
 | `--home <dir>` | Daemon and panel home directory | `config.home` or `${cwd}/.brud` |
-| `--client <name>` | Default client label when `clientInfo.name` is absent | `config.name` (`'brud'`) |
+| `--client <name>` | Sets the default client identifier used for daemon connections; if neither `--client` nor MCP `clientInfo.name` is provided on a call, audit logs fall back to `'ai-client'` | `config.name` (`'brud'`) for daemon connection; `'ai-client'` in call logs |
 
 ## Public Exports (`src/index.ts`)
 
