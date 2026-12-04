@@ -121,6 +121,18 @@ The architecture follows a separation-of-responsibility model:
 - Domain services provide optional or application-specific capabilities.
 - Extensions consume authorized capabilities through the interfaces made available to them.
 
+### 2.4 Ecosystem Roles and Trust Boundaries
+
+BrudOS separates responsibilities across three ecosystem roles:
+
+| Role | Responsibility | Boundary |
+|---|---|---|
+| **BrudOS Developers (Foundation)** | Design, build, and release the core runtime, daemon, protocols, and SDKs. | Publish universal execution mechanisms; do not dictate host application policy or access end-user data. |
+| **BrudOS Builders** | Compose host applications, select official components, configure policies, and author participants. | Own the product composition, capability policies, external integrations, and user-facing documentation. |
+| **End Users** | Operate the Builder's finished application (and optionally load third-party extensions into the sandbox). | Interact solely with the Builder's product under the Builder's terms and trust model. |
+
+**End-User Boundary Invariant:** BrudOS is strictly a local execution layer. It operates local-first with zero Foundation telemetry, zero Foundation-hosted user accounts, and zero direct relationship with a Builder's end users. The Builder owns end-user trust, privacy, and support.
+
 ---
 
 ## 3. Core Runtime Architecture
@@ -720,7 +732,7 @@ Independent developers may provide additional services, extensions, and tools fo
 
 Third-party components remain subject to the runtime's applicable registration, authorization, and isolation mechanisms.
 
-The behavior, dependencies, privacy practices, and external integrations of independently developed software are determined by their respective developers and must not be assumed to be identical to those of Brud OS's official components.
+As established in [Section 2.4 (Ecosystem Roles and Trust Boundaries)](#24-ecosystem-roles-and-trust-boundaries), Builders and participant authors—not the BrudOS Foundation—govern their own user privacy, external integrations, and trust. The behavior, dependencies, privacy practices, and external integrations of independently developed software are determined by their respective developers and must not be assumed to be identical to those of Brud OS's official components.
 
 ---
 

@@ -4,9 +4,11 @@
 This standard defines how BrudOS documents its packages, so that a builder or an AI agent can install, connect, and use any package from its docs alone.
 
 ## Audiences
-- Builders who use BrudOS packages in their applications.
-- AI agents working in those applications.
-- Contributors to BrudOS. Contributor docs live in `docs/` and are outside this standard.
+The BrudOS ecosystem separates three distinct roles:
+
+1. **BrudOS Developers (The Foundation):** Engineers and contributors building, maintaining, and releasing the core platform, runtime, protocols, and tooling.
+2. **BrudOS Builders:** Developers and teams building applications on top of BrudOS, or authoring ecosystem Participants for others to use, plus AI agents working in those applications.
+3. **End Users:** The customers and operators using a Builder's product. BrudOS does not own end users; the Builder owns the user relationship, trust, and user-facing documentation.
 
 ## Scope
 Every package with user-facing behavior must have documentation that follows this standard.
@@ -31,6 +33,14 @@ Each package has a `docs/` folder with these pages. If a page does not apply, th
 - Language is plain. Use short sentences. Define each term once. Do not use internal project terms in user docs.
 
 ## Locations
+
+### Documentation Split
+Repository documentation is divided into two distinct surfaces by audience:
+
+- **`docs/` (Developer's Workshop):** Internal governance, architectural invariants, engineering standards, release runbooks, and contributor workflows for BrudOS Developers. These live outside the package documentation standard.
+- **`docs-next/` (Builder's Manual):** Public, versioned guides, conceptual overviews, tutorials, and package documentation authoring targets for BrudOS Builders.
+
+### Package Sync
 - The package copy in `packages/<name>/docs/` is the authoring source for its version.
 - The central copy in `docs-next/` is generated from the package copy. Its folder name follows the numbering in `docs-next/`.
 - The two copies must match. A check fails the build when they differ.
