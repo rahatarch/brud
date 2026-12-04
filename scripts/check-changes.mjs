@@ -176,15 +176,15 @@ function validateFragment(filename, content) {
   }
 
   if ('issue' in fields) {
-    const validIssue = fields.issue === null || (Number.isInteger(fields.issue) && fields.issue > 0);
+    const validIssue = fields.issue === null || (Number.isInteger(fields.issue) && fields.issue >= 0);
     if (!validIssue) {
-      problems.push(`"issue" must be a positive integer or null (got ${JSON.stringify(fields.issue)})`);
+      problems.push(`"issue" must be a non-negative integer or null (got ${JSON.stringify(fields.issue)})`);
     }
   }
 
   if ('pr' in fields) {
-    if (!Number.isInteger(fields.pr) || fields.pr <= 0) {
-      problems.push(`"pr" must be a positive integer (got ${JSON.stringify(fields.pr)})`);
+    if (!Number.isInteger(fields.pr) || fields.pr < 0) {
+      problems.push(`"pr" must be a non-negative integer (got ${JSON.stringify(fields.pr)})`);
     }
   }
 
