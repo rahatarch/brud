@@ -1,0 +1,179 @@
+#!/usr/bin/env node
+// Shared Change Fragment compiler, CHANGELOG updater, and archival utility.
+// Zero external dependencies (Node.js standard library only).
+
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const DEFAULT_ROOT = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
+const CHANGE_ORDER = ['Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security'];
+const TITLE_BY_GROUP = { core: 'BrudOS', cli: 'Brud CLI', mcp: 'Brud MCP' };
+
+function parseScalar(raw) {
+  const val = raw.trim();
+  if (val === 'true') return true;
+  if (val === 'false') return false;
+  if (val === 'null' || val === '~') return null;
+  if (/^\d+$/.test(val)) return Number(val);
+  if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+    return val.slice(1, -1);
+  }
+  return val;
+}
+
+function parseFragmentFile(filePath, filename) {
+  const normalized = readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n');
+  const match = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(normalized);
+  if (!match) return null;
+
+  const fields = {};
+  for (const line of match[1].split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const colon = trimmed.indexOf(':');
+    if (colon <= 0) continue;
+    fields[trimmed.slice(0, colon).trim()] = parseScalar(trimmed.slice(colon + 1));
+  }
+
+  const body = match[2].trim();
+  const migIdx = body.search(/^###\s+Migration\s*$/m);
+  const summary = (migIdx >= 0 ? body.slice(0, migIdx) : body).trim().replace(/\s+/g, ' ');
+  const migration = migIdx >= 0
+    ? body.slice(migIdx).replace(/^###\s+Migration\s*$/m, '').trim().replace(/\s+/g, ' ')
+    : '';
+
+  return { filename, filePath, ...fields, summary, migration };
+}
+
+/**
+ * Scans `.changes/unreleased/*.md` and returns parsed fragments matching `group`.
+ */
+export function getUnreleasedFragments(group, root = DEFAULT_ROOT) {
+  const unreleasedDir = join(root, '.changes', 'unreleased');
+  if (!existsSync(unreleasedDir)) return [];
+
+  const fragments = [];
+  for (const name of readdirSync(unreleasedDir).filter((f) => f.endsWith('.md')).sort()) {
+    const parsed = parseFragmentFile(join(unreleasedDir, name), name);
+    if (parsed && parsed.group === group) {
+      fragments.push(parsed);
+    }
+  }
+  return fragments;
+}
+
+function ensureSentence(text) {
+  const trimmed = text.trim();
+  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+}
+
+function formatPrSuffix(pr) {
+  return Number.isInteger(pr) && pr > 0 ? ` (#${pr})` : '';
+}
+
+/**
+ * Compiles unreleased Change Fragments for `group` into release notes markdown.
+ * Returns `null` when no unreleased fragments exist for `group`.
+ */
+export function assembleNotes(group, version, title = TITLE_BY_GROUP[group] ?? group, root = DEFAULT_ROOT) {
+  const items = getUnreleasedFragments(group, root);
+  if (items.length === 0) return null;
+
+  const isMajor = items.some((f) => f.breaking === true || f.bump === 'major');
+  const isMinor = !isMajor && items.some((f) => f.bump === 'minor');
+  const bumpType = isMajor ? 'MAJOR' : isMinor ? 'MINOR' : 'PATCH';
+
+  const lines = [
+    `# ${title} ${version}`,
+    '',
+    `Bump type: ${bumpType}`,
+    '',
+    '## Summary',
+    `This release ships ${items.length} change${items.length === 1 ? '' : 's'} for ${title} ${version}.`,
+  ];
+
+  const breaking = items.filter((f) => f.breaking === true);
+  if (breaking.length > 0) {
+    lines.push('', '## Breaking changes');
+    for (const f of breaking) {
+      const mig = f.migration ? ` ${ensureSentence(f.migration)}` : '';
+      lines.push(`- **${f.component}:** ${ensureSentence(f.summary)}${mig}${formatPrSuffix(f.pr)}`);
+    }
+  }
+
+  lines.push('', '## Changes');
+  for (const kind of CHANGE_ORDER) {
+    const groupItems = items.filter((f) => f.type === kind);
+    if (groupItems.length === 0) continue;
+    lines.push(`### ${kind}`);
+    for (const f of groupItems) {
+      lines.push(`- **${f.component}:** ${ensureSentence(f.summary)}${formatPrSuffix(f.pr)}`);
+    }
+  }
+
+  return `${lines.join('\n')}\n`;
+}
+
+/**
+ * Extracts the `## Changes` (and `## Breaking changes`, if any) body for CHANGELOG.md.
+ */
+export function extractChangesSection(notesText) {
+  const idx = notesText.indexOf('## Changes');
+  if (idx < 0) return '';
+  return notesText.slice(idx + '## Changes'.length).trim();
+}
+
+/**
+ * Moves consumed unreleased fragments for `group` to `.changes/archive/<tag>/`.
+ * Leaves fragments belonging to other groups untouched.
+ */
+export function archiveFragments(group, tag, root = DEFAULT_ROOT) {
+  const items = getUnreleasedFragments(group, root);
+  if (items.length === 0) return [];
+
+  const archiveDir = join(root, '.changes', 'archive', tag);
+  mkdirSync(archiveDir, { recursive: true });
+
+  const moved = [];
+  for (const item of items) {
+    const dest = join(archiveDir, item.filename);
+    renameSync(item.filePath, dest);
+    moved.push(dest);
+  }
+  return moved;
+}
+
+/**
+ * Prepends a release section into `changelogPath` (creating it if missing).
+ */
+export function updateChangelog(changelogPath, version, date, changesText) {
+  const entry = `## [${version}] - ${date}\n\n${changesText.trim()}\n`;
+  if (!existsSync(changelogPath)) {
+    writeFileSync(changelogPath, `# Changelog\n\n${entry}`, 'utf8');
+    return;
+  }
+
+  const existing = readFileSync(changelogPath, 'utf8').replace(/\r\n/g, '\n');
+  if (/^#\s+Changelog\s*\n/i.test(existing)) {
+    const updated = existing.replace(/^(#\s+Changelog\s*\n+)/i, `$1${entry}\n`);
+    writeFileSync(changelogPath, updated, 'utf8');
+  } else {
+    writeFileSync(changelogPath, `${entry}\n${existing}`, 'utf8');
+  }
+}
+
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+if (isMain) {
+  const [group, version, customTitle] = process.argv.slice(2);
+  if (!group || !version) {
+    console.error('Usage: npm run release:notes -- <group> <version> [title]');
+    process.exit(1);
+  }
+  const notes = assembleNotes(group, version, customTitle);
+  if (notes === null) {
+    console.log(`No unreleased fragments found for group "${group}".`);
+    process.exit(0);
+  }
+  process.stdout.write(notes);
+}

@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // Step 1 of an @brud/mcp release: bump the package version and commit. Publishes nothing, tags nothing.
 //   node scripts/release-mcp/prepare.mjs <version> [--dry-run]
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { ROOT, parseArgs } from './lib/args.mjs';
 import { git, failIfAny, run } from './lib/exec.mjs';
-import { TAG_PREFIX, checkMcp, checkNotes, loadMcp, readNotes, tagFor, writeJson } from './lib/mcp.mjs';
+import { TAG_PREFIX, checkMcp, checkNotes, loadMcp, notesPath, readNotes, tagFor, writeJson } from './lib/mcp.mjs';
+import { archiveFragments, assembleNotes, extractChangesSection, updateChangelog } from '../release/lib/assemble-notes.mjs';
 import { compare, isValid } from './lib/semver.mjs';
 
 const args = parseArgs(process.argv.slice(2));
@@ -25,13 +28,21 @@ if (git(['status', '--porcelain']).stdout.trim()) problems.push('the working tre
 git(['fetch', 'origin', '--tags', '--quiet']);
 const tag = tagFor(version);
 if (git(['tag', '--list', tag]).stdout.trim() || git(['ls-remote', '--tags', 'origin', `refs/tags/${tag}`]).stdout.trim()) problems.push(`tag ${tag} already exists`);
-const notes = readNotes(ROOT, version);
+let notes = readNotes(ROOT, version);
+let assembled = false;
+if (notes === null) {
+  notes = assembleNotes('mcp', version, 'Brud MCP', ROOT);
+  assembled = notes !== null;
+}
 const priorTags = git(['tag', '--list', `${TAG_PREFIX}*`]).stdout.split('\n').filter(Boolean);
 if (notes !== null) problems.push(...checkNotes(notes, version, { first: priorTags.length === 0 }));
 failIfAny(`Cannot prepare MCP ${version}:`, problems);
 
 if (dry) {
   console.log(`Dry run: @brud/mcp ${current} -> ${version} would update packages/mcp/package.json and package-lock.json.`);
+  if (assembled) {
+    console.log(`\nAssembled release notes preview (docs/release-notes/${tag}.md):\n\n${notes}`);
+  }
   process.exit(0);
 }
 
@@ -43,6 +54,21 @@ if (after.length) {
   git(['checkout', '--', '.']);
   failIfAny('The bump left the tree inconsistent, so it was reverted:', after);
 }
-git(['add', '--', 'packages/mcp/package.json', 'package-lock.json']);
+const toStage = ['packages/mcp/package.json', 'package-lock.json'];
+if (assembled) {
+  const targetNotes = notesPath(ROOT, version);
+  mkdirSync(dirname(targetNotes), { recursive: true });
+  writeFileSync(targetNotes, notes, 'utf8');
+  toStage.push(targetNotes);
+  const changesText = extractChangesSection(notes);
+  if (changesText) {
+    const clPath = join(ROOT, 'packages', 'mcp', 'CHANGELOG.md');
+    updateChangelog(clPath, version, new Date().toISOString().slice(0, 10), changesText);
+    toStage.push(clPath);
+  }
+  archiveFragments('mcp', tag, ROOT);
+  toStage.push('.changes');
+}
+git(['add', '--', ...toStage]);
 git(['commit', '-m', `release(mcp): ${tag}`, '-m', `Bump @brud/mcp from ${current} to ${version}.`]);
 console.log(`\nCommitted "release(mcp): ${tag}".`);

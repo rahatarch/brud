@@ -2,9 +2,12 @@
 // Step 1 of a participant release: bump the version, turn "*" ranges into real ones, commit. Publishes and tags nothing.
 //   npm run release:participant:prepare -- <name> <version> [--dry-run]
 // Needs docs/release-notes/<name>@<version>.md, README.md and LICENSE in the package (merge them first).
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { ROOT, parseArgs } from './lib/args.mjs';
 import { git, failIfAny, run } from './lib/exec.mjs';
 import { SCOPE, checkNotes, checkParticipant, listPackages, loadParticipant, notesPath, readNotes, tagFor, writeJson } from './lib/participant.mjs';
+import { archiveFragments, assembleNotes, extractChangesSection, updateChangelog } from '../release/lib/assemble-notes.mjs';
 import { compare, isValid } from './lib/semver.mjs';
 
 const args = parseArgs(process.argv.slice(2));
@@ -19,9 +22,14 @@ if (git(['status', '--porcelain']).stdout.trim()) problems.push('the working tre
 git(['fetch', 'origin', '--tags', '--quiet']);
 const tag = tagFor(name, version);
 if (git(['tag', '--list', tag]).stdout.trim() || git(['ls-remote', '--tags', 'origin', `refs/tags/${tag}`]).stdout.trim()) problems.push(`tag ${tag} already exists`);
-const notes = readNotes(ROOT, name, version);
+let notes = readNotes(ROOT, name, version);
+let assembled = false;
+if (notes === null) {
+  notes = assembleNotes(name, version, name, ROOT);
+  assembled = notes !== null;
+}
 const priorTags = git(['tag', '--list', `${name}@*`]).stdout.split('\n').filter(Boolean);
-if (notes === null) problems.push(`write and commit the release notes first: ${notesPath(ROOT, name, version).replace(ROOT, '.')}`);
+if (notes === null) problems.push(`write and commit the release notes first (or add Change Fragments under .changes/unreleased/): ${notesPath(ROOT, name, version).replace(ROOT, '.')}`);
 else problems.push(...checkNotes(notes, name, version, { first: priorTags.length === 0 }));
 failIfAny(`Cannot prepare ${tag}:`, problems);
 
@@ -45,6 +53,9 @@ if (j.dependencies?.['@brud/kernel'] !== undefined) {
 j.version = version;
 if (dry) {
   console.log(`Dry run: ${current} -> ${version}. Would change:\n${changes.map((c) => `  ${c}`).join('\n') || '  (no ranges)'}`);
+  if (assembled) {
+    console.log(`\nAssembled release notes preview (docs/release-notes/${tag}.md):\n\n${notes}`);
+  }
   process.exit(0);
 }
 writeJson(pkg.file, j);
@@ -53,6 +64,17 @@ const after = checkParticipant(ROOT, name, { version });
 if (after.length) {
   git(['checkout', '--', '.']);
   failIfAny('The bump left the tree inconsistent, so it was reverted:', after);
+}
+if (assembled) {
+  const targetNotes = notesPath(ROOT, name, version);
+  mkdirSync(dirname(targetNotes), { recursive: true });
+  writeFileSync(targetNotes, notes, 'utf8');
+  const changesText = extractChangesSection(notes);
+  if (changesText) {
+    const clPath = join(ROOT, pkg.dir, 'CHANGELOG.md');
+    updateChangelog(clPath, version, new Date().toISOString().slice(0, 10), changesText);
+  }
+  archiveFragments(name, tag, ROOT);
 }
 git(['add', '-A']);
 git(['commit', '-m', `release(${name}): ${tag}`, '-m', `Bump ${pkg.json.name} from ${current} to ${version}.`]);

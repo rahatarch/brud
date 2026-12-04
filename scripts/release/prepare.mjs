@@ -2,12 +2,13 @@
 // Step 1 of a release: bump every version and commit. Publishes nothing, tags nothing.
 //   npm run release:prepare -- <version> [--dry-run]
 // Needs docs/release-notes/v<version>.md to exist already (merge it first).
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { ROOT, parseArgs } from './lib/args.mjs';
 import { git, failIfAny, run } from './lib/exec.mjs';
 import { CONTRACT_FILE, bumpManifest, checkVersions, loadCore, loadWorkspaceManifests, readJson, updateContract, writeJson } from './lib/packages.mjs';
 import { checkNotes, notesPath, readNotes } from './lib/notes.mjs';
+import { archiveFragments, assembleNotes, extractChangesSection, updateChangelog } from './lib/assemble-notes.mjs';
 import { compare, isValid } from './lib/semver.mjs';
 
 const args = parseArgs(process.argv.slice(2));
@@ -32,15 +33,23 @@ const tagTaken = git(['tag', '--list', `v${version}`]).stdout.trim() ||
   git(['ls-remote', '--tags', 'origin', `refs/tags/v${version}`]).stdout.trim();
 if (tagTaken) problems.push(`tag v${version} already exists`);
 
-const notes = readNotes(ROOT, version);
+let notes = readNotes(ROOT, version);
+let assembled = false;
+if (notes === null) {
+  notes = assembleNotes('core', version, 'BrudOS', ROOT);
+  assembled = notes !== null;
+}
 const priorTags = git(['tag', '--list', 'v*']).stdout.split('\n').filter(Boolean);
-if (notes === null) problems.push(`write and commit the release notes first: ${notesPath(ROOT, version).replace(ROOT, '.')}`);
+if (notes === null) problems.push(`write and commit the release notes first (or add Change Fragments under .changes/unreleased/): ${notesPath(ROOT, version).replace(ROOT, '.')}`);
 else problems.push(...checkNotes(notes, version, { first: priorTags.length === 0 }));
 
 failIfAny(`Cannot prepare ${version}:`, problems);
 
 if (dry) {
   console.log(`Dry run: ${current} -> ${version} would update root package.json, ${core.length} core packages, every internal range, ${CONTRACT_FILE}, crates/brud-sdk/Cargo.toml, crates/brud-daemon-client/Cargo.toml, and package-lock.json.`);
+  if (assembled) {
+    console.log(`\nAssembled release notes preview (docs/release-notes/v${version}.md):\n\n${notes}`);
+  }
   process.exit(0);
 }
 
@@ -81,6 +90,25 @@ const after = checkVersions(ROOT, { version });
 if (after.length) {
   git(['checkout', '--', '.']);
   failIfAny('The bump left the tree inconsistent, so it was reverted:', after);
+}
+
+if (assembled) {
+  const targetNotes = notesPath(ROOT, version);
+  mkdirSync(dirname(targetNotes), { recursive: true });
+  writeFileSync(targetNotes, notes, 'utf8');
+  changedFiles.push(targetNotes);
+
+  const changesText = extractChangesSection(notes);
+  if (changesText) {
+    const today = new Date().toISOString().slice(0, 10);
+    for (const pkg of core) {
+      const clPath = join(ROOT, pkg.dir, 'CHANGELOG.md');
+      updateChangelog(clPath, version, today, changesText);
+      changedFiles.push(clPath);
+    }
+  }
+  archiveFragments('core', `v${version}`, ROOT);
+  changedFiles.push(join(ROOT, '.changes'));
 }
 
 git(['add', '--', ...new Set(changedFiles)]);
