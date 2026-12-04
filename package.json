@@ -51,6 +51,7 @@
     "build:cli": "npm run build --workspace @brud/cli",
     "test:release": "node --test \"scripts/release/test/*.test.mjs\"",
     "release:verify": "node scripts/release/verify.mjs",
+    "release:notes": "node scripts/release/lib/assemble-notes.mjs",
     "release:prepare": "node scripts/release/prepare.mjs",
     "release:tag": "node scripts/release/tag.mjs",
     "release:pack": "node scripts/release/pack.mjs",

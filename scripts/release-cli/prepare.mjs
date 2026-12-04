@@ -2,9 +2,12 @@
 // Step 1 of a CLI release: bump the CLI version and commit. Publishes nothing, tags nothing.
 //   npm run release:cli:prepare -- <version> [--dry-run]
 // Needs docs/release-notes/cli-v<version>.md to exist already (merge it first).
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { ROOT, parseArgs } from './lib/args.mjs';
 import { git, failIfAny, run } from './lib/exec.mjs';
 import { TAG_PREFIX, checkCli, checkNotes, loadCli, notesPath, readNotes, tagFor, writeJson } from './lib/cli.mjs';
+import { archiveFragments, assembleNotes, extractChangesSection, updateChangelog } from '../release/lib/assemble-notes.mjs';
 import { compare, isValid } from './lib/semver.mjs';
 
 const args = parseArgs(process.argv.slice(2));
@@ -26,14 +29,22 @@ if (git(['status', '--porcelain']).stdout.trim()) problems.push('the working tre
 git(['fetch', 'origin', '--tags', '--quiet']);
 const tag = tagFor(version);
 if (git(['tag', '--list', tag]).stdout.trim() || git(['ls-remote', '--tags', 'origin', `refs/tags/${tag}`]).stdout.trim()) problems.push(`tag ${tag} already exists`);
-const notes = readNotes(ROOT, version);
+let notes = readNotes(ROOT, version);
+let assembled = false;
+if (notes === null) {
+  notes = assembleNotes('cli', version, 'Brud CLI', ROOT);
+  assembled = notes !== null;
+}
 const priorTags = git(['tag', '--list', `${TAG_PREFIX}*`]).stdout.split('\n').filter(Boolean);
-if (notes === null) problems.push(`write and commit the release notes first: ${notesPath(ROOT, version).replace(ROOT, '.')}`);
+if (notes === null) problems.push(`write and commit the release notes first (or add Change Fragments under .changes/unreleased/): ${notesPath(ROOT, version).replace(ROOT, '.')}`);
 else problems.push(...checkNotes(notes, version, { first: priorTags.length === 0 }));
 failIfAny(`Cannot prepare CLI ${version}:`, problems);
 
 if (dry) {
   console.log(`Dry run: CLI ${current} -> ${version} would update packages/cli/package.json and package-lock.json.`);
+  if (assembled) {
+    console.log(`\nAssembled release notes preview (docs/release-notes/${tag}.md):\n\n${notes}`);
+  }
   process.exit(0);
 }
 
@@ -45,7 +56,22 @@ if (after.length) {
   git(['checkout', '--', '.']);
   failIfAny('The bump left the tree inconsistent, so it was reverted:', after);
 }
-git(['add', '--', 'packages/cli/package.json', 'package-lock.json']);
+const toStage = ['packages/cli/package.json', 'package-lock.json'];
+if (assembled) {
+  const targetNotes = notesPath(ROOT, version);
+  mkdirSync(dirname(targetNotes), { recursive: true });
+  writeFileSync(targetNotes, notes, 'utf8');
+  toStage.push(targetNotes);
+  const changesText = extractChangesSection(notes);
+  if (changesText) {
+    const clPath = join(ROOT, 'packages', 'cli', 'CHANGELOG.md');
+    updateChangelog(clPath, version, new Date().toISOString().slice(0, 10), changesText);
+    toStage.push(clPath);
+  }
+  archiveFragments('cli', tag, ROOT);
+  toStage.push('.changes');
+}
+git(['add', '--', ...toStage]);
 git(['commit', '-m', `release(cli): ${tag}`, '-m', `Bump @brud/cli from ${current} to ${version}.`]);
 console.log(`\nCommitted "release(cli): ${tag}".`);
 console.log('Next:');
