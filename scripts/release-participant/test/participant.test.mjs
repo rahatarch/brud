@@ -106,6 +106,8 @@ test('pack takes a version after --from-registry (it must not be read as a flag)
   assert.equal(parsed.name, 'settings');
 });
 
+import { checkTarballFiles } from '../pack.mjs';
+
 test('verify names the missing release notes and refuses a reserved name', () => {
   const { root } = makeRepo();
   const run = (extra) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'verify.mjs'), ...extra], { env: { ...process.env, BRUD_RELEASE_ROOT: root }, cwd: root, encoding: 'utf8' });
@@ -116,4 +118,21 @@ test('verify names the missing release notes and refuses a reserved name', () =>
   assert.match(a.stderr, /release notes are missing/);
   const b = run(['--tag', 'kernel@0.1.0']);
   assert.match(b.stderr, /reserved/);
+});
+
+test('checkTarballFiles allows docs/ alongside dist/ and rejects unexpected files', () => {
+  const allowed = [
+    'package/package.json',
+    'package/README.md',
+    'package/LICENSE',
+    'package/CHANGELOG.md',
+    'package/dist/index.js',
+    'package/docs/README.md',
+    'package/docs/reference.md',
+  ];
+  assert.deepEqual(checkTarballFiles('@brud/db', allowed), []);
+
+  const bad = [...allowed, 'package/src/index.ts'];
+  const problems = checkTarballFiles('@brud/db', bad);
+  assert.ok(problems.some((p) => /unexpected file in the tarball \(package\/src\/index\.ts\)/.test(p)));
 });
