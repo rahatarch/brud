@@ -4,8 +4,19 @@ export interface McpAuditLogEntry {
   readonly timestamp: string;
   readonly client: string;
   readonly tool: string;
-  readonly decision: RiskLevel | 'denied' | 'refused' | 'error' | 'approved' | 'expired' | 'warn';
+  readonly decision:
+    | RiskLevel
+    | 'pending_confirmation'
+    | 'allowed'
+    | 'blocked'
+    | 'denied'
+    | 'refused'
+    | 'error'
+    | 'approved'
+    | 'expired'
+    | 'warn';
   readonly detail?: string;
+  readonly args?: Readonly<Record<string, unknown>>;
 }
 
 const SECRET_KEY_PATTERN = /(secret|password|token|api[_-]?key|encryptionKey)/i;
@@ -37,9 +48,16 @@ export class McpLogger {
   }
 
   record(entry: Omit<McpAuditLogEntry, 'timestamp'>): McpAuditLogEntry {
+    const redactedArgs = entry.args
+      ? (redactSecrets(entry.args) as Readonly<Record<string, unknown>>)
+      : undefined;
     const full: McpAuditLogEntry = {
       timestamp: new Date().toISOString(),
-      ...entry,
+      client: entry.client,
+      tool: entry.tool,
+      decision: entry.decision,
+      ...(entry.detail !== undefined ? { detail: entry.detail } : {}),
+      ...(redactedArgs !== undefined ? { args: redactedArgs } : {}),
     };
     this.entries.push(full);
     if (this.entries.length > 500) {

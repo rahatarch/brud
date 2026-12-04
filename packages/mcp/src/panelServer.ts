@@ -73,6 +73,84 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body));
 }
 
+function sendHtml(res: ServerResponse, status: number, html: string): void {
+  res.writeHead(status, {
+    'content-type': 'text/html; charset=utf-8',
+    'cache-control': 'no-store',
+  });
+  res.end(html);
+}
+
+function renderDashboardHtml(token: string): string {
+  const safeToken = JSON.stringify(token);
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BrudOS MCP Activity Feed</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 24px; background: #0f172a; color: #e2e8f0; }
+    h1 { font-size: 1.25rem; margin: 0 0 12px; }
+    .meta { color: #94a3b8; font-size: 0.875rem; margin-bottom: 16px; }
+    table { width: 100%; border-collapse: collapse; background: #1e293b; border-radius: 8px; overflow: hidden; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #334155; font-size: 0.875rem; vertical-align: top; }
+    th { background: #0b1220; color: #94a3b8; font-weight: 600; }
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .green { background: rgba(34, 197, 94, 0.15); color: #4ade80; }
+    .green .dot { background: #22c55e; }
+    .yellow { background: rgba(234, 179, 8, 0.15); color: #facc15; }
+    .yellow .dot { background: #eab308; }
+    .red { background: rgba(239, 68, 68, 0.15); color: #f87171; }
+    .red .dot { background: #ef4444; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <h1>BrudOS MCP Live Activity Feed</h1>
+  <div class="meta">Localhost-only audit stream (<code>127.0.0.1</code>) · Secret-redacted</div>
+  <table>
+    <thead>
+      <tr><th>Time</th><th>Client</th><th>Tool</th><th>Decision</th><th>Args / Detail</th></tr>
+    </thead>
+    <tbody id="feed"></tbody>
+  </table>
+  <script>
+    const token = ${safeToken};
+    function tone(d) {
+      if (d === 'allow' || d === 'allowed' || d === 'approved') return 'green';
+      if (d === 'ask' || d === 'pending_confirmation') return 'yellow';
+      return 'red';
+    }
+    function esc(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+    async function refresh() {
+      try {
+        const res = await fetch('/api/state', { headers: { authorization: 'Bearer ' + token } });
+        if (!res.ok) return;
+        const data = await res.json();
+        const rows = (data.logs || []).slice().reverse().map((e) => {
+          const info = [e.detail, e.args ? JSON.stringify(e.args) : ''].filter(Boolean).join(' · ');
+          return '<tr>'
+            + '<td><code>' + esc(e.timestamp) + '</code></td>'
+            + '<td>' + esc(e.client) + '</td>'
+            + '<td><code>' + esc(e.tool) + '</code></td>'
+            + '<td><span class="badge ' + tone(e.decision) + '"><span class="dot"></span>' + esc(e.decision) + '</span></td>'
+            + '<td><code>' + esc(info || '-') + '</code></td>'
+            + '</tr>';
+        });
+        document.getElementById('feed').innerHTML = rows.join('');
+      } catch {}
+    }
+    refresh();
+    setInterval(refresh, 2000);
+  </script>
+</body>
+</html>`;
+}
+
 /**
  * Starts (or joins) the shared `127.0.0.1` read-only activity log panel using
  * atomic exclusive lock creation (`mcp-panel.lock`) and stale PID detection.
@@ -147,13 +225,22 @@ async function startLeaderPanel(ctx: {
       sendJson(res, 403, { error: 'Forbidden origin header' });
       return;
     }
-    if (!hasBearerToken(req.headers.authorization, bearerToken)) {
+
+    const url = new URL(req.url ?? '/', `http://127.0.0.1:${boundPort}`);
+    const method = req.method ?? 'GET';
+    const queryToken = url.searchParams.get('token');
+    const authorized = hasBearerToken(req.headers.authorization, bearerToken)
+      || (url.pathname === '/' && queryToken === bearerToken);
+
+    if (!authorized) {
       sendJson(res, 401, { error: 'Unauthorized' });
       return;
     }
 
-    const url = new URL(req.url ?? '/', `http://127.0.0.1:${boundPort}`);
-    const method = req.method ?? 'GET';
+    if (url.pathname === '/' && method === 'GET') {
+      sendHtml(res, 200, renderDashboardHtml(bearerToken));
+      return;
+    }
 
     if (url.pathname === '/api/state' && method === 'GET') {
       sendJson(res, 200, { logs: ctx.logger.list() });
@@ -163,11 +250,15 @@ async function startLeaderPanel(ctx: {
     if (url.pathname === '/api/logs' && method === 'POST') {
       try {
         const body = await readJsonBody(req);
+        const rawArgs = (typeof body.args === 'object' && body.args !== null && !Array.isArray(body.args))
+          ? (body.args as Readonly<Record<string, unknown>>)
+          : undefined;
         ctx.logger.record({
           client: String(body.client ?? 'unknown'),
           tool: String(body.tool ?? 'unknown'),
           decision: (body.decision as McpAuditLogEntry['decision']) ?? 'allow',
           ...(typeof body.detail === 'string' ? { detail: body.detail } : {}),
+          ...(rawArgs ? { args: rawArgs } : {}),
         });
         sendJson(res, 200, { ok: true });
       } catch (error: unknown) {
