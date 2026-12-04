@@ -1,0 +1,53 @@
+---
+package: "@brud/mcp"
+version: "0.1.0"
+status: beta
+source: src/index.ts
+---
+
+# API & CLI Reference
+
+## CLI (`brud-mcp`)
+
+Binary entry point: `dist/cli.js` (`bin.brud-mcp`).
+
+| Flag | Description | Default |
+|:--|:--|:--|
+| `--config <path>` | Path to a `.json` config file or directory containing `brud.mcp.json` | `process.cwd()` |
+| `--home <dir>` | Daemon and panel home directory | `config.home` or `${cwd}/.brud` |
+| `--client <name>` | Default client label when `clientInfo.name` is absent | `config.name` (`'brud'`) |
+
+## Public Exports (`src/index.ts`)
+
+### Server & Transports
+- `createBrudMcpServer(options)`: Builds a configured `@modelcontextprotocol/server` `Server` wired to a `KernelExecutor`.
+- `startStdioMcpBridge(options: BrudMcpServerOptions)`: Starts the stdio MCP bridge backed by `@brud/daemon` (`tier: 'ai'`) and `acquireSharedPanel`. Returns `{ stdio, panel, executor }`.
+- `serveMcp(kernel, options)`: Serves MCP over stdio directly from an in-process `BrudKernel`. Returns `Promise<StdioServerHandle>`.
+- `serveMcpHttp(kernel, options?: ServeMcpHttpOptions)`: Serves Streamable HTTP on `http://127.0.0.1:<port>/mcp`. Returns `ServeMcpHttpHandle` (`{ url, tokenPath, panelUrl?, close() }`).
+- `startStdioHttpRelay(options: StdioHttpRelayOptions)`: Forwards stdio JSON-RPC lines to a running `serveMcpHttp` endpoint. Returns `StdioHttpRelayHandle` (`{ exitedImmediately, done, close() }`).
+
+### Configuration & Mapping
+- `DEFAULT_MCP_CONFIG`: `{ name: 'brud', risk: {}, defaultRisk: 'ask', ttlMs: 2_000 }`.
+- `loadMcpConfig(configOrDir?: string): BrudMcpConfig`: Loads `brud.mcp.json` or a nested `mcp` object; returns `DEFAULT_MCP_CONFIG` on `ENOENT`.
+- `matchesOperationPattern(pattern, kind, operation): boolean`: Matches `kind.operation` against glob `*` patterns.
+- `isOperationExposed(config, kind, operation): boolean`: Evaluates `hide` (precedence) then `expose`.
+- `resolveRiskLevel(config, kind, operation): RiskLevel`: Resolves `'allow' | 'ask' | 'block'`.
+- `mapKindsToMcpTools(kinds, config): readonly MappedMcpTool[]`: Maps `kernel.kinds` metadata to sorted MCP tool definitions (`<kind>_<operation>`, or `<kind>_call` with `{ operation, params }` for open kinds without declared operations).
+
+### Serialization & Validation
+- `serializeBrudCall(kind, operation, args?, inputSchema?, injectedParams?): string`: Serializes one call into a `[BRUD]` / `[CALL kind op]` / `[END]` / `[/BRUD]` document.
+- `decodeBrudParams(rawParams, inputSchema?): Record<string, unknown>`: Decodes string parameters back into typed JSON values.
+
+### Daemon Bridge, Logging, Panel & HTTP Security
+- `createDaemonExecutor(options)` / `createEmbeddedKernelExecutor(kernel, capabilities?)` / `interpretRouteResult(routed)`
+- `McpLogger` / `redactSecrets(value)`
+- `acquireSharedPanel({ home, logger })`
+- `loadOrCreateOwnerTokenFile(tokenPath)` / `writeOwnerTokenFile(tokenPath)` / `rotateOwnerTokenFile(tokenPath)` / `restrictOwnerFilePermissions(filePath)`
+
+## Error Classes
+
+| Error Class | `code` | Thrown When |
+|:--|:--|:--|
+| `InjectionGuardError` | `MCP_INJECTION_REJECTED` | Invalid `kind`/`operation` identifier, raw `\r`/`\n`, forbidden tokens (`[END]`, `[/BRUD]`, `[BRUD]`, `[CALL`), or `{/...}` closing tags. |
+| `SchemaValidationError` | `MCP_SCHEMA_INVALID` | Forbidden keys (`__proto__`, `constructor`, `prototype`), undeclared keys, missing required keys, `undefined`, or non-finite numbers. |
+| `DaemonConnectionSetupError` | `MCP_DAEMON_SETUP_ERROR` | Non-`'ai'` tier passed to `assertAiTier`, missing `daemon.json`, or daemon startup failure. |
