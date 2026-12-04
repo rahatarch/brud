@@ -82,7 +82,7 @@ describe('Independent @modelcontextprotocol/client conformance (2026-07-28 & leg
 
       const askRes = await client.callTool({ name: 'note_add', arguments: { text: 'direct ask' } });
       assert.equal(askRes.isError, true);
-      assert.match((askRes.content as Array<{ text: string }>)[0]?.text ?? '', /approval is required/i);
+      assert.match((askRes.content as Array<{ text: string }>)[0]?.text ?? '', /cannot request input|requires confirmation/i);
       assert.equal(calls.length, 1);
 
       // Direct call to hidden blocked tool is still refused
@@ -124,6 +124,7 @@ describe('Independent @modelcontextprotocol/client conformance (2026-07-28 & leg
 
       const askRes = await client.callTool({ name: 'note_add', arguments: { text: 'legacy direct' } });
       assert.equal(askRes.isError, true);
+      assert.match((askRes.content as Array<{ text: string }>)[0]?.text ?? '', /cannot request input|requires confirmation/i);
       assert.equal(calls.length, 1);
 
       const blockRes = await client.callTool({ name: 'note_purge', arguments: {} });

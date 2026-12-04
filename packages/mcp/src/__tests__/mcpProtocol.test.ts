@@ -98,7 +98,7 @@ describe('Dual-protocol MCP server, annotations, private refusals, & stdout disc
 
     const modernMeta = {
       [PROTOCOL_VERSION_META_KEY]: '2026-07-28',
-      [CLIENT_CAPABILITIES_META_KEY]: {},
+      [CLIENT_CAPABILITIES_META_KEY]: { elicitation: { form: {} } },
       [CLIENT_INFO_META_KEY]: { name: 'ClaudeCode', version: '2.1.0' },
     };
 
@@ -150,7 +150,7 @@ describe('Dual-protocol MCP server, annotations, private refusals, & stdout disc
       assert.equal(allowRes?.isError, undefined);
       assert.equal(calls.length, 1);
 
-      // ask returns approval required error without executing (M2)
+      // ask returns MRTR input_required without executing (M3)
       await clientTransport.send({
         jsonrpc: '2.0',
         id: 4,
@@ -158,9 +158,14 @@ describe('Dual-protocol MCP server, annotations, private refusals, & stdout disc
         params: { name: 'note_add', arguments: { text: 'buy milk' }, _meta: modernMeta },
       } as never);
       await new Promise((r) => setTimeout(r, 40));
-      const askRes = responses.find((r) => r.id === 4)?.result as { isError?: boolean; content: Array<{ text: string }> };
-      assert.equal(askRes?.isError, true);
-      assert.match(askRes?.content[0]?.text ?? '', /approval is required/i);
+      const askRes = responses.find((r) => r.id === 4)?.result as {
+        isError?: boolean;
+        resultType?: string;
+        inputRequests?: Record<string, unknown>;
+      };
+      assert.equal(askRes?.isError, undefined);
+      assert.equal(askRes?.resultType, 'input_required');
+      assert.ok(askRes?.inputRequests?.confirm);
       assert.equal(calls.length, 1);
 
       // block is still refused when called directly

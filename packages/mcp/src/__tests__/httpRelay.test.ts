@@ -115,10 +115,10 @@ describe('Stdio-to-Streamable-HTTP relay (startStdioHttpRelay)', () => {
       assert.equal(listRes.isError, undefined);
       assert.ok(JSON.stringify(listRes).includes('seed'));
 
-      // ask -> returns approval required error without executing (M2)
+      // ask -> without elicitation capability, SDK returns isError requesting input without executing
       const addRes = await client.callTool({ name: 'relay_add', arguments: { name: 'via-relay' } });
       assert.equal(addRes.isError, true);
-      assert.match(JSON.stringify(addRes), /approval is required/i);
+      assert.match(JSON.stringify(addRes), /cannot request input|requires confirmation/i);
 
       // block -> direct call refused
       const blockRes = await client.callTool({ name: 'relay_drop', arguments: {} });

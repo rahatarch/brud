@@ -147,10 +147,10 @@ describe('serveMcpHttp Streamable HTTP conformance with @modelcontextprotocol/cl
       assert.equal(summaryRes.isError, undefined);
       assert.deepEqual(summaryRes.structuredContent, { count: 1, entries: ['init'] });
 
-      // ask -> returns approval required error without holding or executing (M2)
+      // ask -> without elicitation capability, SDK returns isError requesting input without executing
       const addRes = await client.callTool({ name: 'ledger_add', arguments: { note: 'direct' } });
       assert.equal(addRes.isError, true);
-      assert.match((addRes.content as Array<{ text: string }>)[0]?.text ?? '', /approval is required/i);
+      assert.match((addRes.content as Array<{ text: string }>)[0]?.text ?? '', /cannot request input|requires confirmation/i);
 
       // block -> still refused if called directly
       const blockRes = await client.callTool({ name: 'ledger_void', arguments: {} });
