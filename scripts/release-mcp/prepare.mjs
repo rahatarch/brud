@@ -12,6 +12,7 @@ import { compare, isValid } from './lib/semver.mjs';
 const args = parseArgs(process.argv.slice(2));
 const version = args._[0];
 const dry = Boolean(args['dry-run']);
+const summary = typeof args.summary === 'string' ? args.summary : undefined;
 const problems = [];
 
 if (git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim() === 'main') {
@@ -31,7 +32,7 @@ if (git(['tag', '--list', tag]).stdout.trim() || git(['ls-remote', '--tags', 'or
 let notes = readNotes(ROOT, version);
 let assembled = false;
 if (notes === null) {
-  notes = assembleNotes('mcp', version, 'Brud MCP', ROOT);
+  notes = assembleNotes('mcp', version, 'Brud MCP', { root: ROOT, summary });
   assembled = notes !== null;
 }
 const priorTags = git(['tag', '--list', `${TAG_PREFIX}*`]).stdout.split('\n').filter(Boolean);

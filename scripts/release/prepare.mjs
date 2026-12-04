@@ -14,6 +14,7 @@ import { compare, isValid } from './lib/semver.mjs';
 const args = parseArgs(process.argv.slice(2));
 const version = args._[0];
 const dry = Boolean(args['dry-run']);
+const summary = typeof args.summary === 'string' ? args.summary : undefined;
 const problems = [];
 
 if (git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim() === 'main') {
@@ -36,7 +37,7 @@ if (tagTaken) problems.push(`tag v${version} already exists`);
 let notes = readNotes(ROOT, version);
 let assembled = false;
 if (notes === null) {
-  notes = assembleNotes('core', version, 'BrudOS', ROOT);
+  notes = assembleNotes('core', version, 'BrudOS', { root: ROOT, summary });
   assembled = notes !== null;
 }
 const priorTags = git(['tag', '--list', 'v*']).stdout.split('\n').filter(Boolean);

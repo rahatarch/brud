@@ -10,9 +10,14 @@ export function parseArgs(argv, booleans = ['ci', 'push', 'dry-run', 'sign', 'fr
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith('--')) {
-      const key = a.slice(2);
-      if (booleans.includes(key)) out[key] = true;
-      else out[key] = argv[++i];
+      const eq = a.indexOf('=');
+      if (eq !== -1) {
+        out[a.slice(2, eq)] = a.slice(eq + 1);
+      } else {
+        const key = a.slice(2);
+        if (booleans.includes(key)) out[key] = true;
+        else out[key] = argv[++i];
+      }
     } else out._.push(a);
   }
   return out;
