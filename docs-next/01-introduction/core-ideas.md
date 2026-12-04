@@ -2,6 +2,16 @@
 
 Eight ideas explain almost everything in BrudOS. Read them once before the rest of the docs. Each has a longer page in [Concepts](../03-concepts/README.md).
 
+## Who BrudOS is for
+
+Three roles make up the BrudOS ecosystem:
+
+- **BrudOS Developers** maintain the core platform—the kernel, daemon, protocols, and SDKs.
+- **BrudOS Builders** use BrudOS to create applications or author reusable participants and plugins.
+- **End Users** are the Builder's customers who use the finished application.
+
+BrudOS runs local-first with zero telemetry and zero cloud accounts. The Foundation never collects end-user data or sits between a Builder and their users—the Builder owns the user experience, privacy, and trust.
+
 ## 1. Everything is a participant
 
 A service, a tool, an extension, an app piece: they are all participants. The kernel treats them the same way, whoever wrote them.
