@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.0] - 2026-12-04
+
+### Fixed
+- **db:** Shipped the official 0.1.0 release for @brud/db, including full 8-page production documentation suite, docs-next integration, and tarball docs packaging. (#47)
+
 All notable changes to `@brud/db` are documented in this file.
 
 ## [0.0.2] - 2026-12-02
