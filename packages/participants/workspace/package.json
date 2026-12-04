@@ -1,6 +1,6 @@
 {
   "name": "@brud/workspace",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Brud workspace service",
   "type": "module",
   "main": "dist/index.js",
