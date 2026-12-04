@@ -2,10 +2,10 @@
 group: workspace
 component: workspace
 type: Fixed
-bump: patch
+bump: minor
 issue: 46
 pr: 47
 breaking: false
 ---
 
-Included package docs/ in the published tarball files list for @brud/workspace.
+Shipped the official 0.1.0 release for @brud/workspace, including full 8-page production documentation suite, docs-next integration, and tarball docs packaging.
