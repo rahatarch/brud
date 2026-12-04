@@ -30,6 +30,8 @@ const IDENTIFIER_RE = /^[a-z0-9][a-z0-9-]*$/;
 const FILENAME_RE = /^[a-z0-9][a-z0-9-]*\.md$/;
 const REQUIRED_PATH_RE = /^(packages|crates)\//;
 const EXEMPT_DOC_RE = /(^|\/)(README|CHANGELOG)\.md$|\.md$/i;
+const RELEASE_MANIFEST_RE = /(^|\/)(package\.json|package-lock\.json|Cargo\.toml|Cargo\.lock|CHANGELOG\.md)$/;
+const APP_SOURCE_RE = /^(packages|crates)\/.*\/src\//;
 
 const LEAK_PATTERNS = [
   [/\.internal_docs/, 'mentions .internal_docs'],
@@ -44,8 +46,8 @@ function git(args) {
   return spawnSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8' });
 }
 
-function parseBaseArg(argv) {
-  const idx = argv.indexOf('--base');
+function parseFlagArg(argv, flag) {
+  const idx = argv.indexOf(flag);
   if (idx !== -1 && argv[idx + 1]) {
     return argv[idx + 1];
   }
@@ -65,11 +67,11 @@ function resolveBaseRef(explicitBase) {
   return null;
 }
 
-function collectChangedFiles(baseRef) {
+function collectChangedFiles(baseRef, headRef = 'HEAD') {
   const changed = new Set();
 
   if (baseRef) {
-    const diff = git(['diff', '--name-only', `${baseRef}...HEAD`]);
+    const diff = git(['diff', '--name-only', `${baseRef}...${headRef}`]);
     if (diff.status === 0) {
       for (const line of diff.stdout.split('\n')) {
         const trimmed = line.trim();
@@ -78,16 +80,32 @@ function collectChangedFiles(baseRef) {
     }
   }
 
-  const status = git(['status', '--porcelain', '-uall']);
-  if (status.status === 0) {
-    for (const line of status.stdout.split('\n')) {
-      if (!line.trim()) continue;
-      const file = line.slice(3).trim().replace(/^.* -> /, '');
-      if (file) changed.add(file);
+  if (headRef === 'HEAD') {
+    const status = git(['status', '--porcelain', '-uall']);
+    if (status.status === 0) {
+      for (const line of status.stdout.split('\n')) {
+        if (!line.trim()) continue;
+        const file = line.slice(3).trim().replace(/^.* -> /, '');
+        if (file) changed.add(file);
+      }
     }
   }
 
   return [...changed].sort();
+}
+
+function isReleasePreparation(changedFiles) {
+  const hasArchivedFragments = changedFiles.some((f) => f.startsWith('.changes/archive/'));
+  if (hasArchivedFragments) return true;
+
+  const hasReleaseNotes = changedFiles.some((f) => f.startsWith('docs/release-notes/'));
+  if (!hasReleaseNotes) return false;
+
+  const releasable = changedFiles.filter(isReleasablePath);
+  const touchesAppSource = changedFiles.some((f) => APP_SOURCE_RE.test(f));
+  if (touchesAppSource) return false;
+
+  return releasable.every((f) => RELEASE_MANIFEST_RE.test(f));
 }
 
 function isReleasablePath(filePath) {
@@ -225,9 +243,12 @@ function validateFragment(filename, content) {
 }
 
 function main() {
-  const baseRef = resolveBaseRef(parseBaseArg(process.argv.slice(2)));
-  const changedFiles = collectChangedFiles(baseRef);
-  const requiresFragment = changedFiles.some(isReleasablePath);
+  const argv = process.argv.slice(2);
+  const baseRef = resolveBaseRef(parseFlagArg(argv, '--base'));
+  const headRef = parseFlagArg(argv, '--head') ?? 'HEAD';
+  const changedFiles = collectChangedFiles(baseRef, headRef);
+  const releasePrep = isReleasePreparation(changedFiles);
+  const requiresFragment = !releasePrep && changedFiles.some(isReleasablePath);
 
   const unreleasedFiles = existsSync(UNRELEASED_DIR)
     ? readdirSync(UNRELEASED_DIR).filter((f) => f.endsWith('.md')).sort()
@@ -276,7 +297,9 @@ function main() {
     process.exit(1);
   }
 
-  if (!requiresFragment && unreleasedFiles.length === 0) {
+  if (releasePrep) {
+    console.log('Release preparation update: archiving fragments to .changes/archive/. No new fragment required.');
+  } else if (!requiresFragment && unreleasedFiles.length === 0) {
     console.log('Internal developer / tooling update: no user-facing release fragment required.');
   } else {
     console.log(`Change fragments: ok (${unreleasedFiles.length} unreleased fragment(s) validated)`);
