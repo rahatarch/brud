@@ -1,6 +1,6 @@
 {
   "name": "@brud/daemon",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Brud daemon: a neutral local host for BrudOS kernels",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -28,8 +28,8 @@
     "test": "node --import tsx --test \"src/__tests__/*.test.ts\""
   },
   "dependencies": {
-    "@brud/kernel": "^0.1.0",
-    "@brud/protocol": "^0.1.0",
+    "@brud/kernel": "^0.1.1",
+    "@brud/protocol": "^0.1.1",
     "@cotal-ai/seat": "0.160.4"
   },
   "devDependencies": {
