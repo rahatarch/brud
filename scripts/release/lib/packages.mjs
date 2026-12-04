@@ -165,7 +165,7 @@ export function checkVersions(root, { version, tag } = {}) {
       }
     }
     for (const [key, entry] of Object.entries(lock.packages ?? {})) {
-      if (!key.startsWith('packages/')) continue;
+      if (!key.startsWith('packages/') || key.includes('/node_modules/')) continue;
       const isCore = core.some((p) => p.dir === key);
       for (const field of DEP_FIELDS) {
         for (const [dep, range] of Object.entries(entry[field] ?? {})) {
