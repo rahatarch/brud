@@ -1,11 +1,16 @@
 {
   "adopted": [
-    "@brud/db"
+    "@brud/db",
+    "@brud/workspace"
   ],
   "packages": {
     "@brud/db": {
       "source": "packages/participants/db/docs",
       "target": "docs-next/09-participants/db"
+    },
+    "@brud/workspace": {
+      "source": "packages/participants/workspace/docs",
+      "target": "docs-next/09-participants/workspace"
     }
   }
 }

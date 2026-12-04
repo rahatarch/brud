@@ -1,46 +1,33 @@
-# `@brud/workspace` Developer Documentation
+---
+package: "@brud/workspace"
+version: "0.1.0"
+status: stable
+source: src/index.ts
+---
 
-`@brud/workspace` provides a single, shared source of truth for your application's active workspace folder (`brud.workspace`).
+# `@brud/workspace`
 
-## Contents
+`@brud/workspace` is the zero-dependency workspace path authority for BrudOS compositions. It exposes `brud.workspace` so services, plugins, and host callers share one authoritative workspace root without reading environment variables or filesystem state directly.
 
-- **[API Reference](API_REFERENCE.md)** — Methods and types for `brud.workspace`.
-- **[AI Agent Guide](AI_AGENT_GUIDE.md)** — Rules for AI coding assistants integrating `@brud/workspace`.
+## Why Zero `node:*` Imports Matter
 
-## Configuration
+`@brud/workspace` imports zero `node:*` built-in modules (`node:fs`, `node:path`, `node:os`, etc.). Because it is pure TypeScript/JavaScript with no host I/O, it runs safely both as an official native participant and inside the BrudOS WASM cage.
 
-| Option | Type | Required | Description |
-|:--|:--|:--|:--|
-| `workspace.path` | `string` | Yes (or `workspace.root`) | Path to the active project folder |
-| `workspace.root` | `string` | Fallback | Alias for `workspace.path` |
+## Role in Filesystem Containment
 
-## Example
+Instead of every service inventing its own root directory or trusting unvalidated paths, `@brud/workspace` provides the single normalized root (`getWorkspacePath()`) and allowed root list (`getRoots()`). Consuming filesystem and validation services resolve `brud.workspace` to enforce sandbox containment and reject path traversal escapes.
 
-```ts
-import { defineParticipant } from '@brud/sdk/participant';
-import type { WorkspaceExposure } from '@brud/workspace';
+## Documentation Pages
 
-class ProjectTools {
-  constructor(private readonly workspace: WorkspaceExposure) {}
+- [Installation](install.md)
+- [Usage](usage.md)
+- [API Reference](reference.md)
+- [Configuration & Security](config-and-security.md)
+- [Troubleshooting](troubleshooting.md)
+- [Limits](limits.md)
+- [For AI Agents](for-agents.md)
 
-  currentFolder() {
-    return this.workspace.getWorkspacePath();
-  }
-}
+## What It Cannot Do
 
-export const createService = defineParticipant({
-  id: 'acme.tools',
-  description: 'Project tools',
-  requests: [{ api: 'brud.workspace', version: 1 }],
-  create: (ctx) => new ProjectTools(ctx.getApi<WorkspaceExposure>('brud.workspace')),
-  exposes: {
-    'acme.tools': {
-      version: 1,
-      scope: 'any',
-      handle: (_caller, ctx) => ({
-        currentFolder: () => ctx.instance.currentFolder(),
-      }),
-    },
-  },
-});
-```
+- It does not read, write, stat, or watch files on disk.
+- It does not resolve symlinks or normalize relative paths inside consumer operations—consuming services are responsible for enforcing containment against the returned roots.
