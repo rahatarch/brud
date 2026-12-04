@@ -37,7 +37,7 @@ Issue -> Branch -> Pull Request -> Review -> CI -> Merge -> Release
 
 ## 2. The Native BrudOS Change Fragment Standard
 
-BrudOS tracks upcoming release changes using **Change Fragments** stored as standalone Markdown files in `.changes/unreleased/`. Each Pull Request that introduces a releasable change adds its own fragment file, eliminating merge conflicts on shared `CHANGELOG.md` or release-notes files.
+BrudOS tracks upcoming release changes using **Change Fragments** stored as standalone Markdown files in `.changes/unreleased/`. Each Pull Request that introduces a releasable change adds its own fragment file using `npm run change`, eliminating merge conflicts on shared `CHANGELOG.md` or release-notes files.
 
 ### 2.1 Directory Structure
 
