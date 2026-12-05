@@ -239,7 +239,7 @@ export function defineParticipant<TInstance extends object>(
             return Object.create(Object.getPrototypeOf(handle) as object | null, {
               ...Object.getOwnPropertyDescriptors(handle),
               dispatch: { value: wrappedDispatch, enumerable: true, configurable: true },
-            });
+            }) as Record<string, unknown>;
           },
         };
       }
