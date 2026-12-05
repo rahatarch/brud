@@ -9,10 +9,12 @@ source: src/index.ts
 
 ## Checklist: Connect a BrudOS App to MCP
 
-1. **Install `@brud/mcp`:**
+1. **Install `@brud/mcp` (and `@brud/cli` globally for machine-wide `brud`):**
    ```bash
    npm install @brud/mcp
+   npm install -g @brud/cli
    ```
+   Installing `@brud/cli` globally lets you run `brud connect` directly without package-resolution hurdles (`npx @brud/cli connect` remains available as a zero-install fallback).
 2. **Generate `brud.mcp.json` in the project root:**
    ```json
    {
@@ -38,7 +40,7 @@ source: src/index.ts
    const config = loadMcpConfig(process.cwd());
    // Compare against kernel.kinds() output
    ```
-   Or connect your MCP client (`npx @brud/cli connect claude`, `claude-code`, `cursor`, `windsurf`, `antigravity`, `kilo`, `hermes`, `zed`, `dsh`, or `cline`) and inspect `tools/list`.
+   Or connect your MCP client (`brud connect claude`, `claude-code`, `cursor`, `windsurf`, `antigravity`, `kilo`, `hermes`, `zed`, `dsh`, or `cline`; or `npx @brud/cli connect <client>` without global install) and inspect `tools/list`.
 
 ## Runtime Decision Tree for Agents
 
