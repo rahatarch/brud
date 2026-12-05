@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { main, EXIT } from '../../index.js';
-import { resolveStdioCommand } from './index.js';
+import { resolveClientConfigPath, resolveStdioCommand } from './index.js';
 
 describe('brud connect', () => {
   it('creates timestamped .bak backups and never overwrites existing backups', async () => {
@@ -287,6 +287,71 @@ describe('brud connect', () => {
       const resolved = resolveStdioCommand(dir, 'win32', join(dir, 'dist', 'cli.js'));
       assert.equal(resolved.command, 'npx');
       assert.deepEqual(resolved.prefixArgs, ['-y', '@brud/cli@0.0.3']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('connect antigravity writes workspace .agents/mcp_config.json, backs up existing config, and resolves global path across platforms', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'brud-connect-antigravity-'));
+    const brudHome = join(dir, '.brud');
+    mkdirSync(brudHome, { recursive: true });
+    writeFileSync(join(dir, 'brud.config.json'), '{}\n');
+    writeFileSync(join(dir, 'brud.mcp.json'), JSON.stringify({ name: 'my-antigravity-app' }));
+
+    const workspaceCfg = join(dir, '.agents', 'mcp_config.json');
+    let stdout = '';
+    let stderr = '';
+    const io = {
+      cwd: dir,
+      out: (s: string) => { stdout += s; },
+      err: (s: string) => { stderr += s; },
+      in: process.stdin,
+      isTty: false,
+    };
+
+    try {
+      // 1. Default workspace-level write creates .agents/mcp_config.json
+      const code1 = await main(
+        ['connect', 'antigravity', '--home', brudHome, '--json'],
+        io as never,
+      );
+      assert.equal(code1, EXIT.ok, stderr);
+
+      const parsed1 = JSON.parse(readFileSync(workspaceCfg, 'utf8')) as {
+        mcpServers: Record<string, { command: string; args: string[] }>;
+      };
+      assert.equal(parsed1.mcpServers['my-antigravity-app']?.command, 'npx');
+      assert.ok(parsed1.mcpServers['my-antigravity-app']?.args.includes('antigravity'));
+      assert.equal(JSON.parse(stdout.trim()).configPath, workspaceCfg);
+
+      // 2. Existing config is backed up (.bak) and unrelated servers are preserved
+      const existingRaw = JSON.parse(readFileSync(workspaceCfg, 'utf8')) as { mcpServers: Record<string, unknown> };
+      existingRaw.mcpServers.existing = { command: 'echo', args: ['hi'] };
+      writeFileSync(workspaceCfg, JSON.stringify(existingRaw, null, 2));
+
+      stdout = '';
+      const code2 = await main(
+        ['connect', 'antigravity', '--url', 'http://127.0.0.1:4321/mcp', '--home', brudHome, '--json'],
+        io as never,
+      );
+      assert.equal(code2, EXIT.ok, stderr);
+
+      const backups = readdirSync(join(dir, '.agents')).filter((f) => f.startsWith('mcp_config.json.') && f.endsWith('.bak'));
+      assert.equal(backups.length, 1, `Expected 1 timestamped backup, got ${backups.join(', ')}`);
+
+      const parsed2 = JSON.parse(readFileSync(workspaceCfg, 'utf8')) as {
+        mcpServers: Record<string, { command?: string; serverUrl?: string; headers?: { Authorization: string } }>;
+      };
+      assert.ok(parsed2.mcpServers.existing, 'Existing mcpServers entry must be preserved');
+      assert.equal(parsed2.mcpServers['my-antigravity-app']?.serverUrl, 'http://127.0.0.1:4321/mcp');
+      assert.equal(parsed2.mcpServers['my-antigravity-app']?.headers?.Authorization, 'Bearer ${env:BRUD_MCP_TOKEN}');
+
+      // 3. Cross-platform path resolution for workspace and --global
+      assert.equal(resolveClientConfigPath('antigravity', 'linux', '/home/alice', '/proj', false), join('/proj', '.agents', 'mcp_config.json'));
+      assert.equal(resolveClientConfigPath('antigravity', 'linux', '/home/alice', '/proj', true), join('/home/alice', '.gemini', 'config', 'mcp_config.json'));
+      assert.equal(resolveClientConfigPath('antigravity', 'darwin', '/Users/alice', '/proj', true), join('/Users/alice', '.gemini', 'config', 'mcp_config.json'));
+      assert.equal(resolveClientConfigPath('antigravity', 'win32', 'C:\\Users\\alice', 'C:\\proj', true), join('C:\\Users\\alice', '.gemini', 'config', 'mcp_config.json'));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
