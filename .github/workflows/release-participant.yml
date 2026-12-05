@@ -111,7 +111,7 @@ jobs:
           name: participant-release-tarball
           path: dist-release-participant
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
 
   smoke:
     name: Smoke test (${{ matrix.os }}, Node ${{ matrix.node }})

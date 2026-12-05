@@ -130,7 +130,7 @@ jobs:
           name: release-tarballs
           path: dist-release
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
 
   smoke:
     name: Smoke test (${{ matrix.os }}, Node ${{ matrix.node }})

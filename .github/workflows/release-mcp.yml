@@ -120,7 +120,7 @@ jobs:
           name: mcp-release-tarball
           path: dist-release-mcp
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
 
   smoke:
     name: Smoke test (${{ matrix.os }}, Node ${{ matrix.node }})
