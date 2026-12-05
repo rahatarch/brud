@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { brud } from '../../testing/helpers.js';
 
 const CLI_PKG_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+const CLI_VERSION = (JSON.parse(readFileSync(join(CLI_PKG_ROOT, 'package.json'), 'utf8')) as { version: string }).version;
 
 test('brud connect writes absolute binary and --config paths that work from another cwd', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'brud-connect-test-'));
@@ -42,7 +43,7 @@ test('brud connect writes absolute binary and --config paths that work from anot
   assert.equal(entry.command, 'npx', 'ephemeral tmpdir install must not write a temp binary path');
   assert.deepEqual(entry.args, [
     '-y',
-    '@brud/cli@0.0.3',
+    `@brud/cli@${CLI_VERSION}`,
     'mcp',
     '--config',
     mcpConfigPath,

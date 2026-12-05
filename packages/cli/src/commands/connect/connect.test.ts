@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { main, EXIT } from '../../index.js';
 import { resolveClientConfigPath, resolveStdioCommand } from './index.js';
 
+const CLI_VERSION = (JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as { version: string }).version;
+
 describe('brud connect', () => {
   it('creates timestamped .bak backups and never overwrites existing backups', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'brud-connect-'));
@@ -148,7 +150,7 @@ describe('brud connect', () => {
       };
       assert.ok(desktopParsed.mcpServers.brud.command.length > 0);
       assert.deepEqual(desktopParsed.mcpServers.brud.args, [
-        ...(desktopParsed.mcpServers.brud.command === 'npx' ? ['-y', '@brud/cli@0.0.3'] : []),
+        ...(desktopParsed.mcpServers.brud.command === 'npx' ? ['-y', `@brud/cli@${CLI_VERSION}`] : []),
         'mcp',
         '--url',
         'http://127.0.0.1:4321/mcp',
@@ -281,12 +283,12 @@ describe('brud connect', () => {
     }
   });
 
-  it('uses stable npx @brud/cli@0.0.3 command when cwd is inside tmpdir()', () => {
+  it(`uses stable npx @brud/cli@${CLI_VERSION} command when cwd is inside tmpdir()`, () => {
     const dir = mkdtempSync(join(tmpdir(), 'brud-connect-win-'));
     try {
       const resolved = resolveStdioCommand(dir, 'win32', join(dir, 'dist', 'cli.js'));
       assert.equal(resolved.command, 'npx');
-      assert.deepEqual(resolved.prefixArgs, ['-y', '@brud/cli@0.0.3']);
+      assert.deepEqual(resolved.prefixArgs, ['-y', `@brud/cli@${CLI_VERSION}`]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
