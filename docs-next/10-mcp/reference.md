@@ -24,9 +24,22 @@ Binary entry point: `dist/cli.js` (`bin.brud-mcp`).
 ### Server & Transports
 - `createBrudMcpServer(options)`: Builds a configured `@modelcontextprotocol/server` `Server` wired to a `KernelExecutor`.
 - `startStdioMcpBridge(options: BrudMcpServerOptions)`: Starts the stdio MCP bridge backed by `@brud/daemon` (`tier: 'ai'`) and `acquireSharedPanel`. Returns `{ stdio, panel, executor }`.
-- `serveMcp(kernel, options)`: Serves MCP over stdio directly from an in-process `BrudKernel`. Returns `Promise<StdioServerHandle>`.
-- `serveMcpHttp(kernel, options?: ServeMcpHttpOptions)`: Serves Streamable HTTP on `http://127.0.0.1:<port>/mcp`. Returns `ServeMcpHttpHandle` (`{ url, tokenPath, panelUrl?, close() }`).
+- `serveMcp(kernel: EmbeddedKernel, options)`: Serves MCP over stdio directly from an in-process `EmbeddedKernel`. Returns `Promise<StdioServerHandle>`.
+- `serveMcpHttp(kernel: EmbeddedKernel, options?: ServeMcpHttpOptions)`: Serves Streamable HTTP on `http://127.0.0.1:<port>/mcp`. Returns `ServeMcpHttpHandle` (`{ url, tokenPath, panelUrl?, close() }`).
 - `startStdioHttpRelay(options: StdioHttpRelayOptions)`: Forwards stdio JSON-RPC lines to a running `serveMcpHttp` endpoint. Returns `StdioHttpRelayHandle` (`{ exitedImmediately, done, close() }`).
+
+### Embedded Kernel (`src/embedded.ts`)
+
+`serveMcp` and `serveMcpHttp` accept an `EmbeddedKernel`. `@brud/mcp` defines this structural interface locally so neither transport statically imports `@brud/kernel`. A real `@brud/kernel` `BrudKernel` satisfies it.
+
+- `EmbeddedKernel`:
+  - `runHostCall<T>(session: EmbeddedHostSession, operation: () => T): T` — runs work inside a host-origin kernel call chain.
+  - `requestAccess(caller: EmbeddedServiceContext, token: unknown): unknown` — resolves a kernel service such as the exposed API registry.
+  - `readObservations?(): readonly unknown[]` — optional observation stream used to enrich refusal reasons.
+- `EmbeddedHostSession`: `{ capabilities?: Iterable<string> }` — the capabilities the embedded MCP caller declares.
+- `EmbeddedServiceContext`: `{ callerId: string; tier: string; options: Readonly<Record<string, unknown>> }` — caller context passed to `requestAccess`.
+- `EmbeddedApiRegistry` / `SyntaxRouteHandle`: the `syntax.route` router handle resolved from the exposed API registry.
+- `@brud/kernel` is loaded on demand with a cached dynamic `import()` the first time an embedded executor resolves the registry; importing `@brud/mcp` never loads the kernel package.
 
 ### Configuration & Mapping
 - `DEFAULT_MCP_CONFIG`: `{ name: 'app', risk: {}, defaultRisk: 'ask', ttlMs: 2_000 }`.

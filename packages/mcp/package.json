@@ -31,12 +31,20 @@
   },
   "dependencies": {
     "@brud/daemon": "^0.1.1",
-    "@brud/kernel": "^0.1.1",
     "@brud/protocol": "^0.1.1",
     "@modelcontextprotocol/server": "^2.4.0",
     "zod": "^4.2.0"
   },
+  "peerDependencies": {
+    "@brud/kernel": "^0.1.1"
+  },
+  "peerDependenciesMeta": {
+    "@brud/kernel": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@brud/kernel": "^0.1.1",
     "@modelcontextprotocol/client": "^2.4.0",
     "@types/node": "22.x",
     "tsx": "^4.23.13",

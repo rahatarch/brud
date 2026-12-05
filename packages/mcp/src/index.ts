@@ -23,11 +23,18 @@ export {
 export {
   DaemonConnectionSetupError,
   createDaemonExecutor,
-  createEmbeddedKernelExecutor,
   interpretRouteResult,
   type KernelExecutor,
   type RouteCallOutcome,
 } from './daemonBridge.js';
+export {
+  createEmbeddedKernelExecutor,
+  type EmbeddedApiRegistry,
+  type EmbeddedHostSession,
+  type EmbeddedKernel,
+  type EmbeddedServiceContext,
+  type SyntaxRouteHandle,
+} from './embedded.js';
 export {
   createBrudMcpServer,
   serveMcp,
