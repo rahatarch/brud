@@ -35,7 +35,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   pack: { summary: 'Build a caged participant package (experimental)', usage: 'brud pack [dir] [--out dir] [--verify]', flags: PACK_FLAGS, run: runPack },
   seal: { summary: 'Generate the build seal for a composition (a builder runs it once per release)', usage: 'brud seal [config] [--out file]', flags: SEAL_FLAGS, run: runSeal },
   mcp: { summary: 'Start the @brud/mcp stdio bridge for AI clients', usage: 'brud mcp [--config path] [--home dir] [--client name]', flags: MCP_FLAGS, run: runMcp },
-  connect: { summary: 'Configure Claude, Claude Code, Cursor, Windsurf, Antigravity, or Kilo Code for BrudOS MCP', usage: 'brud connect <claude|claude-code|cursor|windsurf|antigravity|kilo> [--global] [--home dir] [--url http://127.0.0.1:port/mcp] [--token-file path] [--name server]', flags: CONNECT_FLAGS, run: runConnect },
+  connect: { summary: 'Configure Claude, Claude Code, Cursor, Windsurf, Antigravity, Kilo Code, or Hermes Agent for BrudOS MCP', usage: 'brud connect <claude|claude-code|cursor|windsurf|antigravity|kilo|hermes> [--global] [--home dir] [--url http://127.0.0.1:port/mcp] [--token-file path] [--name server]', flags: CONNECT_FLAGS, run: runConnect },
 };
 
 /** Exit codes, documented in `brud --help`. */

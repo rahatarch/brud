@@ -6,6 +6,7 @@ import { CommandError } from '../../core/errors.js';
 import type { Io } from '../../core/io.js';
 import { readOwnPackage } from '../../core/project.js';
 import type { Style } from '../../core/report.js';
+import { mergeHermesMcpServer, readHermesMcpServers, type HermesServerEntry } from './hermesYaml.js';
 
 export const CONNECT_FLAGS: FlagSpec = {
   boolean: ['help', 'json', 'global'],
@@ -78,7 +79,7 @@ export function resolveStdioCommand(
   return npxFallbackCommand();
 }
 
-type SupportedClient = 'claude' | 'claude-code' | 'cursor' | 'windsurf' | 'antigravity' | 'kilo';
+type SupportedClient = 'claude' | 'claude-code' | 'cursor' | 'windsurf' | 'antigravity' | 'kilo' | 'hermes';
 
 export function resolveClientConfigPath(
   client: SupportedClient,
@@ -87,6 +88,22 @@ export function resolveClientConfigPath(
   cwd = process.cwd(),
   isGlobal = false,
 ): string {
+  if (client === 'hermes') {
+    if (isGlobal) {
+      const agentPath = join(homeDir, '.hermes', 'hermes-agent', 'config.yaml');
+      if (existsSync(agentPath)) {
+        return agentPath;
+      }
+      return join(homeDir, '.hermes', 'config.yaml');
+    }
+    if (existsSync(join(cwd, 'config.yaml'))) {
+      return join(cwd, 'config.yaml');
+    }
+    if (existsSync(join(cwd, '.hermes'))) {
+      return join(cwd, '.hermes', 'config.yaml');
+    }
+    return join(cwd, 'config.yaml');
+  }
   if (client === 'kilo') {
     if (isGlobal) {
       if (platform === 'win32') {
@@ -152,7 +169,7 @@ function buildHttpEntry(
       headers: { Authorization: authValue },
     };
   }
-  if (client === 'cursor') {
+  if (client === 'cursor' || client === 'hermes') {
     return {
       url,
       headers: { Authorization: authValue },
@@ -229,9 +246,10 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
     && clientRaw !== 'windsurf'
     && clientRaw !== 'antigravity'
     && clientRaw !== 'kilo'
+    && clientRaw !== 'hermes'
   ) {
     throw new UsageError(
-      'Usage: brud connect <claude|claude-code|cursor|windsurf|antigravity|kilo> [--global] [--home <dir>] [--url <http://127.0.0.1:port/mcp>] [--token-file <path>] [--name <serverName>]',
+      'Usage: brud connect <claude|claude-code|cursor|windsurf|antigravity|kilo|hermes> [--global] [--home <dir>] [--url <http://127.0.0.1:port/mcp>] [--token-file <path>] [--name <serverName>]',
     );
   }
 
@@ -283,6 +301,73 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
 
   mkdirSync(dirname(targetPath), { recursive: true });
 
+  const resolvedTokenFile = tokenFile ? resolve(cwd, tokenFile) : join(brudHome, 'mcp-http.token');
+
+  if (client === 'hermes') {
+    const rawYaml = existsSync(targetPath) ? readFileSync(targetPath, 'utf8') : '';
+    const existingServers = readHermesMcpServers(rawYaml);
+    if (serverName in existingServers && !entryMatchesApp(existingServers[serverName], brudHome, httpUrl)) {
+      throw new CommandError(
+        'CONNECT_CONFLICT',
+        `MCP server "${serverName}" already exists in ${targetPath} and points to a different app. Re-run with --name <other> to avoid overwriting it.`,
+      );
+    }
+
+    let hermesBackup: string | undefined;
+    if (existsSync(targetPath)) {
+      hermesBackup = createTimestampedBackup(targetPath);
+    }
+
+    const removeOldBrud = serverName !== 'brud' && 'brud' in existingServers && entryMatchesApp(existingServers.brud, brudHome, httpUrl)
+      ? 'brud'
+      : undefined;
+
+    const hermesEntry: HermesServerEntry = httpUrl
+      ? { url: httpUrl, headers: { Authorization: 'Bearer ${env:BRUD_MCP_TOKEN}' } }
+      : (() => {
+          const stdioCmd = resolveStdioCommand(cwd);
+          return {
+            command: stdioCmd.command,
+            args: [
+              ...stdioCmd.prefixArgs,
+              'mcp',
+              ...(resolvedConfig ? ['--config', resolvedConfig] : []),
+              '--home',
+              brudHome,
+              '--client',
+              client,
+            ],
+          };
+        })();
+
+    const updatedYaml = mergeHermesMcpServer(rawYaml, serverName, hermesEntry, removeOldBrud);
+    writeFileSync(targetPath, updatedYaml, 'utf8');
+
+    if (flagOn(args, 'json')) {
+      io.out(
+        `${JSON.stringify({
+          ok: true,
+          client,
+          mode: httpUrl ? 'http' : 'stdio',
+          serverName,
+          configPath: targetPath,
+          ...(httpUrl ? { url: httpUrl, envVar: 'BRUD_MCP_TOKEN', tokenFile: resolvedTokenFile } : {}),
+          ...(hermesBackup ? { backupPath: hermesBackup } : {}),
+        })}\n`,
+      );
+    } else {
+      const modeLabel = httpUrl ? 'http' : 'stdio';
+      io.out(`Connected ${client} to BrudOS MCP (${serverName}, ${modeLabel}).\nConfig: ${targetPath}\n`);
+      if (httpUrl) {
+        io.out(`Set BRUD_MCP_TOKEN from ${resolvedTokenFile} in your shell or ${client} environment, then restart ${client}.\n`);
+      }
+      if (hermesBackup) {
+        io.out(`Backup: ${hermesBackup}\n`);
+      }
+    }
+    return 0;
+  }
+
   let existing: Record<string, unknown> = {};
   const targetExists = existsSync(targetPath);
   if (targetExists) {
@@ -316,8 +401,6 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
   if (serverName !== 'brud' && 'brud' in mcpServers && entryMatchesApp(mcpServers.brud, brudHome, httpUrl)) {
     delete mcpServers.brud;
   }
-
-  const resolvedTokenFile = tokenFile ? resolve(cwd, tokenFile) : join(brudHome, 'mcp-http.token');
 
   if (httpUrl && client === 'claude') {
     const stdioCmd = resolveStdioCommand(cwd);

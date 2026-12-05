@@ -434,4 +434,86 @@ describe('brud connect', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('connect hermes writes YAML under mcp_servers:, preserves existing keys and servers, creates .bak backups, and resolves global path', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'brud-connect-hermes-'));
+    const brudHome = join(dir, '.brud');
+    mkdirSync(brudHome, { recursive: true });
+    writeFileSync(join(dir, 'brud.config.json'), '{}\n');
+    writeFileSync(join(dir, 'brud.mcp.json'), JSON.stringify({ name: 'hermes-app' }));
+
+    const configYamlPath = join(dir, 'config.yaml');
+    writeFileSync(
+      configYamlPath,
+      [
+        'model:',
+        '  provider: openrouter',
+        '  name: anthropic/claude-sonnet-4',
+        '',
+        'mcp_servers:',
+        '  existing_tool:',
+        '    command: "echo"',
+        '    args:',
+        '      - "hello"',
+        '',
+        'terminal:',
+        '  timeout: 60',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+
+    let stdout = '';
+    let stderr = '';
+    const io = {
+      cwd: dir,
+      out: (s: string) => { stdout += s; },
+      err: (s: string) => { stderr += s; },
+      in: process.stdin,
+      isTty: false,
+    };
+
+    try {
+      // 1. Local stdio write to ./config.yaml preserves top-level keys and existing_tool, creates .bak backup
+      const code1 = await main(
+        ['connect', 'hermes', '--home', brudHome, '--json'],
+        io as never,
+      );
+      assert.equal(code1, EXIT.ok, stderr);
+      assert.equal(JSON.parse(stdout.trim()).configPath, configYamlPath);
+
+      const yaml1 = readFileSync(configYamlPath, 'utf8');
+      assert.match(yaml1, /provider: openrouter/);
+      assert.match(yaml1, /timeout: 60/);
+      assert.match(yaml1, /existing_tool:/);
+      assert.match(yaml1, /hermes-app:/);
+      assert.match(yaml1, /command: "npx"/);
+      assert.match(yaml1, /- "hermes"/);
+
+      // 2. Remote HTTP write (--url) updates entry with url: and headers:, creates second .bak backup
+      stdout = '';
+      const code2 = await main(
+        ['connect', 'hermes', '--url', 'http://127.0.0.1:4321/mcp', '--home', brudHome, '--json'],
+        io as never,
+      );
+      assert.equal(code2, EXIT.ok, stderr);
+
+      const backups = readdirSync(dir).filter((f) => f.startsWith('config.yaml.') && f.endsWith('.bak'));
+      assert.equal(backups.length, 2, `Expected 2 timestamped backups, got ${backups.join(', ')}`);
+
+      const yaml2 = readFileSync(configYamlPath, 'utf8');
+      assert.match(yaml2, /url: "http:\/\/127\.0\.0\.1:4321\/mcp"/);
+      assert.match(yaml2, /Authorization: "Bearer \$\{env:BRUD_MCP_TOKEN\}"/);
+      assert.match(yaml2, /existing_tool:/);
+
+      // 3. Path resolution for .hermes/ and --global
+      const dotHermesDir = join(dir, 'with-dot-hermes');
+      mkdirSync(join(dotHermesDir, '.hermes'), { recursive: true });
+      assert.equal(resolveClientConfigPath('hermes', 'linux', '/home/alice', dotHermesDir, false), join(dotHermesDir, '.hermes', 'config.yaml'));
+      assert.equal(resolveClientConfigPath('hermes', 'linux', '/home/alice', dir, true), join('/home/alice', '.hermes', 'config.yaml'));
+      assert.equal(resolveClientConfigPath('hermes', 'win32', 'C:\\Users\\alice', dir, true), join('C:\\Users\\alice', '.hermes', 'config.yaml'));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
