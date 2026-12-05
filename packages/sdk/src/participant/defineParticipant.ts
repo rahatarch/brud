@@ -19,6 +19,7 @@ import {
 } from '@brud/kernel';
 import { SdkError } from '../core/errors.js';
 import { assertMajor, assertName, exposureKey } from '../core/names.js';
+import { castOperationParameters, type DispatchOperation } from './castParameters.js';
 
 /** Who may reach an exposure, by call origin (kernel scope semantics). */
 export type ExposureScope = 'kernel' | 'runtime' | 'host' | 'any';
@@ -202,11 +203,44 @@ export function defineParticipant<TInstance extends object>(
         configurable: true,
       });
 
+      const kindsByExposure = new Map<string, Map<string, KindDeclaration>>();
+      for (const kindDecl of definition.kinds ?? []) {
+        const expKey = exposureKey(
+          assertName(kindDecl.exposure, `kind ${kindDecl.kind} exposure`),
+          assertMajor(kindDecl.version === undefined ? undefined : Number(kindDecl.version), `kind ${kindDecl.kind}`),
+        );
+        let byKind = kindsByExposure.get(expKey);
+        if (!byKind) {
+          byKind = new Map<string, KindDeclaration>();
+          kindsByExposure.set(expKey, byKind);
+        }
+        byKind.set(kindDecl.kind, kindDecl);
+      }
+
       const bindings: Record<string, ExposedApiBinding> = {};
 
       for (const { name, major, exposure } of exposures) {
-        bindings[exposureKey(name, major)] = {
-          projection: (_service: unknown, caller: ExposedApiCaller) => exposure.handle(caller, ctx),
+        const key = exposureKey(name, major);
+        const kindMap = kindsByExposure.get(key);
+        bindings[key] = {
+          projection: (_service: unknown, caller: ExposedApiCaller) => {
+            const handle = exposure.handle(caller, ctx);
+            if (handle === null || !kindMap) {
+              return handle;
+            }
+            const originalDispatch = (handle as { readonly dispatch?: unknown }).dispatch;
+            if (typeof originalDispatch !== 'function') {
+              return handle;
+            }
+            const wrappedDispatch = (operation: DispatchOperation, context: unknown) => {
+              const castOp = castOperationParameters(operation, kindMap);
+              return (originalDispatch as (op: DispatchOperation, ctx: unknown) => unknown).call(handle, castOp, context);
+            };
+            return Object.create(Object.getPrototypeOf(handle) as object | null, {
+              ...Object.getOwnPropertyDescriptors(handle),
+              dispatch: { value: wrappedDispatch, enumerable: true, configurable: true },
+            });
+          },
         };
       }
 
