@@ -8,7 +8,7 @@ import { readOwnPackage } from '../../core/project.js';
 import type { Style } from '../../core/report.js';
 
 export const CONNECT_FLAGS: FlagSpec = {
-  boolean: ['help', 'json'],
+  boolean: ['help', 'json', 'global'],
   value: ['home', 'name', 'config-file', 'url', 'token-file', 'config'],
 };
 
@@ -78,14 +78,20 @@ export function resolveStdioCommand(
   return npxFallbackCommand();
 }
 
-type SupportedClient = 'claude' | 'claude-code' | 'cursor' | 'windsurf';
+type SupportedClient = 'claude' | 'claude-code' | 'cursor' | 'windsurf' | 'antigravity';
 
 export function resolveClientConfigPath(
   client: SupportedClient,
   platform = process.platform,
   homeDir = homedir(),
   cwd = process.cwd(),
+  isGlobal = false,
 ): string {
+  if (client === 'antigravity') {
+    return isGlobal
+      ? join(homeDir, '.gemini', 'config', 'mcp_config.json')
+      : join(cwd, '.agents', 'mcp_config.json');
+  }
   if (client === 'claude-code') {
     return join(cwd, '.mcp.json');
   }
@@ -188,9 +194,15 @@ function entryMatchesApp(entry: unknown, brudHome: string, httpUrl?: string): bo
 
 export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promise<number> {
   const clientRaw = args.positionals[0]?.toLowerCase();
-  if (clientRaw !== 'claude' && clientRaw !== 'claude-code' && clientRaw !== 'cursor' && clientRaw !== 'windsurf') {
+  if (
+    clientRaw !== 'claude'
+    && clientRaw !== 'claude-code'
+    && clientRaw !== 'cursor'
+    && clientRaw !== 'windsurf'
+    && clientRaw !== 'antigravity'
+  ) {
     throw new UsageError(
-      'Usage: brud connect <claude|claude-code|cursor|windsurf> [--home <dir>] [--url <http://127.0.0.1:port/mcp>] [--token-file <path>] [--name <serverName>]',
+      'Usage: brud connect <claude|claude-code|cursor|windsurf|antigravity> [--global] [--home <dir>] [--url <http://127.0.0.1:port/mcp>] [--token-file <path>] [--name <serverName>]',
     );
   }
 
@@ -210,7 +222,10 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
   }
 
   const brudHome = resolve(cwd, explicitHome ?? io.env?.BRUD_DAEMON_HOME ?? process.env.BRUD_DAEMON_HOME ?? join(cwd, '.brud'));
-  const targetPath = resolve(cwd, flagText(args, 'config-file') ?? resolveClientConfigPath(client, process.platform, homedir(), cwd));
+  const targetPath = resolve(
+    cwd,
+    flagText(args, 'config-file') ?? resolveClientConfigPath(client, process.platform, homedir(), cwd, flagOn(args, 'global')),
+  );
 
   const defaultMcpConfig = join(cwd, 'brud.mcp.json');
   const homeParentConfig = join(dirname(brudHome), 'brud.mcp.json');

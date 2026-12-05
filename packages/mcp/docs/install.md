@@ -43,7 +43,7 @@ Note: `brud-mcp` does not implement a `--help` flag; running `npx brud-mcp` imme
 
 ## Connect an MCP Client (Optional)
 
-Install `@brud/cli` (or run it via `npx`) to register your app in a supported MCP client (`claude`, `claude-code`, `cursor`, or `windsurf`):
+Install `@brud/cli` (or run it via `npx`) to register your app in a supported MCP client (`claude`, `claude-code`, `cursor`, `windsurf`, or `antigravity`):
 
 ```bash
 npx @brud/cli connect claude

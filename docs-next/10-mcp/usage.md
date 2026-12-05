@@ -30,13 +30,13 @@ npx brud-mcp --config brud.mcp.json --home ./.brud --client claude-desktop
 
 The bridge connects to `@brud/daemon` as tier `'ai'`, starts the localhost activity feed panel, and serves MCP JSON-RPC over `stdin`/`stdout` (diagnostic logs go strictly to `stderr`).
 
-## 2. Connect Claude Desktop, Claude Code, Cursor, or Windsurf
+## 2. Connect Claude Desktop, Claude Code, Cursor, Windsurf, or Antigravity
 
-Use the Brud CLI helper to register your app in a supported MCP client (`claude`, `claude-code`, `cursor`, or `windsurf`):
+Use the Brud CLI helper to register your app in a supported MCP client (`claude`, `claude-code`, `cursor`, `windsurf`, or `antigravity`):
 
 ```bash
 npx @brud/cli connect claude
-# Or: npx @brud/cli connect claude-code | cursor | windsurf
+# Or: npx @brud/cli connect claude-code | cursor | windsurf | antigravity [--global]
 ```
 
 Or add the server entry manually to your MCP client configuration:
