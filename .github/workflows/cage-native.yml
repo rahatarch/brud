@@ -61,6 +61,7 @@ jobs:
           name: cage-${{ matrix.key }}
           path: ${{ env.CAGE_DIR }}/out/brud-wasm-cage.${{ matrix.key }}.node
           if-no-files-found: error
+          retention-days: 3
 
   repin:
     needs: build
@@ -88,6 +89,7 @@ jobs:
             ${{ env.CAGE_DIR }}/native/*.node
             ${{ env.CAGE_DIR }}/src/nativeDigests.ts
             packages/kernel/src/bootstrap/hardcoreServices.ts
+          retention-days: 3
 
   verify:
     needs: repin
