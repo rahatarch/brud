@@ -41,4 +41,12 @@ ls -l node_modules/.bin/brud-mcp
 
 Note: `brud-mcp` does not implement a `--help` flag; running `npx brud-mcp` immediately starts the stdio MCP bridge and waits for JSON-RPC frames on `stdin` (use `Ctrl+C` to exit if run interactively).
 
+## Connect an MCP Client (Optional)
+
+Install `@brud/cli` (or run it via `npx`) to register your app in a supported MCP client (`claude`, `claude-code`, `cursor`, or `windsurf`):
+
+```bash
+npx @brud/cli connect claude
+```
+
 Central docs: [`docs-next/10-mcp/install.md`](../../docs-next/10-mcp/install.md).

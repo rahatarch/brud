@@ -30,13 +30,15 @@ source: src/index.ts
    }
    ```
 3. **Ensure `daemon.json` exists in `./.brud`** (for `brud-mcp`), or embed `serveMcp(kernel, { config })` / `serveMcpHttp(kernel, { home: './.brud', actAsUser: 'owner' })` in the host app.
+   - If using the background daemon bridge (`brud-mcp`), add `"brud:daemon": "npx brud-daemon --foreground"` to the app's `package.json` `"scripts"` so the user can run `npm run brud:daemon`.
+   - Starting the daemon is required for stdio bridge connections before testing tools in Claude or Cursor.
 4. **Verify tool listing programmatically:**
    ```ts
    import { loadMcpConfig, mapKindsToMcpTools } from '@brud/mcp';
    const config = loadMcpConfig(process.cwd());
    // Compare against kernel.kinds() output
    ```
-   Or connect your MCP client (`npx brud connect claude`) and inspect `tools/list`.
+   Or connect your MCP client (`npx @brud/cli connect claude`, `claude-code`, `cursor`, or `windsurf`) and inspect `tools/list`.
 
 ## Runtime Decision Tree for Agents
 
