@@ -1,3 +1,16 @@
+## [0.1.0] - 2026-12-05
+
+### Added
+- **cli:** Added `'antigravity'` to `SupportedClient` and `--global` to `CONNECT_FLAGS` in `packages/cli/src/commands/connect/index.ts`, updating `resolveClientConfigPath()` and `runConnect()` to target `.agents/mcp_config.json` (workspace) or `.gemini/config/mcp_config.json` (global) with timestamped `.bak` backups.
+- **cli:** Added `'cline'` to `SupportedClient` in `packages/cli/src/commands/connect/index.ts`, supporting `CLINE_MCP_SETTINGS_PATH`, VS Code `globalStorage` fallback, `streamableHttp` remote entries, `disabled: false`, `autoApprove: []`, and timestamped `.bak` backups.
+- **cli:** Added `'dsh'` and `'deepseek'` to `SupportedClient` in `packages/cli/src/commands/connect/index.ts` and zero-dependency YAML list helpers in `packages/cli/src/commands/connect/dshYaml.ts` to merge `@deepseek-ai/dsh-mcp-client` entries (`stdio` or `streamable-http`) while preserving existing items and timestamped `.bak` backups.
+- **cli:** Added `'hermes'` to `SupportedClient` in `packages/cli/src/commands/connect/index.ts` and zero-dependency YAML merge/read helpers in `packages/cli/src/commands/connect/hermesYaml.ts` to preserve existing YAML sections and `mcp_servers` entries with timestamped `.bak` backups.
+- **cli:** Added `'kilo'` to `SupportedClient` in `packages/cli/src/commands/connect/index.ts`, writing under `mcp.<serverName>` with `type: "local"` (flattened `command` array) or `type: "remote"` (`url`, `headers`), `enabled: true`, and timestamped `.bak` backups.
+- **cli:** Added `'zed'` to `SupportedClient` in `packages/cli/src/commands/connect/index.ts`, resolving `.zed/settings.json` or global macOS/Linux/Windows Zed settings paths and merging under `context_servers` while preserving unrelated settings and timestamped `.bak` backups.
+### Fixed
+- **cli:** Added zero-dependency `parseJsonc()` in `packages/cli/src/commands/connect/index.ts` to strip `//` comments, `/* ... */` blocks, and trailing commas outside string literals, and added `--force` to `CONNECT_FLAGS` to bypass `CONNECT_CONFLICT` while still writing timestamped `.bak` backups.
+- **cli:** Added "docs" to files array in package.json so package documentation is shipped in the npm tarball.
+
 # Changelog - Brud CLI
 
 All notable changes to the Brud CLI (`@brud/cli`, the `brud` command) are listed here. The full notes for each release, with checksums and the attached tarballs, are on [GitHub Releases](https://github.com/rahatarch/brud/releases).
