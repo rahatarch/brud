@@ -516,4 +516,86 @@ describe('brud connect', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('connect zed writes .zed/settings.json under context_servers, preserves unrelated settings, backs up existing config, and resolves global paths', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'brud-connect-zed-'));
+    const brudHome = join(dir, '.brud');
+    mkdirSync(brudHome, { recursive: true });
+    writeFileSync(join(dir, 'brud.config.json'), '{}\n');
+    writeFileSync(join(dir, 'brud.mcp.json'), JSON.stringify({ name: 'zed-app' }));
+
+    const zedSettingsPath = join(dir, '.zed', 'settings.json');
+    let stdout = '';
+    let stderr = '';
+    const io = {
+      cwd: dir,
+      out: (s: string) => { stdout += s; },
+      err: (s: string) => { stderr += s; },
+      in: process.stdin,
+      isTty: false,
+    };
+
+    try {
+      // 1. Default workspace write creates .zed/settings.json under context_servers
+      const code1 = await main(
+        ['connect', 'zed', '--home', brudHome, '--json'],
+        io as never,
+      );
+      assert.equal(code1, EXIT.ok, stderr);
+      assert.equal(JSON.parse(stdout.trim()).configPath, zedSettingsPath);
+
+      const parsed1 = JSON.parse(readFileSync(zedSettingsPath, 'utf8')) as {
+        context_servers: Record<string, { command: string; args: string[]; env: Record<string, string> }>;
+      };
+      assert.equal(parsed1.context_servers['zed-app']?.command, 'npx');
+      assert.ok(parsed1.context_servers['zed-app']?.args.includes('zed'));
+      assert.deepEqual(parsed1.context_servers['zed-app']?.env, {});
+
+      // 2. Existing settings.json creates .bak backup, preserves unrelated settings + servers, and supports remote HTTP
+      writeFileSync(zedSettingsPath, JSON.stringify({
+        theme: 'One Dark',
+        tab_size: 2,
+        context_servers: {
+          existing_server: { command: 'echo', args: ['hi'] },
+        },
+      }, null, 2));
+
+      stdout = '';
+      const code2 = await main(
+        ['connect', 'zed', '--url', 'http://127.0.0.1:4321/mcp', '--home', brudHome, '--json'],
+        io as never,
+      );
+      assert.equal(code2, EXIT.ok, stderr);
+
+      const backups = readdirSync(join(dir, '.zed')).filter((f) => f.startsWith('settings.json.') && f.endsWith('.bak'));
+      assert.equal(backups.length, 1, `Expected 1 timestamped backup, got ${backups.join(', ')}`);
+
+      const parsed2 = JSON.parse(readFileSync(zedSettingsPath, 'utf8')) as {
+        theme: string;
+        tab_size: number;
+        context_servers: Record<string, { url?: string; headers?: { Authorization: string }; command?: string }>;
+      };
+      assert.equal(parsed2.theme, 'One Dark');
+      assert.equal(parsed2.tab_size, 2);
+      assert.ok(parsed2.context_servers.existing_server, 'Existing context_servers entry must be preserved');
+      assert.equal(parsed2.context_servers['zed-app']?.url, 'http://127.0.0.1:4321/mcp');
+      assert.equal(parsed2.context_servers['zed-app']?.headers?.Authorization, 'Bearer ${env:BRUD_MCP_TOKEN}');
+
+      // 3. Cross-platform --global path resolution
+      const prevXdg = process.env.XDG_CONFIG_HOME;
+      const prevAppData = process.env.APPDATA;
+      delete process.env.XDG_CONFIG_HOME;
+      delete process.env.APPDATA;
+      try {
+        assert.equal(resolveClientConfigPath('zed', 'darwin', '/Users/alice', dir, true), join('/Users/alice', 'Library', 'Application Support', 'Zed', 'settings.json'));
+        assert.equal(resolveClientConfigPath('zed', 'linux', '/home/alice', dir, true), join('/home/alice', '.config', 'zed', 'settings.json'));
+        assert.equal(resolveClientConfigPath('zed', 'win32', 'C:\\Users\\alice', dir, true), join('C:\\Users\\alice', 'AppData', 'Roaming', 'Zed', 'settings.json'));
+      } finally {
+        if (prevXdg !== undefined) process.env.XDG_CONFIG_HOME = prevXdg;
+        if (prevAppData !== undefined) process.env.APPDATA = prevAppData;
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
