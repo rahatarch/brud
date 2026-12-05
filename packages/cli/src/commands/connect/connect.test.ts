@@ -673,4 +673,100 @@ describe('brud connect', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('connect cline writes .cline/mcp_settings.json, preserves existing servers, creates .bak backups, and resolves global paths', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'brud-connect-cline-'));
+    const brudHome = join(dir, '.brud');
+    mkdirSync(brudHome, { recursive: true });
+    writeFileSync(join(dir, 'brud.config.json'), '{}\n');
+    writeFileSync(join(dir, 'brud.mcp.json'), JSON.stringify({ name: 'cline-app' }));
+
+    const clineCfgPath = join(dir, '.cline', 'mcp_settings.json');
+    let stdout = '';
+    let stderr = '';
+    const io = {
+      cwd: dir,
+      out: (s: string) => { stdout += s; },
+      err: (s: string) => { stderr += s; },
+      in: process.stdin,
+      isTty: false,
+    };
+
+    try {
+      // 1. Default workspace write creates .cline/mcp_settings.json
+      const code1 = await main(
+        ['connect', 'cline', '--home', brudHome, '--json'],
+        io as never,
+      );
+      assert.equal(code1, EXIT.ok, stderr);
+      assert.equal(JSON.parse(stdout.trim()).configPath, clineCfgPath);
+
+      const parsed1 = JSON.parse(readFileSync(clineCfgPath, 'utf8')) as {
+        mcpServers: Record<string, { command: string; args: string[]; env: Record<string, string>; disabled: boolean; autoApprove: unknown[] }>;
+      };
+      assert.equal(parsed1.mcpServers['cline-app']?.command, 'npx');
+      assert.ok(parsed1.mcpServers['cline-app']?.args.includes('cline'));
+      assert.deepEqual(parsed1.mcpServers['cline-app']?.env, {});
+      assert.equal(parsed1.mcpServers['cline-app']?.disabled, false);
+      assert.deepEqual(parsed1.mcpServers['cline-app']?.autoApprove, []);
+
+      // 2. Existing config creates .bak backup, preserves existing servers, and supports streamableHttp
+      writeFileSync(clineCfgPath, JSON.stringify({
+        mcpServers: {
+          existing: { command: 'echo', args: ['hi'], disabled: false, autoApprove: [] },
+        },
+      }, null, 2));
+
+      stdout = '';
+      const code2 = await main(
+        ['connect', 'cline', '--url', 'http://127.0.0.1:4321/mcp', '--home', brudHome, '--json'],
+        io as never,
+      );
+      assert.equal(code2, EXIT.ok, stderr);
+
+      const backups = readdirSync(join(dir, '.cline')).filter((f) => f.startsWith('mcp_settings.json.') && f.endsWith('.bak'));
+      assert.equal(backups.length, 1, `Expected 1 timestamped backup, got ${backups.join(', ')}`);
+
+      const parsed2 = JSON.parse(readFileSync(clineCfgPath, 'utf8')) as {
+        mcpServers: Record<string, { type?: string; url?: string; headers?: { Authorization: string }; disabled: boolean; autoApprove: unknown[] }>;
+      };
+      assert.ok(parsed2.mcpServers.existing, 'Existing mcpServers entry must be preserved');
+      assert.equal(parsed2.mcpServers['cline-app']?.type, 'streamableHttp');
+      assert.equal(parsed2.mcpServers['cline-app']?.url, 'http://127.0.0.1:4321/mcp');
+      assert.equal(parsed2.mcpServers['cline-app']?.headers?.Authorization, 'Bearer ${env:BRUD_MCP_TOKEN}');
+      assert.equal(parsed2.mcpServers['cline-app']?.disabled, false);
+      assert.deepEqual(parsed2.mcpServers['cline-app']?.autoApprove, []);
+
+      // 3. Global path resolution (CLINE_MCP_SETTINGS_PATH, default ~/.cline/..., and VS Code fallback)
+      const prevClineEnv = process.env.CLINE_MCP_SETTINGS_PATH;
+      delete process.env.CLINE_MCP_SETTINGS_PATH;
+      try {
+        assert.equal(
+          resolveClientConfigPath('cline', 'linux', '/home/alice', dir, true),
+          join('/home/alice', '.cline', 'data', 'settings', 'cline_mcp_settings.json'),
+        );
+        assert.equal(
+          resolveClientConfigPath('cline', 'win32', 'C:\\Users\\alice', dir, true),
+          join('C:\\Users\\alice', '.cline', 'data', 'settings', 'cline_mcp_settings.json'),
+        );
+
+        const vsCodeHome = join(dir, 'vscode-home');
+        const vsCodeFile = join(vsCodeHome, 'Library', 'Application Support', 'Code', 'User', 'globalStorage', 'saoudrizwan.claude-dev', 'settings', 'cline_mcp_settings.json');
+        mkdirSync(join(vsCodeHome, 'Library', 'Application Support', 'Code', 'User', 'globalStorage', 'saoudrizwan.claude-dev', 'settings'), { recursive: true });
+        writeFileSync(vsCodeFile, '{}\n');
+        assert.equal(resolveClientConfigPath('cline', 'darwin', vsCodeHome, dir, true), vsCodeFile);
+
+        process.env.CLINE_MCP_SETTINGS_PATH = '/custom/cline_mcp_settings.json';
+        assert.equal(resolveClientConfigPath('cline', 'linux', '/home/alice', dir, true), '/custom/cline_mcp_settings.json');
+      } finally {
+        if (prevClineEnv !== undefined) {
+          process.env.CLINE_MCP_SETTINGS_PATH = prevClineEnv;
+        } else {
+          delete process.env.CLINE_MCP_SETTINGS_PATH;
+        }
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

@@ -80,7 +80,16 @@ export function resolveStdioCommand(
   return npxFallbackCommand();
 }
 
-type SupportedClient = 'claude' | 'claude-code' | 'cursor' | 'windsurf' | 'antigravity' | 'kilo' | 'hermes' | 'zed' | 'dsh' | 'deepseek';
+type SupportedClient = 'claude' | 'claude-code' | 'cursor' | 'windsurf' | 'antigravity' | 'kilo' | 'hermes' | 'zed' | 'dsh' | 'deepseek' | 'cline';
+
+function resolveClineVsCodePath(platform: NodeJS.Platform, homeDir: string): string {
+  const userBase = platform === 'darwin'
+    ? join(homeDir, 'Library', 'Application Support', 'Code', 'User')
+    : platform === 'win32'
+      ? join(process.env.APPDATA ?? join(homeDir, 'AppData', 'Roaming'), 'Code', 'User')
+      : join(process.env.XDG_CONFIG_HOME ?? join(homeDir, '.config'), 'Code', 'User');
+  return join(userBase, 'globalStorage', 'saoudrizwan.claude-dev', 'settings', 'cline_mcp_settings.json');
+}
 
 export function resolveClientConfigPath(
   client: SupportedClient,
@@ -89,6 +98,24 @@ export function resolveClientConfigPath(
   cwd = process.cwd(),
   isGlobal = false,
 ): string {
+  if (client === 'cline') {
+    if (!isGlobal) {
+      return join(cwd, '.cline', 'mcp_settings.json');
+    }
+    const envPath = process.env.CLINE_MCP_SETTINGS_PATH?.trim();
+    if (envPath) {
+      return envPath;
+    }
+    const cliPath = join(homeDir, '.cline', 'data', 'settings', 'cline_mcp_settings.json');
+    if (existsSync(cliPath)) {
+      return cliPath;
+    }
+    const vscodePath = resolveClineVsCodePath(platform, homeDir);
+    if (existsSync(vscodePath)) {
+      return vscodePath;
+    }
+    return cliPath;
+  }
   if (client === 'dsh' || client === 'deepseek') {
     if (isGlobal) {
       const xdgPath = join(homeDir, '.config', 'dsh', 'harness.yaml');
@@ -204,6 +231,15 @@ function buildHttpEntry(
       headers: { Authorization: authValue },
     };
   }
+  if (client === 'cline') {
+    return {
+      type: 'streamableHttp',
+      url,
+      headers: { Authorization: authValue },
+      disabled: false,
+      autoApprove: [],
+    };
+  }
   if (client === 'kilo') {
     return {
       type: 'remote',
@@ -279,9 +315,10 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
     && clientRaw !== 'zed'
     && clientRaw !== 'dsh'
     && clientRaw !== 'deepseek'
+    && clientRaw !== 'cline'
   ) {
     throw new UsageError(
-      'Usage: brud connect <claude|claude-code|cursor|windsurf|antigravity|kilo|hermes|zed|dsh> [--global] [--home <dir>] [--url <http://127.0.0.1:port/mcp>] [--token-file <path>] [--name <serverName>]',
+      'Usage: brud connect <claude|claude-code|cursor|windsurf|antigravity|kilo|hermes|zed|dsh|cline> [--global] [--home <dir>] [--url <http://127.0.0.1:port/mcp>] [--token-file <path>] [--name <serverName>]',
     );
   }
 
@@ -559,6 +596,7 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
         client,
       ],
       ...(client === 'zed' ? { env: {} } : {}),
+      ...(client === 'cline' ? { env: {}, disabled: false, autoApprove: [] } : {}),
     };
   }
 
