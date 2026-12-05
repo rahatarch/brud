@@ -15,7 +15,7 @@ Binary entry point: `dist/cli.js` (`bin.brud-mcp`).
 |:--|:--|:--|
 | `--config <path>` | Path to a `.json` config file or directory containing `brud.mcp.json` | `process.cwd()` |
 | `--home <dir>` | Daemon and panel home directory | `config.home` or `${cwd}/.brud` |
-| `--client <name>` | Sets the default client identifier used for daemon connections; if neither `--client` nor MCP `clientInfo.name` is provided on a call, audit logs fall back to `'ai-client'` | `config.name` (`'brud'`) for daemon connection; `'ai-client'` in call logs |
+| `--client <name>` | Sets the default client identifier used for daemon connections; if neither `--client` nor MCP `clientInfo.name` is provided on a call, audit logs fall back to `'ai-client'` | `config.name` (`'app'`) for daemon connection; `'ai-client'` in call logs |
 
 ## Public Exports (`src/index.ts`)
 
@@ -27,7 +27,7 @@ Binary entry point: `dist/cli.js` (`bin.brud-mcp`).
 - `startStdioHttpRelay(options: StdioHttpRelayOptions)`: Forwards stdio JSON-RPC lines to a running `serveMcpHttp` endpoint. Returns `StdioHttpRelayHandle` (`{ exitedImmediately, done, close() }`).
 
 ### Configuration & Mapping
-- `DEFAULT_MCP_CONFIG`: `{ name: 'brud', risk: {}, defaultRisk: 'ask', ttlMs: 2_000 }`.
+- `DEFAULT_MCP_CONFIG`: `{ name: 'app', risk: {}, defaultRisk: 'ask', ttlMs: 2_000 }`.
 - `loadMcpConfig(configOrDir?: string): BrudMcpConfig`: Loads `brud.mcp.json` or a nested `mcp` object; returns `DEFAULT_MCP_CONFIG` on `ENOENT`.
 - `matchesOperationPattern(pattern, kind, operation): boolean`: Matches `kind.operation` against glob `*` patterns.
 - `isOperationExposed(config, kind, operation): boolean`: Evaluates `hide` (precedence) then `expose`.

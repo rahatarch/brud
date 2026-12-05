@@ -59,6 +59,7 @@ Repository documentation is divided into two distinct surfaces by audience:
 - The author is not the only reviewer. A second person checks the page against this standard.
 
 ## Release rules
+- **Atomic Code & Docs Invariant:** Every PR that adds new features (`Added`), changes public behavior (`Changed`), or introduces breaking changes (`breaking: true`) in a package MUST include the corresponding documentation update in `packages/<name>/docs/` (and its mirrored `docs-next/` copy via `npm run docs:sync`) within that same PR. No separate "docs later" PRs are allowed.
 - A release that changes user-facing behavior includes the matching docs change in the same release.
 - Release notes link to the docs for that version.
 - A public name that is removed stays in the docs for one more release, marked "removed in" with the version.
