@@ -99,7 +99,7 @@ if (assembled) {
   writeFileSync(targetNotes, notes, 'utf8');
   changedFiles.push(targetNotes);
 
-  const changesText = extractChangesSection(notes);
+  const changesText = extractChangesSection('core', { root: ROOT });
   if (changesText) {
     const today = new Date().toISOString().slice(0, 10);
     for (const pkg of core) {

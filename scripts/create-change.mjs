@@ -59,7 +59,8 @@ Options:
   --pr <number>         GitHub Pull Request number (default: 0)
   --breaking [bool]     Mark as breaking change (true/false)
   --migration <text>    Migration instructions (implies --breaking true)
-  --desc <text>         Past-tense, user-facing description for Builders
+  --desc <text>         Past-tense, user-facing description for Builders (Release Notes)
+  --changelog <text>    Optional technical changelog for CHANGELOG.md (reuses --desc if omitted)
   --empty               Create a skeleton fragment non-interactively
   -h, --help            Show this help message`);
 }
@@ -208,11 +209,15 @@ async function gatherInteractive(opts, allowedGroups) {
 
     const desc = opts.desc ?? await promptLoop(
       rl,
-      'Description (past-tense, user-facing summary): ',
+      'Release note summary (past-tense, user-facing for Builders): ',
       (v) => (v.length >= 10 ? null : 'enter at least 10 characters'),
     );
 
-    return { group, component, type, bump, issue, pr, breaking, migration, desc };
+    const changelog = opts.changelog !== undefined
+      ? opts.changelog.trim()
+      : (await rl.question('Technical changelog (optional, for CHANGELOG.md; press Enter to reuse summary): ')).trim();
+
+    return { group, component, type, bump, issue, pr, breaking, migration, desc, changelog };
   } finally {
     rl.close();
   }
@@ -243,15 +248,16 @@ function gatherFromFlags(opts, allowedGroups) {
   const breaking = Boolean(opts.breaking || opts.migration);
   const migration = opts.migration ?? (breaking ? 'Document required upgrade steps here.' : '');
   const desc = opts.desc ?? 'Describe the user-facing change in past tense.';
+  const changelog = opts.changelog ? opts.changelog.trim() : '';
 
   if (!opts.empty && (!opts.desc || opts.desc.trim().length < 10)) {
     throw new Error('--desc must be at least 10 characters (or pass --empty)');
   }
 
-  return { group, component, type, bump, issue, pr, breaking, migration, desc };
+  return { group, component, type, bump, issue, pr, breaking, migration, desc, changelog };
 }
 
-function renderFragment({ group, component, type, bump, issue, pr, breaking, migration, desc }) {
+function renderFragment({ group, component, type, bump, issue, pr, breaking, migration, desc, changelog }) {
   const lines = [
     '---',
     `group: ${group}`,
@@ -265,6 +271,10 @@ function renderFragment({ group, component, type, bump, issue, pr, breaking, mig
     '',
     desc.trim(),
   ];
+
+  if (changelog && changelog.trim().length > 0) {
+    lines.push('', '### Changelog', '', changelog.trim());
+  }
 
   if (breaking) {
     lines.push('', '### Migration', '', migration.trim());

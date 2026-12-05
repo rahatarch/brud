@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { assembleNotes } from '../lib/assemble-notes.mjs';
+import { assembleNotes, extractChangesSection } from '../lib/assemble-notes.mjs';
 import { buildBody, checkNotes } from '../lib/notes.mjs';
 
 const good = `# BrudOS 0.0.2
@@ -100,6 +100,86 @@ Closed idle sockets cleanly.
 
     const stringRootFallback = assembleNotes('core', '0.1.1', 'BrudOS', root);
     assert.match(stringRootFallback, /## Summary\nThis release ships 1 change for BrudOS 0\.1\.1\.\n/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('two-tier fragments route user-facing text to assembleNotes and technical text to extractChangesSection', () => {
+  const root = mkdtempSync(join(tmpdir(), 'brud-twotier-'));
+  try {
+    const dir = join(root, '.changes', 'unreleased');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, '20261205-kernel-twotier.md'), `---
+group: core
+component: kernel
+type: Changed
+bump: minor
+issue: 94
+pr: 95
+breaking: true
+---
+
+Improved capability validation errors so Builders see actionable refusal reasons.
+
+### Changelog
+
+Refactored \`CapabilityGate.evaluate()\` to return structured \`RefusalReason\` codes instead of throwing \`Error\`.
+
+### Migration
+
+Update callers to inspect \`outcome.reason\` instead of catching exceptions.
+`, 'utf8');
+
+    const notes = assembleNotes('core', '0.2.0', 'BrudOS', { root });
+    assert.match(notes, /Improved capability validation errors so Builders see actionable refusal reasons\./);
+    assert.doesNotMatch(notes, /CapabilityGate\.evaluate/);
+    assert.match(notes, /Update callers to inspect `outcome\.reason` instead of catching exceptions\./);
+
+    const changelog = extractChangesSection('core', { root });
+    assert.match(changelog, /### Changed/);
+    assert.match(changelog, /Refactored `CapabilityGate\.evaluate\(\)` to return structured `RefusalReason` codes instead of throwing `Error`\./);
+    assert.doesNotMatch(changelog, /Improved capability validation errors/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('extractChangesSection falls back to user-facing text when ### Changelog is omitted or empty', () => {
+  const root = mkdtempSync(join(tmpdir(), 'brud-twotier-fallback-'));
+  try {
+    const dir = join(root, '.changes', 'unreleased');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, '20261205-sdk-omitted.md'), `---
+group: core
+component: sdk
+type: Added
+bump: patch
+issue: 94
+pr: 96
+breaking: false
+---
+
+Added helper for reading typed configuration values.
+`, 'utf8');
+    writeFileSync(join(dir, '20261205-daemon-empty.md'), `---
+group: core
+component: daemon
+type: Fixed
+bump: patch
+issue: 94
+pr: 97
+breaking: false
+---
+
+Fixed socket cleanup on abrupt client disconnect.
+
+### Changelog
+`, 'utf8');
+
+    const changelog = extractChangesSection('core', { root });
+    assert.match(changelog, /- \*\*sdk:\*\* Added helper for reading typed configuration values\. \(#96\)/);
+    assert.match(changelog, /- \*\*daemon:\*\* Fixed socket cleanup on abrupt client disconnect\. \(#97\)/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

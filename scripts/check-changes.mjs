@@ -213,16 +213,31 @@ function validateFragment(filename, content) {
   if (!body) {
     problems.push('fragment body is empty; add a concise past-tense summary');
   } else {
-    const migrationIdx = body.search(/^###\s+Migration\s*$/m);
-    const summaryText = (migrationIdx >= 0 ? body.slice(0, migrationIdx) : body).trim();
-    if (summaryText.length < 10) {
-      problems.push('fragment summary is too short; write a clear past-tense description');
+    const headingRe = /^###\s+(Changelog|Migration)\s*$/gm;
+    const headings = [];
+    let hMatch;
+    while ((hMatch = headingRe.exec(body)) !== null) {
+      headings.push({
+        name: hMatch[1],
+        headingStart: hMatch.index,
+        contentStart: hMatch.index + hMatch[0].length,
+      });
     }
+
+    const firstHeadingIdx = headings.length > 0 ? headings[0].headingStart : body.length;
+    const summaryText = body.slice(0, firstHeadingIdx).trim();
+    if (summaryText.length < 10) {
+      problems.push('fragment summary is too short; write a clear past-tense user-facing description before any heading');
+    }
+
+    const migrationPos = headings.findIndex((h) => h.name === 'Migration');
     if (fields.breaking === true) {
-      if (migrationIdx < 0) {
+      if (migrationPos < 0) {
         problems.push('breaking: true requires a "### Migration" section in the fragment body');
       } else {
-        const migrationBody = body.slice(migrationIdx).replace(/^###\s+Migration\s*$/m, '').trim();
+        const migStart = headings[migrationPos].contentStart;
+        const migEnd = migrationPos + 1 < headings.length ? headings[migrationPos + 1].headingStart : body.length;
+        const migrationBody = body.slice(migStart, migEnd).trim();
         if (migrationBody.length < 5) {
           problems.push('"### Migration" section must contain upgrade instructions');
         }
