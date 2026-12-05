@@ -79,7 +79,7 @@ export function resolveStdioCommand(
   return npxFallbackCommand();
 }
 
-type SupportedClient = 'claude' | 'claude-code' | 'cursor' | 'windsurf' | 'antigravity' | 'kilo' | 'hermes';
+type SupportedClient = 'claude' | 'claude-code' | 'cursor' | 'windsurf' | 'antigravity' | 'kilo' | 'hermes' | 'zed';
 
 export function resolveClientConfigPath(
   client: SupportedClient,
@@ -88,6 +88,18 @@ export function resolveClientConfigPath(
   cwd = process.cwd(),
   isGlobal = false,
 ): string {
+  if (client === 'zed') {
+    if (!isGlobal) {
+      return join(cwd, '.zed', 'settings.json');
+    }
+    if (platform === 'darwin') {
+      return join(homeDir, 'Library', 'Application Support', 'Zed', 'settings.json');
+    }
+    if (platform === 'win32') {
+      return join(process.env.APPDATA ?? join(homeDir, 'AppData', 'Roaming'), 'Zed', 'settings.json');
+    }
+    return join(process.env.XDG_CONFIG_HOME ?? join(homeDir, '.config'), 'zed', 'settings.json');
+  }
   if (client === 'hermes') {
     if (isGlobal) {
       const agentPath = join(homeDir, '.hermes', 'hermes-agent', 'config.yaml');
@@ -169,7 +181,7 @@ function buildHttpEntry(
       headers: { Authorization: authValue },
     };
   }
-  if (client === 'cursor' || client === 'hermes') {
+  if (client === 'cursor' || client === 'hermes' || client === 'zed') {
     return {
       url,
       headers: { Authorization: authValue },
@@ -247,9 +259,10 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
     && clientRaw !== 'antigravity'
     && clientRaw !== 'kilo'
     && clientRaw !== 'hermes'
+    && clientRaw !== 'zed'
   ) {
     throw new UsageError(
-      'Usage: brud connect <claude|claude-code|cursor|windsurf|antigravity|kilo|hermes> [--global] [--home <dir>] [--url <http://127.0.0.1:port/mcp>] [--token-file <path>] [--name <serverName>]',
+      'Usage: brud connect <claude|claude-code|cursor|windsurf|antigravity|kilo|hermes|zed> [--global] [--home <dir>] [--url <http://127.0.0.1:port/mcp>] [--token-file <path>] [--name <serverName>]',
     );
   }
 
@@ -377,7 +390,11 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
     }
   }
 
-  const serversKey = client === 'kilo' ? 'mcp' : 'mcpServers';
+  const serversKey = client === 'kilo'
+    ? 'mcp'
+    : client === 'zed'
+      ? 'context_servers'
+      : 'mcpServers';
   const mcpServers = (
     typeof existing[serversKey] === 'object'
     && existing[serversKey] !== null
@@ -446,6 +463,7 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
         '--client',
         client,
       ],
+      ...(client === 'zed' ? { env: {} } : {}),
     };
   }
 
