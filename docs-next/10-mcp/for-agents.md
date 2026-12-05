@@ -48,3 +48,4 @@ source: src/index.ts
 - **`not allowed by this app's rules`:** Treat as a policy refusal. Do not retry with modified `userId` or bypass parameters.
 - **`MCP_INJECTION_REJECTED`:** Remove raw `\r`/`\n` characters and Brud tokens (`[BRUD]`, `[/BRUD]`, `[CALL`, `[END]`, `{/...}`) from arguments before retrying.
 - **`MCP_SCHEMA_INVALID`:** Fix argument keys/types to match the declared `inputSchema` from `tools/list`.
+- **Automatic Parameter Casting in `@brud/sdk`:** `defineParticipant` automatically casts stringified operation parameters to declared `kinds[].operations[opName].input.properties` types (`number`, `integer`, `boolean`, `object`, `array`) before invoking `dispatch(operation, context)`. AI coding assistants do not need to write manual `parseNumber()` or `parseBool()` shims in participant handlers.

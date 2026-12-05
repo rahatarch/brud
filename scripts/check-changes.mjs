@@ -301,6 +301,56 @@ function main() {
     }
   }
 
+  // Atomic Code & Docs Invariant: PRs modifying packages/<name>/src/ with Added, Changed, or breaking: true
+  // must update documentation under packages/<name>/docs/ or docs-next/ in the same PR.
+  if (requiresFragment && changedFragments.length > 0) {
+    const touchedPackageDirs = new Set();
+    for (const f of changedFiles) {
+      const partMatch = /^(packages\/participants\/[^/]+)\/src\//.exec(f);
+      if (partMatch) {
+        touchedPackageDirs.add(partMatch[1]);
+        continue;
+      }
+      const pkgMatch = /^(packages\/[^/]+)\/src\//.exec(f);
+      if (pkgMatch && pkgMatch[1] !== 'packages/participants') {
+        touchedPackageDirs.add(pkgMatch[1]);
+      }
+    }
+
+    if (touchedPackageDirs.size > 0) {
+      const hasDocsNextUpdate = changedFiles.some((f) => f.startsWith('docs-next/'));
+      const docRequiredFragments = [];
+      for (const file of changedFragments) {
+        const fullPath = join(UNRELEASED_DIR, file);
+        if (!existsSync(fullPath)) continue;
+        const parsed = parseFrontmatter(readFileSync(fullPath, 'utf8'));
+        if (parsed.error) continue;
+        const { type, breaking } = parsed.fields;
+        if (type === 'Added' || type === 'Changed' || breaking === true) {
+          docRequiredFragments.push({ file, type, breaking });
+        }
+      }
+
+      if (docRequiredFragments.length > 0) {
+        for (const pkgDir of touchedPackageDirs) {
+          const hasPkgDocsUpdate = changedFiles.some((f) => f.startsWith(`${pkgDir}/docs/`));
+          if (!hasPkgDocsUpdate && !hasDocsNextUpdate) {
+            const fragSummary = docRequiredFragments
+              .map((d) => `${d.file} (type: ${d.type}, breaking: ${d.breaking})`)
+              .join(', ');
+            failures.push({
+              file: `${pkgDir}/docs/`,
+              problems: [
+                `Atomic Code & Docs Invariant: PR modifies ${pkgDir}/src/ with feature/behavior/breaking fragment(s) [${fragSummary}], but no documentation was updated under ${pkgDir}/docs/ or docs-next/.`,
+                `Update ${pkgDir}/docs/ and run \`npm run docs:sync\` in this same PR (pure bug fixes with type: Fixed are exempt).`,
+              ],
+            });
+          }
+        }
+      }
+    }
+  }
+
   if (failures.length > 0) {
     console.error('Change fragment check failed:');
     for (const { file, problems } of failures) {

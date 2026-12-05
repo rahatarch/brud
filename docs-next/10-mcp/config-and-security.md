@@ -13,7 +13,7 @@ source: src/index.ts
 
 | Field | Type | Default | Description |
 |:--|:--|:--|:--|
-| `name` | `string` | `'brud'` | MCP server name and default client label. |
+| `name` | `string` | `'app'` | MCP server name and default client label. |
 | `home` | `string` | `${cwd}/.brud` | Directory for daemon socket/config, HTTP token, and panel lock files. |
 | `configPath` | `string` | `undefined` | Optional Brud app config path passed to `kernel.boot`. |
 | `expose` | `string[]` | `undefined` | Allowlist of `kind.operation` glob patterns to expose. |
