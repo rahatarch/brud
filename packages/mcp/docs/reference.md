@@ -17,6 +17,8 @@ Binary entry point: `dist/cli.js` (`bin.brud-mcp`).
 | `--home <dir>` | Daemon and panel home directory | `config.home` or `${cwd}/.brud` |
 | `--client <name>` | Sets the default client identifier used for daemon connections; if neither `--client` nor MCP `clientInfo.name` is provided on a call, audit logs fall back to `'ai-client'` | `config.name` (`'app'`) for daemon connection; `'ai-client'` in call logs |
 
+> **Connecting clients via `@brud/cli`:** Run `npx @brud/cli connect <client> [--global] [--force]` (`claude`, `claude-code`, `cursor`, `windsurf`, `antigravity`, `kilo`, `hermes`, `zed`, `dsh`, `cline`). Pass `--force` to overwrite an existing conflicting entry (a timestamped `.bak` backup is always created first).
+
 ## Public Exports (`src/index.ts`)
 
 ### Server & Transports

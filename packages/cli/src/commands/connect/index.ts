@@ -10,9 +10,93 @@ import { mergeHermesMcpServer, readHermesMcpServers, type HermesServerEntry } fr
 import { mergeDshMcpEntry, readDshMcpEntries, type DshMcpEntry } from './dshYaml.js';
 
 export const CONNECT_FLAGS: FlagSpec = {
-  boolean: ['help', 'json', 'global'],
+  boolean: ['help', 'json', 'global', 'force'],
   value: ['home', 'name', 'config-file', 'url', 'token-file', 'config'],
 };
+
+/**
+ * Strips `//` line comments, `/* ... *\/` block comments, and trailing commas
+ * outside JSON string literals before calling `JSON.parse`.
+ */
+export function parseJsonc(raw: string): unknown {
+  let noComments = '';
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i]!;
+    const next = raw[i + 1];
+
+    if (inString) {
+      noComments += ch;
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+      noComments += ch;
+    } else if (ch === '/' && next === '/') {
+      i += 2;
+      while (i < raw.length && raw[i] !== '\n') {
+        i++;
+      }
+      if (i < raw.length && raw[i] === '\n') {
+        noComments += '\n';
+      }
+    } else if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < raw.length && !(raw[i] === '*' && raw[i + 1] === '/')) {
+        i++;
+      }
+      i++;
+    } else {
+      noComments += ch;
+    }
+  }
+
+  let out = '';
+  inString = false;
+  escaped = false;
+  for (let i = 0; i < noComments.length; i++) {
+    const ch = noComments[i]!;
+    if (inString) {
+      out += ch;
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+    } else if (ch === ',') {
+      let j = i + 1;
+      while (j < noComments.length && /\s/.test(noComments[j]!)) {
+        j++;
+      }
+      if (noComments[j] === '}' || noComments[j] === ']') {
+        continue;
+      }
+      out += ch;
+    } else {
+      out += ch;
+    }
+  }
+
+  return JSON.parse(out);
+}
 
 function isEphemeralPath(targetPath: string): boolean {
   const normalized = resolve(targetPath);
@@ -318,12 +402,13 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
     && clientRaw !== 'cline'
   ) {
     throw new UsageError(
-      'Usage: brud connect <claude|claude-code|cursor|windsurf|antigravity|kilo|hermes|zed|dsh|cline> [--global] [--home <dir>] [--url <http://127.0.0.1:port/mcp>] [--token-file <path>] [--name <serverName>]',
+      'Usage: brud connect <claude|claude-code|cursor|windsurf|antigravity|kilo|hermes|zed|dsh|cline> [--global] [--force] [--home <dir>] [--url <http://127.0.0.1:port/mcp>] [--token-file <path>] [--name <serverName>]',
     );
   }
 
   const cwd = io.cwd ?? process.cwd();
   const client: SupportedClient = clientRaw === 'deepseek' ? 'dsh' : clientRaw;
+  const force = flagOn(args, 'force');
   const httpUrl = flagText(args, 'url');
   const tokenFile = flagText(args, 'token-file');
   const explicitHome = flagText(args, 'home');
@@ -377,7 +462,7 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
     const existingEntries = readDshMcpEntries(rawYaml);
     const targetId = `mcp-${serverName}`;
     const existingTarget = existingEntries.get(targetId);
-    if (existingTarget && !entryMatchesApp(existingTarget, brudHome, httpUrl)) {
+    if (!force && existingTarget && !entryMatchesApp(existingTarget, brudHome, httpUrl)) {
       throw new CommandError(
         'CONNECT_CONFLICT',
         `MCP server "${targetId}" already exists in ${targetPath} and points to a different app. Re-run with --name <other> to avoid overwriting it.`,
@@ -451,7 +536,7 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
   if (client === 'hermes') {
     const rawYaml = existsSync(targetPath) ? readFileSync(targetPath, 'utf8') : '';
     const existingServers = readHermesMcpServers(rawYaml);
-    if (serverName in existingServers && !entryMatchesApp(existingServers[serverName], brudHome, httpUrl)) {
+    if (!force && serverName in existingServers && !entryMatchesApp(existingServers[serverName], brudHome, httpUrl)) {
       throw new CommandError(
         'CONNECT_CONFLICT',
         `MCP server "${serverName}" already exists in ${targetPath} and points to a different app. Re-run with --name <other> to avoid overwriting it.`,
@@ -516,7 +601,7 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
   let existing: Record<string, unknown> = {};
   const targetExists = existsSync(targetPath);
   if (targetExists) {
-    const parsed: unknown = JSON.parse(readFileSync(targetPath, 'utf8'));
+    const parsed: unknown = parseJsonc(readFileSync(targetPath, 'utf8'));
     if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
       existing = parsed as Record<string, unknown>;
     }
@@ -535,7 +620,7 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
     ? { ...(existing[serversKey] as Record<string, unknown>) }
     : {};
 
-  if (serverName in mcpServers && !entryMatchesApp(mcpServers[serverName], brudHome, httpUrl)) {
+  if (!force && serverName in mcpServers && !entryMatchesApp(mcpServers[serverName], brudHome, httpUrl)) {
     throw new CommandError(
       'CONNECT_CONFLICT',
       `MCP server "${serverName}" already exists in ${targetPath} and points to a different app. Re-run with --name <other> to avoid overwriting it.`,
