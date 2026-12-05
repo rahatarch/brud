@@ -1,6 +1,6 @@
 {
   "name": "@brud/mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "MCP bridge for BrudOS: exposes app features to AI clients with owner-set permissions.",
   "type": "module",
   "main": "dist/index.js",
