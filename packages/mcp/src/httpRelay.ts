@@ -95,7 +95,7 @@ export async function startStdioHttpRelay(options: StdioHttpRelayOptions): Promi
   const initialToken = readPersistedToken(tokenPath);
   const reachable = initialToken ? await checkTcpReachable(targetUrl) : false;
   if (!initialToken || !reachable) {
-    stderr.write(`${appName} is not running. Start it with BRUD_MCP=1, then restart Claude.\n`);
+    stderr.write(`${appName} is not running. Start ${appName} first, then restart your MCP client.\n`);
     return {
       exitedImmediately: true,
       done: Promise.resolve(),
@@ -142,12 +142,12 @@ export async function startStdioHttpRelay(options: StdioHttpRelayOptions): Promi
 
     const token = readPersistedToken(tokenPath);
     if (!token) {
-      stderr.write(`${appName} is not running. Start it with BRUD_MCP=1, then restart Claude.\n`);
+      stderr.write(`${appName} is not running. Start ${appName} first, then restart your MCP client.\n`);
       if (msg.id !== undefined) {
         writeJsonRpcLine(stdout, {
           jsonrpc: '2.0',
           id: msg.id,
-          error: { code: -32000, message: `${appName} is not running. Start it with BRUD_MCP=1.` },
+          error: { code: -32000, message: `${appName} is not running. Start ${appName} first.` },
         });
       }
       return;
@@ -205,12 +205,12 @@ export async function startStdioHttpRelay(options: StdioHttpRelayOptions): Promi
         writeJsonRpcLine(stdout, responseJson);
       }
     } catch {
-      stderr.write(`${appName} is not running. Start it with BRUD_MCP=1, then restart Claude.\n`);
+      stderr.write(`${appName} is not running. Start ${appName} first, then restart your MCP client.\n`);
       if (msg.id !== undefined) {
         writeJsonRpcLine(stdout, {
           jsonrpc: '2.0',
           id: msg.id,
-          error: { code: -32000, message: `${appName} is not running. Start it with BRUD_MCP=1.` },
+          error: { code: -32000, message: `${appName} is not running. Start ${appName} first.` },
         });
       }
     }
