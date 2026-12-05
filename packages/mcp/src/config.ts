@@ -17,7 +17,7 @@ export interface BrudMcpConfig {
 const READ_LIKE_PREFIXES = ['list', 'get', 'read', 'search', 'find', 'view'];
 
 export const DEFAULT_MCP_CONFIG: BrudMcpConfig = {
-  name: 'brud',
+  name: 'app',
   risk: {},
   defaultRisk: 'ask',
   ttlMs: 2_000,

@@ -45,7 +45,7 @@ function buildDescription(kindInfo: KernelKindInfo, opName: string, opInfo?: Ker
   if (parts.length > 0) {
     return parts.join(' — ');
   }
-  return `Run ${kindInfo.kind}.${opName} on BrudOS`;
+  return `Run ${kindInfo.kind}.${opName} in this app`;
 }
 
 /**

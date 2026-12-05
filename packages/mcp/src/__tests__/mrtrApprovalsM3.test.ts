@@ -194,7 +194,7 @@ describe('M3 MRTR in-chat approvals and live activity dashboard', () => {
       assert.equal(okRes.status, 200);
       assert.match(okRes.headers.get('content-type') ?? '', /text\/html/);
       const html = await okRes.text();
-      assert.match(html, /BrudOS MCP Live Activity Feed/);
+      assert.match(html, /MCP Live Activity Feed/);
       assert.match(html, /\/api\/state/);
     } finally {
       await panel.close();

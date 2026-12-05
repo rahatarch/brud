@@ -34,7 +34,7 @@ function assertNoInjectionTokens(text: string, context: string): void {
   }
   for (const token of INJECTION_TOKENS) {
     if (text.includes(token)) {
-      throw new InjectionGuardError(`Rejected ${context}: forbidden control token "${token}"`);
+      throw new InjectionGuardError(`Rejected ${context}: forbidden control token`);
     }
   }
   if (BRACE_CLOSE_TAG_PATTERN.test(text)) {

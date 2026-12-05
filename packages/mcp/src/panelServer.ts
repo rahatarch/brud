@@ -88,7 +88,7 @@ function renderDashboardHtml(token: string): string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>BrudOS MCP Activity Feed</title>
+  <title>MCP Activity Feed</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; margin: 24px; background: #0f172a; color: #e2e8f0; }
     h1 { font-size: 1.25rem; margin: 0 0 12px; }
@@ -108,7 +108,7 @@ function renderDashboardHtml(token: string): string {
   </style>
 </head>
 <body>
-  <h1>BrudOS MCP Live Activity Feed</h1>
+  <h1>MCP Live Activity Feed</h1>
   <div class="meta">Localhost-only audit stream (<code>127.0.0.1</code>) · Secret-redacted</div>
   <table>
     <thead>

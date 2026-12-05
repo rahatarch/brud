@@ -176,7 +176,7 @@ describe('Stdio-to-Streamable-HTTP relay (startStdioHttpRelay)', () => {
 
       assert.equal(code, 0);
       assert.equal(stdout.trim(), '');
-      assert.ok(stderr.includes('Cresco is not running. Start it with BRUD_MCP=1, then restart Claude.'), stderr);
+      assert.ok(stderr.includes('Cresco is not running. Start Cresco first, then restart your MCP client.'), stderr);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
