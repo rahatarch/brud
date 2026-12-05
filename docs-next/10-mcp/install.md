@@ -43,10 +43,16 @@ Note: `brud-mcp` does not implement a `--help` flag; running `npx brud-mcp` imme
 
 ## Connect an MCP Client (Optional)
 
-Install `@brud/cli` (or run it via `npx`) to register your app in a supported MCP client (`claude`, `claude-code`, `cursor`, `windsurf`, `antigravity`, `kilo`, `hermes`, `zed`, `dsh`, or `cline`):
+Register your app in a supported MCP client (`claude`, `claude-code`, `cursor`, `windsurf`, `antigravity`, `kilo`, `hermes`, `zed`, `dsh`, or `cline`):
 
-```bash
-npx @brud/cli connect claude
-```
+1. **Global CLI (recommended):** install `@brud/cli` once so `brud` is available machine-wide:
+   ```bash
+   npm install -g @brud/cli
+   brud connect claude
+   ```
+2. **Local / `npx` fallback (zero global install):**
+   ```bash
+   npx @brud/cli connect claude
+   ```
 
 Central docs: [`docs-next/10-mcp/install.md`](../../docs-next/10-mcp/install.md).

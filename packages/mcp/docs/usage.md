@@ -34,11 +34,17 @@ The bridge connects to `@brud/daemon` as tier `'ai'`, starts the localhost activ
 
 Use the Brud CLI helper to register your app in a supported MCP client (`claude`, `claude-code`, `cursor`, `windsurf`, `antigravity`, `kilo`, `hermes`, `zed`, `dsh`, or `cline`):
 
-```bash
-npx @brud/cli connect claude
-# Or: npx @brud/cli connect claude-code | cursor | windsurf | antigravity [--global] | kilo [--global] | hermes [--global] | zed [--global] | dsh [--global] | cline [--global]
-# Pass --force to overwrite an existing conflicting server entry (a timestamped .bak backup is always saved)
-```
+1. **Global CLI (recommended):**
+   ```bash
+   npm install -g @brud/cli
+   brud connect claude
+   # Or: brud connect claude-code | cursor | windsurf | antigravity [--global] | kilo [--global] | hermes [--global] | zed [--global] | dsh [--global] | cline [--global]
+   # Pass --force to overwrite an existing conflicting server entry (a timestamped .bak backup is always saved)
+   ```
+2. **Local / `npx` fallback:**
+   ```bash
+   npx @brud/cli connect claude
+   ```
 
 Or add the server entry manually to your MCP client configuration:
 
