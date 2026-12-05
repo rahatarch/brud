@@ -22,6 +22,41 @@ function parseScalar(raw) {
   return val;
 }
 
+function collapseWhitespace(text) {
+  return text.trim().replace(/\s+/g, ' ');
+}
+
+function splitFragmentBody(body) {
+  const headingRe = /^###\s+(Changelog|Migration)\s*$/gm;
+  const sections = [];
+  let match;
+  while ((match = headingRe.exec(body)) !== null) {
+    sections.push({
+      name: match[1],
+      headingStart: match.index,
+      contentStart: match.index + match[0].length,
+    });
+  }
+
+  const releaseEnd = sections.length > 0 ? sections[0].headingStart : body.length;
+  const releaseNoteText = collapseWhitespace(body.slice(0, releaseEnd));
+
+  let rawChangelog = '';
+  let migrationText = '';
+  for (let i = 0; i < sections.length; i++) {
+    const end = i + 1 < sections.length ? sections[i + 1].headingStart : body.length;
+    const content = collapseWhitespace(body.slice(sections[i].contentStart, end));
+    if (sections[i].name === 'Changelog') {
+      rawChangelog = content;
+    } else if (sections[i].name === 'Migration') {
+      migrationText = content;
+    }
+  }
+
+  const changelogText = rawChangelog || releaseNoteText;
+  return { releaseNoteText, changelogText, migrationText };
+}
+
 function parseFragmentFile(filePath, filename) {
   const normalized = readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n');
   const match = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(normalized);
@@ -36,14 +71,18 @@ function parseFragmentFile(filePath, filename) {
     fields[trimmed.slice(0, colon).trim()] = parseScalar(trimmed.slice(colon + 1));
   }
 
-  const body = match[2].trim();
-  const migIdx = body.search(/^###\s+Migration\s*$/m);
-  const summary = (migIdx >= 0 ? body.slice(0, migIdx) : body).trim().replace(/\s+/g, ' ');
-  const migration = migIdx >= 0
-    ? body.slice(migIdx).replace(/^###\s+Migration\s*$/m, '').trim().replace(/\s+/g, ' ')
-    : '';
+  const { releaseNoteText, changelogText, migrationText } = splitFragmentBody(match[2].trim());
 
-  return { filename, filePath, ...fields, summary, migration };
+  return {
+    filename,
+    filePath,
+    ...fields,
+    releaseNoteText,
+    changelogText,
+    migrationText,
+    summary: releaseNoteText,
+    migration: migrationText,
+  };
 }
 
 /**
@@ -101,8 +140,8 @@ export function assembleNotes(group, version, title = TITLE_BY_GROUP[group] ?? g
   if (breaking.length > 0) {
     lines.push('', '## Breaking changes');
     for (const f of breaking) {
-      const mig = f.migration ? ` ${ensureSentence(f.migration)}` : '';
-      lines.push(`- **${f.component}:** ${ensureSentence(f.summary)}${mig}${formatPrSuffix(f.pr)}`);
+      const mig = f.migrationText ? ` ${ensureSentence(f.migrationText)}` : '';
+      lines.push(`- **${f.component}:** ${ensureSentence(f.releaseNoteText)}${mig}${formatPrSuffix(f.pr)}`);
     }
   }
 
@@ -112,7 +151,7 @@ export function assembleNotes(group, version, title = TITLE_BY_GROUP[group] ?? g
     if (groupItems.length === 0) continue;
     lines.push(`### ${kind}`);
     for (const f of groupItems) {
-      lines.push(`- **${f.component}:** ${ensureSentence(f.summary)}${formatPrSuffix(f.pr)}`);
+      lines.push(`- **${f.component}:** ${ensureSentence(f.releaseNoteText)}${formatPrSuffix(f.pr)}`);
     }
   }
 
@@ -120,12 +159,31 @@ export function assembleNotes(group, version, title = TITLE_BY_GROUP[group] ?? g
 }
 
 /**
- * Extracts the `## Changes` (and `## Breaking changes`, if any) body for CHANGELOG.md.
+ * Compiles `### Added` / `### Changed` / ... entries for `CHANGELOG.md` using each
+ * fragment's `changelogText` (falling back to `releaseNoteText`).
+ * Also accepts compiled release notes markdown for backwards compatibility.
  */
-export function extractChangesSection(notesText) {
-  const idx = notesText.indexOf('## Changes');
-  if (idx < 0) return '';
-  return notesText.slice(idx + '## Changes'.length).trim();
+export function extractChangesSection(groupOrNotes, options = {}) {
+  if (typeof groupOrNotes === 'string' && groupOrNotes.includes('## Changes')) {
+    const idx = groupOrNotes.indexOf('## Changes');
+    return groupOrNotes.slice(idx + '## Changes'.length).trim();
+  }
+
+  const opts = typeof options === 'string' ? { root: options } : (options ?? {});
+  const root = opts.root ?? DEFAULT_ROOT;
+  const items = getUnreleasedFragments(groupOrNotes, root);
+  if (items.length === 0) return '';
+
+  const lines = [];
+  for (const kind of CHANGE_ORDER) {
+    const groupItems = items.filter((f) => f.type === kind);
+    if (groupItems.length === 0) continue;
+    lines.push(`### ${kind}`);
+    for (const f of groupItems) {
+      lines.push(`- **${f.component}:** ${ensureSentence(f.changelogText)}${formatPrSuffix(f.pr)}`);
+    }
+  }
+  return lines.join('\n');
 }
 
 /**
@@ -172,20 +230,33 @@ if (isMain) {
   const rawArgs = process.argv.slice(2);
   const positionals = [];
   let summary;
+  let changelogMode = false;
   for (let i = 0; i < rawArgs.length; i++) {
     const a = rawArgs[i];
     if (a === '--summary') {
       summary = rawArgs[++i] ?? '';
     } else if (a.startsWith('--summary=')) {
       summary = a.slice('--summary='.length);
+    } else if (a === '--changelog') {
+      changelogMode = true;
     } else {
       positionals.push(a);
     }
   }
   const [group, version, customTitle] = positionals;
   if (!group || !version) {
-    console.error('Usage: npm run release:notes -- <group> <version> [title] [--summary "<text>"]');
+    console.error('Usage: npm run release:notes -- <group> <version> [title] [--summary "<text>"] [--changelog]');
     process.exit(1);
+  }
+  if (changelogMode) {
+    const changesText = extractChangesSection(group);
+    if (!changesText) {
+      console.log(`No unreleased fragments found for group "${group}".`);
+      process.exit(0);
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    process.stdout.write(`## [${version}] - ${today}\n\n${changesText}\n`);
+    process.exit(0);
   }
   const notes = assembleNotes(group, version, customTitle, { summary });
   if (notes === null) {

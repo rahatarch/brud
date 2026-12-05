@@ -8,7 +8,11 @@ pr: 0
 breaking: false
 ---
 
-Concise, past-tense, user-facing description of what changed and why it matters.
+Concise, past-tense, user-facing description of what changed and why it matters for Builders (compiled into Release Notes).
+
+### Changelog
+
+Optional technical description of what changed in code, internals, or APIs for maintainers (compiled into package `CHANGELOG.md`). Omit or leave empty to reuse the user-facing summary above.
 
 ### Migration
 

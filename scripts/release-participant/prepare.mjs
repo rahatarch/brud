@@ -70,7 +70,7 @@ if (assembled) {
   const targetNotes = notesPath(ROOT, name, version);
   mkdirSync(dirname(targetNotes), { recursive: true });
   writeFileSync(targetNotes, notes, 'utf8');
-  const changesText = extractChangesSection(notes);
+  const changesText = extractChangesSection(name, { root: ROOT });
   if (changesText) {
     const clPath = join(ROOT, pkg.dir, 'CHANGELOG.md');
     updateChangelog(clPath, version, new Date().toISOString().slice(0, 10), changesText);

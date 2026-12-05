@@ -109,13 +109,14 @@ Bump consistency rules:
 
 ### 2.4 Body Specification
 
-The Markdown body after the frontmatter is compiled directly into release notes and package changelogs:
+The Markdown body after the frontmatter supports two tiers of release communication plus optional migration instructions:
 
-1. **Summary line/paragraph:** A concise, past-tense, user-facing description of what changed and why it matters to users (matching [`github-releases.md`](github-releases.md)). Do not paste raw commit messages or internal task numbers.
-2. **Migration section (required when `breaking: true`):** Include a `### Migration` heading with exact, actionable upgrade steps.
-3. **Prohibited content:** Never include `.internal_docs` references, machine-specific paths (`/home/...`, `/Users/...`, `/tmp/...`), secrets or tokens, placeholders (`TODO`, `TBD`, `FIXME`, `<component>`), or AI attribution lines.
+1. **User-facing summary (required, top-level body before any heading):** A concise, past-tense, user-facing description of what changed and why it matters to Builders (compiled into `docs/release-notes/<target>.md`, matching [`github-releases.md`](github-releases.md)). Do not paste raw commit messages or internal task numbers.
+2. **Technical changelog (`### Changelog`, optional):** A technical description of what actually changed in code, internals, or APIs for maintainers (compiled into package `CHANGELOG.md` files). If `### Changelog` is omitted or left empty, `CHANGELOG.md` falls back to the top-level user-facing summary.
+3. **Migration section (`### Migration`, required when `breaking: true`):** Exact, actionable upgrade steps.
+4. **Prohibited content:** Never include `.internal_docs` references, machine-specific paths (`/home/...`, `/Users/...`, `/tmp/...`), secrets or tokens, placeholders (`TODO`, `TBD`, `FIXME`, `<component>`), or AI attribution lines.
 
-#### Example: Standard Fragment
+#### Example: Standard Fragment (with optional `### Changelog`)
 
 ```markdown
 ---
@@ -129,6 +130,10 @@ breaking: false
 ---
 
 Rejected malformed participant manifests during admission with an explicit refusal reason instead of throwing an uncaught error.
+
+### Changelog
+
+Validated `manifest.capabilities` entries in `AdmissionValidator.check()` and returned `ERR_INVALID_MANIFEST` instead of throwing a `TypeError`.
 ```
 
 #### Example: Breaking Fragment
@@ -188,7 +193,7 @@ Release preparation is always scoped to a single release group. Unrelated fragme
 | `npm run release:cli:prepare -- <version> [--summary "<text>"]` | CLI (`@brud/cli`) | `group: cli` |
 | `npm run release:mcp:prepare -- <version> [--summary "<text>"]` | MCP (`@brud/mcp`) | `group: mcp` |
 | `npm run release:participant:prepare -- <name> <version> [--summary "<text>"]` | Participant `<name>` | `group: <name>` |
-| `npm run release:notes -- <group> <version> [title] [--summary "<text>"]` | Preview notes only | `group: <group>` |
+| `npm run release:notes -- <group> <version> [title] [--summary "<text>"] [--changelog]` | Preview notes or changelog | `group: <group>` |
 
 During preparation:
 1. Collect all fragments in `.changes/unreleased/` whose `group` matches the target.
@@ -219,7 +224,7 @@ For Core releases, `npm run release:prepare -- <version>` compiles matching frag
 
 ### 4.3 Updating Package `CHANGELOG.md`
 
-For every package in the target release group (for example, `packages/mcp/CHANGELOG.md` when running `npm run release:mcp:prepare -- <version>`), prepend a new version section to its `CHANGELOG.md` using the compiled entries from that group's fragments:
+For every package in the target release group (for example, `packages/mcp/CHANGELOG.md` when running `npm run release:mcp:prepare -- <version>`), prepend a new version section to its `CHANGELOG.md` using each fragment's `### Changelog` section (or the top-level user-facing summary when `### Changelog` is omitted):
 
 ```markdown
 ## [<version>] - <YYYY-MM-DD>

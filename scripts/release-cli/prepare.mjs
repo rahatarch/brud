@@ -63,7 +63,7 @@ if (assembled) {
   mkdirSync(dirname(targetNotes), { recursive: true });
   writeFileSync(targetNotes, notes, 'utf8');
   toStage.push(targetNotes);
-  const changesText = extractChangesSection(notes);
+  const changesText = extractChangesSection('cli', { root: ROOT });
   if (changesText) {
     const clPath = join(ROOT, 'packages', 'cli', 'CHANGELOG.md');
     updateChangelog(clPath, version, new Date().toISOString().slice(0, 10), changesText);
