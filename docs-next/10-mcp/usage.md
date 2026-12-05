@@ -37,6 +37,7 @@ Use the Brud CLI helper to register your app in a supported MCP client (`claude`
 ```bash
 npx @brud/cli connect claude
 # Or: npx @brud/cli connect claude-code | cursor | windsurf | antigravity [--global] | kilo [--global] | hermes [--global] | zed [--global] | dsh [--global] | cline [--global]
+# Pass --force to overwrite an existing conflicting server entry (a timestamped .bak backup is always saved)
 ```
 
 Or add the server entry manually to your MCP client configuration:

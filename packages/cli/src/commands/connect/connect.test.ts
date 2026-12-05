@@ -769,4 +769,78 @@ describe('brud connect', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('tolerates JSONC comments and trailing commas, throws CONNECT_CONFLICT without --force, and overwrites with --force + .bak backup', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'brud-connect-jsonc-force-'));
+    const brudHome = join(dir, '.brud');
+    mkdirSync(brudHome, { recursive: true });
+    writeFileSync(join(dir, 'brud.config.json'), '{}\n');
+    writeFileSync(join(dir, 'brud.mcp.json'), JSON.stringify({ name: 'jsonc-app' }));
+
+    const zedSettingsPath = join(dir, '.zed', 'settings.json');
+    mkdirSync(join(dir, '.zed'), { recursive: true });
+    writeFileSync(
+      zedSettingsPath,
+      [
+        '// Zed editor settings (JSONC)',
+        '{',
+        '  /* Block comment before theme */',
+        '  "theme": "One Dark",',
+        '  "homepage": "https://example.com//keep-slashes",',
+        '  "context_servers": {',
+        '    "jsonc-app": {',
+        '      "url": "http://127.0.0.1:4321/mcp",',
+        '    },',
+        '  },',
+        '}',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+
+    let stdout = '';
+    let stderr = '';
+    const io = {
+      cwd: dir,
+      out: (s: string) => { stdout += s; },
+      err: (s: string) => { stderr += s; },
+      in: process.stdin,
+      isTty: false,
+    };
+
+    try {
+      // 1. Without --force, switching existing HTTP entry to stdio fails with CONNECT_CONFLICT
+      const conflictCode = await main(
+        ['connect', 'zed', '--home', brudHome],
+        io as never,
+      );
+      assert.equal(conflictCode, EXIT.failure);
+      assert.match(stderr, /already exists/);
+
+      // 2. With --force, JSONC file is parsed cleanly, conflicting entry is overwritten, and .bak backup is created
+      stderr = '';
+      stdout = '';
+      const forceCode = await main(
+        ['connect', 'zed', '--home', brudHome, '--force', '--json'],
+        io as never,
+      );
+      assert.equal(forceCode, EXIT.ok, stderr);
+
+      const backups = readdirSync(join(dir, '.zed')).filter((f) => f.startsWith('settings.json.') && f.endsWith('.bak'));
+      assert.equal(backups.length, 1, `Expected 1 timestamped backup, got ${backups.join(', ')}`);
+
+      const parsed = JSON.parse(readFileSync(zedSettingsPath, 'utf8')) as {
+        theme: string;
+        homepage: string;
+        context_servers: Record<string, { command?: string; args?: string[]; url?: string }>;
+      };
+      assert.equal(parsed.theme, 'One Dark');
+      assert.equal(parsed.homepage, 'https://example.com//keep-slashes');
+      assert.equal(parsed.context_servers['jsonc-app']?.command, 'npx');
+      assert.equal(parsed.context_servers['jsonc-app']?.url, undefined);
+      assert.ok(JSON.parse(stdout.trim()).backupPath);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
