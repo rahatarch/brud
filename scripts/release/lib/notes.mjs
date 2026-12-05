@@ -67,7 +67,10 @@ export function buildBody({ notes, packages, crates = [], nodeRange, commit, tag
     .map((p) => `| \`${p.name}\` | ${p.version} | \`${p.integrity.slice(0, 24)}...\` |`)
     .join('\n');
   const crateRows = crates
-    .map((c) => `| \`${c.name}\` | ${c.version} | ${c.integrity ? `\`${c.integrity.slice(0, 24)}...\`` : `https://crates.io/crates/${c.name}/${c.version}`} |`)
+    .map((c) => {
+      if (!c.integrity) throw new Error(`${c.name ?? 'crate'}: missing SHA-512 integrity for the release body`);
+      return `| [\`${c.name}\`](https://crates.io/crates/${c.name}/${c.version}) | ${c.version} | \`${c.integrity.slice(0, 24)}...\` |`;
+    })
     .join('\n');
   const compare = previousTag
     ? `https://github.com/${repo}/compare/${previousTag}...${tag}`
@@ -92,8 +95,8 @@ export function buildBody({ notes, packages, crates = [], nodeRange, commit, tag
     runUrl
       ? `- Built, tested on Linux, macOS and Windows, and published by [this workflow run](${runUrl}).`
       : '- Built, tested on Linux, macOS and Windows, and published by the release workflow.',
-    '- The attached tarballs are the exact files published to npm. Check them with `sha256sum -c SHA256SUMS`.',
-    `- Build provenance: \`gh attestation verify <tarball> --repo ${repo}\`. Each npm package page also shows its provenance, and \`npm audit signatures\` checks it after install.`,
+    '- The attached tarballs and crate archives are the exact files published to npm and crates.io. Check them with `sha256sum -c SHA256SUMS`.',
+    `- Build provenance: \`gh attestation verify <tarball-or-crate> --repo ${repo}\`. Each npm package page also shows its provenance, and \`npm audit signatures\` checks it after install.`,
     '',
     `**Full Changelog:** ${compare}`,
     '',
