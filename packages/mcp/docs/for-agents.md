@@ -31,9 +31,10 @@ source: src/index.ts
      "ttlMs": 2000
    }
    ```
-3. **Ensure `daemon.json` exists in `./.brud`** (for `brud-mcp`), or embed `serveMcp(kernel, { config })` / `serveMcpHttp(kernel, { home: './.brud', actAsUser: 'owner' })` in the host app.
-   - If using the background daemon bridge (`brud-mcp`), add `"brud:daemon": "npx brud-daemon --foreground"` to the app's `package.json` `"scripts"` so the user can run `npm run brud:daemon`.
-   - Starting the daemon is required for stdio bridge connections before testing tools in Claude or Cursor.
+3. **Provide a composition** for `brud-mcp`, or embed `serveMcp(kernel, { config })` / `serveMcpHttp(kernel, { home: './.brud', actAsUser: 'owner' })` in the host app.
+   - The stdio bridge reuses a running daemon first. If none is running, it resolves a composition from the explicit config path, `<cwd>/brud.config.json`, or `<home>/daemon.json`, then starts the background daemon automatically.
+   - A cold project with `brud.config.json` therefore needs no separate daemon terminal. `brud init` scaffolds that file, and `brud mcp --home .brud` starts the bridge from the project root.
+   - If no composition is resolvable, the bridge throws `MCP_DAEMON_SETUP_ERROR` naming every searched path. Create `brud.config.json` or `daemon.json` before retrying.
 4. **Verify tool listing programmatically:**
    ```ts
    import { loadMcpConfig, mapKindsToMcpTools } from '@brud/mcp';

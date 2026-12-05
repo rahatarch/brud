@@ -7,13 +7,14 @@ import type { RunningDaemon } from './server/createDaemon.js';
 interface CliOptions {
   readonly home: string;
   readonly operatorConfigPath: string | undefined;
+  readonly compositionPath: string | undefined;
   readonly idleTimeoutMs: number | undefined;
   readonly instanceIdleTimeoutMs: number | undefined;
   readonly parentPid: number | undefined;
   readonly foreground: boolean;
 }
 
-const KNOWN_FLAGS = new Set(['--home', '--config', '--idle-ms', '--instance-idle-ms', '--parent-pid', '--foreground']);
+const KNOWN_FLAGS = new Set(['--home', '--config', '--composition', '--idle-ms', '--instance-idle-ms', '--parent-pid', '--foreground']);
 
 /** Default daemon home when neither `--home` nor `BRUD_DAEMON_HOME` is set. */
 export const DEFAULT_DAEMON_HOME = join(homedir(), '.brud');
@@ -54,6 +55,7 @@ function parseOptions(argv: readonly string[]): CliOptions {
   return {
     home: readArgument(argv, '--home') ?? process.env.BRUD_DAEMON_HOME ?? DEFAULT_DAEMON_HOME,
     operatorConfigPath: readArgument(argv, '--config') ?? process.env.BRUD_DAEMON_CONFIG,
+    compositionPath: readArgument(argv, '--composition'),
     idleTimeoutMs: parseTimeout(readArgument(argv, '--idle-ms'), '--idle-ms'),
     instanceIdleTimeoutMs: parseTimeout(readArgument(argv, '--instance-idle-ms'), '--instance-idle-ms'),
     parentPid: parseTimeout(readArgument(argv, '--parent-pid'), '--parent-pid'),
@@ -77,6 +79,7 @@ async function main(): Promise<void> {
   const daemon: RunningDaemon = await createDaemon({
     home: options.home,
     ...(options.operatorConfigPath === undefined ? {} : { operatorConfigPath: options.operatorConfigPath }),
+    ...(options.compositionPath === undefined ? {} : { compositionOverride: options.compositionPath }),
     ...(options.idleTimeoutMs === undefined ? {} : { idleTimeoutMs: options.idleTimeoutMs }),
     ...(options.instanceIdleTimeoutMs === undefined ? {} : { instanceIdleTimeoutMs: options.instanceIdleTimeoutMs }),
     expectedPeerPid,

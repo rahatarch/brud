@@ -37,6 +37,8 @@ export interface ConnectDaemonOptions {
    */
   readonly tier: DaemonCallerTier;
   readonly spawnIfMissing?: boolean;
+  /** Composition to host when spawning a daemon whose home has no `daemon.json`. */
+  readonly composition?: string;
   readonly timeoutMs?: number;
   readonly handshakeTimeoutMs?: number;
   readonly connectTimeoutMs?: number;
@@ -157,7 +159,10 @@ export async function connectToDaemon(options: ConnectDaemonOptions): Promise<Da
       });
     }
 
-    await spawnDaemon(endpoint.home, { timeoutMs });
+    await spawnDaemon(endpoint.home, {
+      timeoutMs,
+      ...(options.composition === undefined ? {} : { composition: options.composition }),
+    });
 
     return openClientWithRetry(
       endpoint,

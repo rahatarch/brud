@@ -11,7 +11,7 @@ source: src/index.ts
 
 - **Node.js `>=22`**
 - **BrudOS runtime:** `@brud/kernel`, `@brud/daemon`, and `@brud/protocol` (`^0.1.0`, installed automatically as dependencies of `@brud/mcp`).
-- For daemon-backed stdio usage (`brud-mcp`): a configured BrudOS home directory containing `daemon.json` (or a running `brud-daemon`).
+- For daemon-backed stdio usage (`brud-mcp`): a BrudOS app with `brud.config.json` in the project root, an operator config at `<home>/daemon.json`, or an already running `brud-daemon`. The bridge starts the daemon on demand when a composition is available, so a separate daemon terminal is optional.
 
 ## Installation
 

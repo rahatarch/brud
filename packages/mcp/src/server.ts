@@ -6,6 +6,7 @@ import {
   type ServerContext,
 } from '@modelcontextprotocol/server';
 import { serveStdio, type StdioServerHandle } from '@modelcontextprotocol/server/stdio';
+import { resolve } from 'node:path';
 import * as z from 'zod/v4';
 import type { BrudKernel } from '@brud/kernel';
 import type { BrudMcpConfig } from './config.js';
@@ -389,7 +390,7 @@ export async function startStdioMcpBridge(options: BrudMcpServerOptions): Promis
   readonly executor: KernelExecutor;
 }> {
   const logger = options.logger ?? new McpLogger();
-  const home = options.home ?? options.config.home ?? `${process.cwd()}/.brud`;
+  const home = options.home ?? options.config.home ?? resolve(process.cwd(), '.brud');
   const panel = options.panel ?? await acquireSharedPanel({ home, logger });
   const executor = options.executor ?? await createDaemonExecutor({
     home,
