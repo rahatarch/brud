@@ -598,4 +598,79 @@ describe('brud connect', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('connect dsh (and deepseek alias) writes YAML plugin list to harness.yaml, preserves existing items, backs up existing config, and resolves global path', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'brud-connect-dsh-'));
+    const brudHome = join(dir, '.brud');
+    mkdirSync(brudHome, { recursive: true });
+    writeFileSync(join(dir, 'brud.config.json'), '{}\n');
+    writeFileSync(join(dir, 'brud.mcp.json'), JSON.stringify({ name: 'dsh-app' }));
+
+    const harnessYamlPath = join(dir, 'harness.yaml');
+    writeFileSync(
+      harnessYamlPath,
+      [
+        '# DeepSeek Harness plugins',
+        '- id: existing-plugin',
+        '  name: "@deepseek-ai/some-plugin"',
+        '  config:',
+        '    enabled: true',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+
+    let stdout = '';
+    let stderr = '';
+    const io = {
+      cwd: dir,
+      out: (s: string) => { stdout += s; },
+      err: (s: string) => { stderr += s; },
+      in: process.stdin,
+      isTty: false,
+    };
+
+    try {
+      // 1. connect dsh writes stdio entry to ./harness.yaml while preserving comments and existing items
+      const code1 = await main(
+        ['connect', 'dsh', '--home', brudHome, '--json'],
+        io as never,
+      );
+      assert.equal(code1, EXIT.ok, stderr);
+      assert.equal(JSON.parse(stdout.trim()).configPath, harnessYamlPath);
+
+      const yaml1 = readFileSync(harnessYamlPath, 'utf8');
+      assert.match(yaml1, /# DeepSeek Harness plugins/);
+      assert.match(yaml1, /- id: existing-plugin/);
+      assert.match(yaml1, /- id: "mcp-dsh-app"/);
+      assert.match(yaml1, /name: '@deepseek-ai\/dsh-mcp-client'/);
+      assert.match(yaml1, /transport: stdio/);
+      assert.match(yaml1, /command: "npx"/);
+      assert.match(yaml1, /- "dsh"/);
+
+      // 2. connect deepseek alias updates existing mcp-dsh-app entry to streamable-http and creates .bak backup
+      stdout = '';
+      const code2 = await main(
+        ['connect', 'deepseek', '--url', 'http://127.0.0.1:4321/mcp', '--home', brudHome, '--json'],
+        io as never,
+      );
+      assert.equal(code2, EXIT.ok, stderr);
+
+      const backups = readdirSync(dir).filter((f) => f.startsWith('harness.yaml.') && f.endsWith('.bak'));
+      assert.equal(backups.length, 2, `Expected 2 timestamped backups, got ${backups.join(', ')}`);
+
+      const yaml2 = readFileSync(harnessYamlPath, 'utf8');
+      assert.match(yaml2, /- id: existing-plugin/);
+      assert.match(yaml2, /transport: streamable-http/);
+      assert.match(yaml2, /url: "http:\/\/127\.0\.0\.1:4321\/mcp"/);
+      assert.match(yaml2, /Authorization: "Bearer \$\{env:BRUD_MCP_TOKEN\}"/);
+      assert.equal(yaml2.match(/- id: "mcp-dsh-app"/g)?.length, 1, 'Existing mcp-dsh-app entry should be updated in place');
+
+      // 3. Global path resolution
+      assert.equal(resolveClientConfigPath('dsh', 'linux', '/home/alice', dir, true), join('/home/alice', '.dsh', 'config.yaml'));
+      assert.equal(resolveClientConfigPath('deepseek', 'win32', 'C:\\Users\\alice', dir, true), join('C:\\Users\\alice', '.dsh', 'config.yaml'));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

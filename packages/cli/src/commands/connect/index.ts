@@ -7,6 +7,7 @@ import type { Io } from '../../core/io.js';
 import { readOwnPackage } from '../../core/project.js';
 import type { Style } from '../../core/report.js';
 import { mergeHermesMcpServer, readHermesMcpServers, type HermesServerEntry } from './hermesYaml.js';
+import { mergeDshMcpEntry, readDshMcpEntries, type DshMcpEntry } from './dshYaml.js';
 
 export const CONNECT_FLAGS: FlagSpec = {
   boolean: ['help', 'json', 'global'],
@@ -79,7 +80,7 @@ export function resolveStdioCommand(
   return npxFallbackCommand();
 }
 
-type SupportedClient = 'claude' | 'claude-code' | 'cursor' | 'windsurf' | 'antigravity' | 'kilo' | 'hermes' | 'zed';
+type SupportedClient = 'claude' | 'claude-code' | 'cursor' | 'windsurf' | 'antigravity' | 'kilo' | 'hermes' | 'zed' | 'dsh' | 'deepseek';
 
 export function resolveClientConfigPath(
   client: SupportedClient,
@@ -88,6 +89,22 @@ export function resolveClientConfigPath(
   cwd = process.cwd(),
   isGlobal = false,
 ): string {
+  if (client === 'dsh' || client === 'deepseek') {
+    if (isGlobal) {
+      const xdgPath = join(homeDir, '.config', 'dsh', 'harness.yaml');
+      if (existsSync(xdgPath)) {
+        return xdgPath;
+      }
+      return join(homeDir, '.dsh', 'config.yaml');
+    }
+    for (const candidate of ['harness.yaml', 'dsh.yaml', 'config.yaml']) {
+      const p = join(cwd, candidate);
+      if (existsSync(p)) {
+        return p;
+      }
+    }
+    return join(cwd, 'harness.yaml');
+  }
   if (client === 'zed') {
     if (!isGlobal) {
       return join(cwd, '.zed', 'settings.json');
@@ -260,14 +277,16 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
     && clientRaw !== 'kilo'
     && clientRaw !== 'hermes'
     && clientRaw !== 'zed'
+    && clientRaw !== 'dsh'
+    && clientRaw !== 'deepseek'
   ) {
     throw new UsageError(
-      'Usage: brud connect <claude|claude-code|cursor|windsurf|antigravity|kilo|hermes|zed> [--global] [--home <dir>] [--url <http://127.0.0.1:port/mcp>] [--token-file <path>] [--name <serverName>]',
+      'Usage: brud connect <claude|claude-code|cursor|windsurf|antigravity|kilo|hermes|zed|dsh> [--global] [--home <dir>] [--url <http://127.0.0.1:port/mcp>] [--token-file <path>] [--name <serverName>]',
     );
   }
 
   const cwd = io.cwd ?? process.cwd();
-  const client: SupportedClient = clientRaw;
+  const client: SupportedClient = clientRaw === 'deepseek' ? 'dsh' : clientRaw;
   const httpUrl = flagText(args, 'url');
   const tokenFile = flagText(args, 'token-file');
   const explicitHome = flagText(args, 'home');
@@ -315,6 +334,82 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
   mkdirSync(dirname(targetPath), { recursive: true });
 
   const resolvedTokenFile = tokenFile ? resolve(cwd, tokenFile) : join(brudHome, 'mcp-http.token');
+
+  if (client === 'dsh') {
+    const rawYaml = existsSync(targetPath) ? readFileSync(targetPath, 'utf8') : '';
+    const existingEntries = readDshMcpEntries(rawYaml);
+    const targetId = `mcp-${serverName}`;
+    const existingTarget = existingEntries.get(targetId);
+    if (existingTarget && !entryMatchesApp(existingTarget, brudHome, httpUrl)) {
+      throw new CommandError(
+        'CONNECT_CONFLICT',
+        `MCP server "${targetId}" already exists in ${targetPath} and points to a different app. Re-run with --name <other> to avoid overwriting it.`,
+      );
+    }
+
+    let dshBackup: string | undefined;
+    if (existsSync(targetPath)) {
+      dshBackup = createTimestampedBackup(targetPath);
+    }
+
+    const oldBrudEntry = existingEntries.get('mcp-brud');
+    const removeOldBrud = serverName !== 'brud' && oldBrudEntry && entryMatchesApp(oldBrudEntry, brudHome, httpUrl)
+      ? 'mcp-brud'
+      : undefined;
+
+    const dshEntry: DshMcpEntry = httpUrl
+      ? {
+          serverName,
+          transport: 'streamable-http',
+          url: httpUrl,
+          headers: { Authorization: 'Bearer ${env:BRUD_MCP_TOKEN}' },
+        }
+      : (() => {
+          const stdioCmd = resolveStdioCommand(cwd);
+          return {
+            serverName,
+            transport: 'stdio',
+            command: stdioCmd.command,
+            args: [
+              ...stdioCmd.prefixArgs,
+              'mcp',
+              ...(resolvedConfig ? ['--config', resolvedConfig] : []),
+              '--home',
+              brudHome,
+              '--client',
+              client,
+            ],
+            env: {},
+          };
+        })();
+
+    const updatedYaml = mergeDshMcpEntry(rawYaml, dshEntry, removeOldBrud);
+    writeFileSync(targetPath, updatedYaml, 'utf8');
+
+    if (flagOn(args, 'json')) {
+      io.out(
+        `${JSON.stringify({
+          ok: true,
+          client,
+          mode: httpUrl ? 'http' : 'stdio',
+          serverName,
+          configPath: targetPath,
+          ...(httpUrl ? { url: httpUrl, envVar: 'BRUD_MCP_TOKEN', tokenFile: resolvedTokenFile } : {}),
+          ...(dshBackup ? { backupPath: dshBackup } : {}),
+        })}\n`,
+      );
+    } else {
+      const modeLabel = httpUrl ? 'http' : 'stdio';
+      io.out(`Connected ${client} to BrudOS MCP (${serverName}, ${modeLabel}).\nConfig: ${targetPath}\n`);
+      if (httpUrl) {
+        io.out(`Set BRUD_MCP_TOKEN from ${resolvedTokenFile} in your shell or ${client} environment, then restart ${client}.\n`);
+      }
+      if (dshBackup) {
+        io.out(`Backup: ${dshBackup}\n`);
+      }
+    }
+    return 0;
+  }
 
   if (client === 'hermes') {
     const rawYaml = existsSync(targetPath) ? readFileSync(targetPath, 'utf8') : '';
