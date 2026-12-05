@@ -78,7 +78,7 @@ export function resolveStdioCommand(
   return npxFallbackCommand();
 }
 
-type SupportedClient = 'claude' | 'claude-code' | 'cursor' | 'windsurf' | 'antigravity';
+type SupportedClient = 'claude' | 'claude-code' | 'cursor' | 'windsurf' | 'antigravity' | 'kilo';
 
 export function resolveClientConfigPath(
   client: SupportedClient,
@@ -87,6 +87,21 @@ export function resolveClientConfigPath(
   cwd = process.cwd(),
   isGlobal = false,
 ): string {
+  if (client === 'kilo') {
+    if (isGlobal) {
+      if (platform === 'win32') {
+        return join(process.env.APPDATA ?? join(homeDir, '.config'), 'kilo', 'kilo.json');
+      }
+      return join(process.env.XDG_CONFIG_HOME ?? join(homeDir, '.config'), 'kilo', 'kilo.json');
+    }
+    if (existsSync(join(cwd, 'kilo.json'))) {
+      return join(cwd, 'kilo.json');
+    }
+    if (existsSync(join(cwd, 'kilo.jsonc'))) {
+      return join(cwd, 'kilo.jsonc');
+    }
+    return join(cwd, '.kilo', 'kilo.json');
+  }
   if (client === 'antigravity') {
     return isGlobal
       ? join(homeDir, '.gemini', 'config', 'mcp_config.json')
@@ -143,6 +158,14 @@ function buildHttpEntry(
       headers: { Authorization: authValue },
     };
   }
+  if (client === 'kilo') {
+    return {
+      type: 'remote',
+      url,
+      headers: { Authorization: authValue },
+      enabled: true,
+    };
+  }
   return {
     serverUrl: url,
     headers: { Authorization: authValue },
@@ -170,12 +193,17 @@ function entryMatchesApp(entry: unknown, brudHome: string, httpUrl?: string): bo
     return false;
   }
   const obj = entry as Record<string, unknown>;
-  if (Array.isArray(obj.args)) {
-    const existingHome = readFlagValueFromArgs(obj.args, '--home');
+  const argList = Array.isArray(obj.args)
+    ? obj.args
+    : Array.isArray(obj.command)
+      ? obj.command
+      : undefined;
+  if (argList) {
+    const existingHome = readFlagValueFromArgs(argList, '--home');
     if (existingHome) {
       return resolve(existingHome) === resolve(brudHome);
     }
-    const existingArgUrl = readFlagValueFromArgs(obj.args, '--url');
+    const existingArgUrl = readFlagValueFromArgs(argList, '--url');
     if (existingArgUrl && httpUrl) {
       return existingArgUrl === httpUrl;
     }
@@ -200,9 +228,10 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
     && clientRaw !== 'cursor'
     && clientRaw !== 'windsurf'
     && clientRaw !== 'antigravity'
+    && clientRaw !== 'kilo'
   ) {
     throw new UsageError(
-      'Usage: brud connect <claude|claude-code|cursor|windsurf|antigravity> [--global] [--home <dir>] [--url <http://127.0.0.1:port/mcp>] [--token-file <path>] [--name <serverName>]',
+      'Usage: brud connect <claude|claude-code|cursor|windsurf|antigravity|kilo> [--global] [--home <dir>] [--url <http://127.0.0.1:port/mcp>] [--token-file <path>] [--name <serverName>]',
     );
   }
 
@@ -263,12 +292,13 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
     }
   }
 
+  const serversKey = client === 'kilo' ? 'mcp' : 'mcpServers';
   const mcpServers = (
-    typeof existing.mcpServers === 'object'
-    && existing.mcpServers !== null
-    && !Array.isArray(existing.mcpServers)
+    typeof existing[serversKey] === 'object'
+    && existing[serversKey] !== null
+    && !Array.isArray(existing[serversKey])
   )
-    ? { ...(existing.mcpServers as Record<string, unknown>) }
+    ? { ...(existing[serversKey] as Record<string, unknown>) }
     : {};
 
   if (serverName in mcpServers && !entryMatchesApp(mcpServers[serverName], brudHome, httpUrl)) {
@@ -304,6 +334,22 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
     };
   } else if (httpUrl) {
     mcpServers[serverName] = buildHttpEntry(client as Exclude<SupportedClient, 'claude'>, httpUrl);
+  } else if (client === 'kilo') {
+    const stdioCmd = resolveStdioCommand(cwd);
+    mcpServers[serverName] = {
+      type: 'local',
+      command: [
+        stdioCmd.command,
+        ...stdioCmd.prefixArgs,
+        'mcp',
+        ...(resolvedConfig ? ['--config', resolvedConfig] : []),
+        '--home',
+        brudHome,
+        '--client',
+        client,
+      ],
+      enabled: true,
+    };
   } else {
     const stdioCmd = resolveStdioCommand(cwd);
     mcpServers[serverName] = {
@@ -320,7 +366,7 @@ export async function runConnect(io: Io, _style: Style, args: ParsedArgs): Promi
     };
   }
 
-  const next = { ...existing, mcpServers };
+  const next = { ...existing, [serversKey]: mcpServers };
   writeFileSync(targetPath, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
 
   if (flagOn(args, 'json')) {

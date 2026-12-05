@@ -356,4 +356,82 @@ describe('brud connect', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('connect kilo writes ./.kilo/kilo.json or ./kilo.json with local/remote mcp entries, backs up existing config, and resolves global path', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'brud-connect-kilo-'));
+    const brudHome = join(dir, '.brud');
+    mkdirSync(brudHome, { recursive: true });
+    writeFileSync(join(dir, 'brud.config.json'), '{}\n');
+    writeFileSync(join(dir, 'brud.mcp.json'), JSON.stringify({ name: 'kilo-app' }));
+
+    const defaultKiloCfg = join(dir, '.kilo', 'kilo.json');
+    let stdout = '';
+    let stderr = '';
+    const io = {
+      cwd: dir,
+      out: (s: string) => { stdout += s; },
+      err: (s: string) => { stderr += s; },
+      in: process.stdin,
+      isTty: false,
+    };
+
+    try {
+      // 1. Default workspace write creates ./.kilo/kilo.json with local flattened command
+      const code1 = await main(
+        ['connect', 'kilo', '--home', brudHome, '--json'],
+        io as never,
+      );
+      assert.equal(code1, EXIT.ok, stderr);
+
+      const parsed1 = JSON.parse(readFileSync(defaultKiloCfg, 'utf8')) as {
+        mcp: Record<string, { type: string; command: string[]; enabled: boolean }>;
+      };
+      assert.equal(parsed1.mcp['kilo-app']?.type, 'local');
+      assert.equal(parsed1.mcp['kilo-app']?.enabled, true);
+      assert.equal(parsed1.mcp['kilo-app']?.command[0], 'npx');
+      assert.ok(parsed1.mcp['kilo-app']?.command.includes('kilo'));
+      assert.equal(JSON.parse(stdout.trim()).configPath, defaultKiloCfg);
+
+      // 2. Existing ./kilo.json takes precedence, creates .bak backup, preserves existing mcp entries, and supports remote HTTP
+      const rootKiloCfg = join(dir, 'kilo.json');
+      writeFileSync(rootKiloCfg, JSON.stringify({
+        mcp: { existing: { type: 'local', command: ['echo', 'ok'], enabled: true } },
+      }, null, 2));
+
+      stdout = '';
+      const code2 = await main(
+        ['connect', 'kilo', '--url', 'http://127.0.0.1:4321/mcp', '--home', brudHome, '--json'],
+        io as never,
+      );
+      assert.equal(code2, EXIT.ok, stderr);
+
+      const backups = readdirSync(dir).filter((f) => f.startsWith('kilo.json.') && f.endsWith('.bak'));
+      assert.equal(backups.length, 1, `Expected 1 timestamped backup, got ${backups.join(', ')}`);
+
+      const parsed2 = JSON.parse(readFileSync(rootKiloCfg, 'utf8')) as {
+        mcp: Record<string, { type: string; url?: string; headers?: { Authorization: string }; enabled: boolean }>;
+      };
+      assert.ok(parsed2.mcp.existing, 'Existing mcp entry must be preserved');
+      assert.equal(parsed2.mcp['kilo-app']?.type, 'remote');
+      assert.equal(parsed2.mcp['kilo-app']?.url, 'http://127.0.0.1:4321/mcp');
+      assert.equal(parsed2.mcp['kilo-app']?.headers?.Authorization, 'Bearer ${env:BRUD_MCP_TOKEN}');
+      assert.equal(parsed2.mcp['kilo-app']?.enabled, true);
+
+      // 3. Global path resolution across platforms
+      const prevXdg = process.env.XDG_CONFIG_HOME;
+      const prevAppData = process.env.APPDATA;
+      delete process.env.XDG_CONFIG_HOME;
+      delete process.env.APPDATA;
+      try {
+        assert.equal(resolveClientConfigPath('kilo', 'linux', '/home/alice', dir, true), join('/home/alice', '.config', 'kilo', 'kilo.json'));
+        assert.equal(resolveClientConfigPath('kilo', 'darwin', '/Users/alice', dir, true), join('/Users/alice', '.config', 'kilo', 'kilo.json'));
+        assert.equal(resolveClientConfigPath('kilo', 'win32', 'C:\\Users\\alice', dir, true), join('C:\\Users\\alice', '.config', 'kilo', 'kilo.json'));
+      } finally {
+        if (prevXdg !== undefined) process.env.XDG_CONFIG_HOME = prevXdg;
+        if (prevAppData !== undefined) process.env.APPDATA = prevAppData;
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
