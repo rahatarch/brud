@@ -38,7 +38,7 @@ source: src/index.ts
    const config = loadMcpConfig(process.cwd());
    // Compare against kernel.kinds() output
    ```
-   Or connect your MCP client (`npx @brud/cli connect claude`, `claude-code`, `cursor`, `windsurf`, `antigravity`, `kilo`, `hermes`, `zed`, or `dsh`) and inspect `tools/list`.
+   Or connect your MCP client (`npx @brud/cli connect claude`, `claude-code`, `cursor`, `windsurf`, `antigravity`, `kilo`, `hermes`, `zed`, `dsh`, or `cline`) and inspect `tools/list`.
 
 ## Runtime Decision Tree for Agents
 
