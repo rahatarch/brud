@@ -18,6 +18,7 @@
   },
   "files": [
     "dist",
+    "docs",
     "templates",
     "runtime/quickjs.wasm"
   ],

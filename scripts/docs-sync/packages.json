@@ -2,7 +2,8 @@
   "adopted": [
     "@brud/db",
     "@brud/workspace",
-    "@brud/mcp"
+    "@brud/mcp",
+    "@brud/cli"
   ],
   "packages": {
     "@brud/db": {
@@ -16,6 +17,10 @@
     "@brud/mcp": {
       "source": "packages/mcp/docs",
       "target": "docs-next/10-mcp"
+    },
+    "@brud/cli": {
+      "source": "packages/cli/docs",
+      "target": "docs-next/04-cli"
     }
   }
 }
