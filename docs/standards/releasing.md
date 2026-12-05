@@ -27,7 +27,7 @@ That is all a human does: write the notes, run two commands, click Approve. Ever
 | `npm run release:prepare -- <version>` | Checks the tree is clean and the notes exist, then bumps root `package.json`, the four core packages, `crates/brud-sdk/Cargo.toml`, `crates/brud-daemon-client/Cargo.toml`, every internal `^` range, the SDK contract constants and `package-lock.json`, re-checks everything, and commits `release: v<version>`. If the bump leaves the tree inconsistent it reverts itself. Add `--dry-run` to only check. | Commits locally |
 | `npm run release:tag -- <version> [--push] [--sign]` | Checks HEAD equals `origin/main`, the tree is clean, versions and notes are valid and the tag does not exist yet, then creates the annotated tag `v<version>`. With `--push` it pushes the tag, which starts the workflow. | Creates (and pushes) the tag |
 | `npm run test:release` | Tests for the release scripts, including a full prepare-then-tag run in a throwaway git repo. | No |
-| `npm run release:pack` | Packs the four tarballs into `dist-release/` with `SHA256SUMS` and `release-manifest.json`, and checks their contents. Useful locally; CI runs it itself. | Writes `dist-release/` |
+| `npm run release:pack` | Packs the four npm tarballs and the two Rust `.crate` archives into `dist-release/`, writes `SHA256SUMS` and `release-manifest.json` with each archive's SHA-256 and SRI SHA-512 integrity, and checks their contents. Useful locally; CI runs it itself. | Writes `dist-release/` |
 
 `scripts/release/smoke.mjs`, `publish.mjs` and `body.mjs` are run by the workflow. You normally never call them, but `node scripts/release/smoke.mjs --dir dist-release` is a good local check of a packed release.
 
@@ -38,19 +38,19 @@ That is all a human does: write the notes, run two commands, click Approve. Ever
 | Job | What it does | Publishes anything? |
 |:--|:--|:--|
 | **Verify the release** | Tag name is a version; tag is annotated, points at the checked-out commit and is on `main`; all versions, ranges and the lockfile agree; notes are valid; no published GitHub Release already exists for the tag; works out whether the packages are already on npm. | No |
-| **Build, test and pack** | `npm ci`, build, kernel/SDK/daemon/CLI tests, `brud-sdk` and `brud-daemon-client` `cargo test` + `clippy` + `wasm32` build + `cargo publish --dry-run`, boundary and lint checks, then `npm pack` once. Attests build provenance. Uploads the tarballs as an artifact. | No |
+| **Build, test and pack** | `npm ci`, build, kernel/SDK/daemon/CLI tests, `brud-sdk` and `brud-daemon-client` `cargo test` + `clippy` + `wasm32` build + `cargo publish --dry-run`, boundary and lint checks, then packs the npm tarballs and `cargo package` Rust `.crate` archives once. Attests build provenance for both. Uploads all archives as an artifact. | No |
 | **Smoke test** (Linux, macOS, Windows; Node 22 and 24) | Installs the packed tarballs into an empty project and boots them: versions, every cage binary against its pinned digest, scaffold a project, run its tests, `brud doctor`, `brud check`, `brud call`, and a call through a real daemon. | No |
 | **Publish to npm and crates.io** | Waits for a human to approve (the `release` environment). Then publishes the same tarballs in dependency order with provenance, no stored token, and publishes `brud-sdk` and `brud-daemon-client` to crates.io using `CARGO_REGISTRY_TOKEN`. | **Yes** |
 | **Install from the registry** | Installs `@brud/*@<version>` from npm into an empty project and boots it again (retries for up to 4 minutes while the registry catches up). | No |
-| **Create the GitHub Release** | Builds the body (your notes plus generated Packages and Verification), creates a draft release, attaches the tarballs, `SHA256SUMS` and `release-manifest.json`, checks the asset count, then publishes it. | Release page |
+| **Create the GitHub Release** | Builds the body (your notes plus generated Packages and Verification), creates a draft release, attaches the four tarballs, the two `.crate` archives, `SHA256SUMS` and `release-manifest.json`, asserts the eight expected assets, then publishes it. | Release page |
 
 Key guarantees:
 
-- **The tarballs tested are the tarballs published.** They are packed once and never rebuilt.
+- **The archives tested are the archives published.** Tarballs and crate archives are packed once and never rebuilt.
 - **Never overwritten.** A version already on npm with identical bytes is skipped; with different bytes the run stops.
 - **A prerelease never becomes `latest`.** Versions such as `1.0.0-beta.1` publish under the `next` dist-tag and are flagged Pre-release.
 - **The GitHub Release comes last**, so it only describes what is live.
-- **Adopt mode.** If all four packages are already on npm (for example `0.0.1`, which was published by hand), the workflow fetches the registry tarballs instead of publishing. It still smoke-tests them, waits for approval, and creates the release.
+- **Adopt mode.** If all four packages are already on npm (for example `0.0.1`, which was published by hand), the workflow fetches the registry tarballs and the published `.crate` archives from crates.io instead of publishing. It still verifies their integrity, smoke-tests the tarballs, waits for approval, and creates the release.
 
 ## 4. Release notes
 
@@ -155,12 +155,13 @@ npm run release:tag -- <version> --push
 ## 7. Verifying a release (for users)
 
 ```bash
-sha256sum -c SHA256SUMS                          # attached tarballs match the checksums
+sha256sum -c SHA256SUMS                          # attached npm tarballs and Rust crate archives match the checksums
 gh attestation verify brud-kernel-<v>.tgz --repo rahatarch/brud   # built by the release workflow
+gh attestation verify brud-sdk-<v>.crate --repo rahatarch/brud    # built by the release workflow
 npm audit signatures                             # after install: npm provenance and signatures
 ```
 
-Build attestations exist for versions built by the workflow; a release that adopted already-published packages has none for those tarballs.
+Build attestations exist for versions built by the workflow; a release that adopted already-published packages has none for those tarballs and crate archives.
 
 ## 8. Known limits
 

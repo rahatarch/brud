@@ -57,7 +57,7 @@ test('the body appends Packages and Verification and a compare link', () => {
   });
   assert.match(body, /## Packages/);
   assert.match(body, /\| `@brud\/kernel` \| 0\.0\.2 \|/);
-  assert.match(body, /\| `brud-sdk` \| 0\.0\.2 \| `sha512-B+\.\.\.`/);
+  assert.match(body, /\| \[`brud-sdk`\]\(https:\/\/crates\.io\/crates\/brud-sdk\/0\.0\.2\) \| 0\.0\.2 \| `sha512-B+\.\.\.` \|/);
   assert.match(body, /Requires Node\.js >=22\./);
   assert.match(body, /## Verification/);
   assert.match(body, /abc123/);
@@ -68,6 +68,34 @@ test('the body appends Packages and Verification and a compare link', () => {
 test('with no previous tag the body links the commit history', () => {
   const body = buildBody({ notes: good, packages: [], commit: 'x', tag: 'v0.0.1', repo: 'o/r' });
   assert.match(body, /commits\/v0\.0\.1/);
+});
+
+test('crate rows link the name to crates.io and show the SRI sha512 hash', () => {
+  const integrity = `sha512-${'C'.repeat(88)}`;
+  const body = buildBody({
+    notes: good,
+    packages: [],
+    crates: [{ name: 'brud-daemon-client', version: '0.0.2', integrity }],
+    commit: 'abc123', tag: 'v0.0.2', repo: 'o/r',
+  });
+  assert.match(body, /\| \[`brud-daemon-client`\]\(https:\/\/crates\.io\/crates\/brud-daemon-client\/0\.0\.2\) \| 0\.0\.2 \| `sha512-C+\.\.\.` \|/);
+  const crateRow = body.split('\n').find((line) => line.includes('brud-daemon-client'));
+  assert.ok(crateRow);
+  const integrityCell = crateRow.split('|')[3] ?? '';
+  assert.doesNotMatch(integrityCell, /https:\/\/crates\.io/);
+  assert.match(integrityCell, /`sha512-C+\.\.\.`/);
+});
+
+test('a crate without integrity fails instead of rendering a URL in the integrity column', () => {
+  assert.throws(
+    () => buildBody({
+      notes: good,
+      packages: [],
+      crates: [{ name: 'brud-sdk', version: '0.0.2' }],
+      commit: 'abc', tag: 'v0.0.2', repo: 'o/r',
+    }),
+    /missing SHA-512 integrity/,
+  );
 });
 
 test('assembleNotes supports custom summary and falls back when empty or omitted', () => {

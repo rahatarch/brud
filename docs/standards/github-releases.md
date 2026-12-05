@@ -26,8 +26,9 @@ It follows what established projects do: [Semantic Versioning](https://semver.or
 **Required**
 - **Notes** (section 4) in the release body.
 - **Tarballs:** the exact `.tgz` files that were published to npm, one per package.
-- **`SHA256SUMS`:** SHA-256 of every attached file (Node.js ships the same).
-- **`release-manifest.json`:** package names, versions, sizes and integrity hashes.
+- **Crate archives:** the `.crate` file for each Rust crate (`brud-sdk`, `brud-daemon-client`), matching the version published to crates.io.
+- **`SHA256SUMS`:** SHA-256 of every attached file, covering both npm tarballs and Rust crate archives (Node.js ships the same).
+- **`release-manifest.json`:** package and crate names, versions, sizes and integrity hashes.
 - **Tag** on the release commit.
 
 **Optional, add when available**
@@ -51,6 +52,8 @@ Only when it applies: **Breaking changes** (any change that needs user action, w
 
 The pipeline adds: a **Packages** table (versions and integrity hashes), the Node.js requirement, **Verification** (release commit, workflow run, how to check the checksums and provenance), and the Full Changelog compare link.
 
+When Rust crates ship, the generated Packages section also contains a **Crates** table. The crate name links to `https://crates.io/crates/<crate>/<version>`, and the `Integrity (sha512)` column shows the archive's real SRI SHA-512 hash (`sha512-<base64>`). It never renders a crates.io URL in that column.
+
 Writing rules:
 
 - One line per change, past tense, starting with the component in bold: `**kernel:** Rejected ...`. End with the PR or commit link.
@@ -67,7 +70,15 @@ The release is automated. See [`releasing.md`](releasing.md) for the exact steps
 - A bad release is never deleted or retagged. Publish the next version, add a warning line at the top of the bad release pointing to it, and `npm deprecate` the broken versions.
 - A security fix goes through a private advisory first; the notes link it once public.
 
-## 7. Template
+## 7. Verifying a release
+
+```bash
+sha256sum -c SHA256SUMS
+```
+
+The same command verifies the npm `.tgz` tarballs and the Rust `.crate` archives, because `SHA256SUMS` lists both. `release-manifest.json` records each archive's SHA-256 and SRI SHA-512 integrity for tooling.
+
+## 8. Template
 
 ````markdown
 # BrudOS <version>

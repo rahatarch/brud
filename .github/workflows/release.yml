@@ -124,7 +124,9 @@ jobs:
         if: needs.verify.outputs.adopt != 'true'
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: dist-release/*.tgz
+          subject-path: |
+            dist-release/*.tgz
+            dist-release/*.crate
       - uses: actions/upload-artifact@v4
         with:
           name: release-tarballs
@@ -263,10 +265,15 @@ jobs:
           flags=(--verify-tag --draft --title "BrudOS $VERSION" --notes-file release-body.md)
           if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); else flags+=(--latest); fi
           shopt -s nullglob
-          assets=(dist-release/*.tgz dist-release/*.crate dist-release/SHA256SUMS dist-release/release-manifest.json)
+          tgz=(dist-release/*.tgz)
+          crates=(dist-release/*.crate)
+          assets=("${tgz[@]}" "${crates[@]}" dist-release/SHA256SUMS dist-release/release-manifest.json)
+          expected=8
+          [ "${#tgz[@]}" -eq 4 ] || { echo "::error::expected 4 npm tarballs, found ${#tgz[@]}"; exit 1; }
+          [ "${#crates[@]}" -eq 2 ] || { echo "::error::expected 2 crate archives, found ${#crates[@]}"; exit 1; }
+          [ "${#assets[@]}" -eq "$expected" ] || { echo "::error::expected $expected assets, found ${#assets[@]}"; exit 1; }
           gh release create "$TAG" "${flags[@]}" "${assets[@]}"
-          want=${#assets[@]}
           have=$(gh release view "$TAG" --json assets --jq '.assets | length')
-          [ "$have" = "$want" ] || { echo "::error::expected $want assets, found $have"; exit 1; }
+          [ "$have" = "$expected" ] || { echo "::error::expected $expected assets attached, found $have"; exit 1; }
           gh release edit "$TAG" --draft=false
           echo "Released $TAG: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
