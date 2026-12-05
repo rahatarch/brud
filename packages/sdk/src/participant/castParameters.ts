@@ -29,9 +29,15 @@ function castNumber(key: string, value: unknown, integerOnly: boolean): number {
 }
 
 function castBoolean(key: string, value: unknown): boolean {
-  if (typeof value === 'boolean') return value;
-  if (value === 'true' || value === '1') return true;
-  if (value === 'false' || value === '0') return false;
+  if (typeof value === 'boolean') {
+    return value;
+  }
+  if (value === 'true' || value === '1') {
+    return true;
+  }
+  if (value === 'false' || value === '0') {
+    return false;
+  }
   throw new SdkError('SDK_PARAMETER_INVALID', `Parameter "${key}" must be a valid boolean`);
 }
 
@@ -55,10 +61,18 @@ function castStructured(key: string, value: unknown, expected: 'object' | 'array
 }
 
 function castParameterValue(key: string, value: unknown, schemaType: string): unknown {
-  if (schemaType === 'number') return castNumber(key, value, false);
-  if (schemaType === 'integer') return castNumber(key, value, true);
-  if (schemaType === 'boolean') return castBoolean(key, value);
-  if (schemaType === 'object' || schemaType === 'array') return castStructured(key, value, schemaType);
+  if (schemaType === 'number') {
+    return castNumber(key, value, false);
+  }
+  if (schemaType === 'integer') {
+    return castNumber(key, value, true);
+  }
+  if (schemaType === 'boolean') {
+    return castBoolean(key, value);
+  }
+  if (schemaType === 'object' || schemaType === 'array') {
+    return castStructured(key, value, schemaType);
+  }
   return value;
 }
 
