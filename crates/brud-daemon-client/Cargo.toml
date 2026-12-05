@@ -1,6 +1,6 @@
 [package]
 name = "brud-daemon-client"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 license = "Apache-2.0"
 description = "Rust client for connecting to and calling BrudOS daemon instances over Noise-encrypted local sockets"
