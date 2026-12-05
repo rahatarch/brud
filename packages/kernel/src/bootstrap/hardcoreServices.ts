@@ -56,9 +56,9 @@ const ROUTER_BUILT_HASH =
  * a kernel build replaces.
  */
 const WASM_CAGE_SOURCE_HASH =
-  '30e9483448bc6adfeb77b8fabbc6922dcbb839cea493ee44280861520729a511';
+  '81f973f63f707eba59b926ab71836bc670b6e011c5c50e8d0181977a9de3954b';
 const WASM_CAGE_BUILT_HASH =
-  '8fc3f3afac78141236f62db4c8074f3a48a032e7966b4a505877c258c630f247';
+  '4448ee9fafa305a24f8ce28f00f20540213af6d9604e891ee205c960ff5d5059';
 
 /**
  * Pinned digests of the events hardcore package.
