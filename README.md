@@ -22,7 +22,7 @@
 
 [Quick start](#quick-start) · [How it works](#your-app-already-knows-how-to-do-things-let-ai-do-them) · [Why BrudOS](#why-brudos) · [See it in action](#see-it-in-action) · [Ready-made features](#ready-made-features) · [Where it's going](#where-brudos-is-going) · [Discord](#builders-discord) · [FAQ](#faq) · [Docs](#documentation)
 
-<code>npm install @brud/kernel @brud/sdk @brud/mcp</code>
+<code>npm install @brud/kernel @brud/sdk @brud/mcp @brud/cli</code>
 
 </div>
 
@@ -72,11 +72,11 @@ You don't have to wire everything by hand. Paste one prompt into your AI coding 
 ```text
 Download and extract https://github.com/rahatarch/brud/releases/download/docs-latest/brud-docs.zip
 into a temporary folder. Read docs-next/10-mcp/for-agents.md and follow its guide.
-Install @brud/kernel, @brud/sdk, and @brud/mcp.
+Install @brud/kernel, @brud/sdk, @brud/mcp, and @brud/cli.
 Make [my feature, e.g. "creating ৳5,000 invoices and managing orders"] usable by an AI through BrudOS.
 Reuse my existing code—do not copy or rewrite it.
 Configure brud.mcp.json with safe risk rules (reads: allow, mutations: ask, deletes: block).
-Connect my client with `npx brud connect claude` (or cursor / windsurf).
+Connect my client with `npx @brud/cli connect claude` (or `cursor`, `windsurf`, `claude-code`).
 Then tell me in plain, everyday words:
 1. What the AI can now do freely.
 2. What will ask for my confirmation in chat.
@@ -89,10 +89,10 @@ Then tell me in plain, everyday words:
 ```text
 Download and extract https://github.com/rahatarch/brud/releases/download/docs-latest/brud-docs.zip
 into a temporary folder. Read AI-AGENT-GUIDE.md and docs-next/10-mcp/for-agents.md and follow their guides.
-Create a new Node.js 22+ project with @brud/kernel, @brud/sdk, and @brud/mcp and build
+Create a new Node.js 22+ project with @brud/kernel, @brud/sdk, @brud/mcp, and @brud/cli and build
 [my idea, e.g. "a local invoice manager where Claude can list customers, create ৳5,000 invoices with my approval, and never delete records"].
 Configure brud.mcp.json with safe risk rules (reads: allow, mutations: ask, deletes: block)
-and connect Claude or Cursor via `npx brud connect`.
+and connect Claude or Cursor via `npx @brud/cli connect claude` (or `cursor`, `windsurf`, `claude-code`).
 Show a live activity feed of every action the AI tried, marked allowed, pending, or blocked.
 Test it end to end, start the app, and give me the exact prompt to try it live.
 ```
