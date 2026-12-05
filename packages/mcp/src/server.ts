@@ -8,14 +8,13 @@ import {
 import { serveStdio, type StdioServerHandle } from '@modelcontextprotocol/server/stdio';
 import { resolve } from 'node:path';
 import * as z from 'zod/v4';
-import type { BrudKernel } from '@brud/kernel';
 import type { BrudMcpConfig } from './config.js';
 import {
   PRIVATE_REFUSAL_MESSAGE,
   createDaemonExecutor,
-  createEmbeddedKernelExecutor,
   type KernelExecutor,
 } from './daemonBridge.js';
+import { createEmbeddedKernelExecutor, type EmbeddedKernel } from './embedded.js';
 import { McpLogger } from './logger.js';
 import { mapKindsToMcpTools, type MappedMcpTool } from './mapper.js';
 import { acquireSharedPanel, type SharedPanelHandle } from './panelServer.js';
@@ -414,7 +413,7 @@ export async function startStdioMcpBridge(options: BrudMcpServerOptions): Promis
  * Embedded helper for single-process Node apps without `@brud/daemon`.
  */
 export async function serveMcp(
-  kernel: BrudKernel,
+  kernel: EmbeddedKernel,
   options: {
     readonly config: BrudMcpConfig;
     readonly capabilities?: readonly string[];

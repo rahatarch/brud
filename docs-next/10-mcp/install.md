@@ -10,13 +10,20 @@ source: src/index.ts
 ## Prerequisites
 
 - **Node.js `>=22`**
-- **BrudOS runtime:** `@brud/kernel`, `@brud/daemon`, and `@brud/protocol` (`^0.1.0`, installed automatically as dependencies of `@brud/mcp`).
+- **BrudOS daemon runtime:** `@brud/daemon` and `@brud/protocol` (`^0.1.1`, installed automatically as dependencies of `@brud/mcp`).
+- **Optional — embedded mode only:** `@brud/kernel` (`^0.1.1`) is an optional peer dependency. Install it only when you call `serveMcp` or `serveMcpHttp` to run the kernel in your own process. The stdio daemon bridge (`brud-mcp`) and the HTTP relay (`startStdioHttpRelay`) talk to `@brud/daemon` and require no kernel installation.
 - For daemon-backed stdio usage (`brud-mcp`): a BrudOS app with `brud.config.json` in the project root, an operator config at `<home>/daemon.json`, or an already running `brud-daemon`. The bridge starts the daemon on demand when a composition is available, so a separate daemon terminal is optional.
 
 ## Installation
 
 ```bash
 npm install @brud/mcp
+```
+
+Install the kernel peer only if your app embeds the kernel in-process:
+
+```bash
+npm install @brud/kernel
 ```
 
 ## Verify the Install

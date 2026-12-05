@@ -3,9 +3,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { createMcpHandler } from '@modelcontextprotocol/server';
-import type { BrudKernel } from '@brud/kernel';
 import { DEFAULT_MCP_CONFIG, loadMcpConfig, type BrudMcpConfig } from './config.js';
-import { createEmbeddedKernelExecutor } from './daemonBridge.js';
+import { createEmbeddedKernelExecutor, type EmbeddedKernel } from './embedded.js';
 import {
   hasBearerToken,
   isAllowedLocalhostHost,
@@ -118,10 +117,10 @@ async function writeWebResponse(webRes: Response, nodeRes: ServerResponse): Prom
 
 /**
  * Serves MCP over Streamable HTTP (`127.0.0.1` only) directly from an embedded
- * `BrudKernel` inside the host application's process.
+ * `EmbeddedKernel` inside the host application's process.
  */
 export async function serveMcpHttp(
-  kernel: BrudKernel,
+  kernel: EmbeddedKernel,
   options: ServeMcpHttpOptions = {},
 ): Promise<ServeMcpHttpHandle> {
   const config = resolveConfigOption(options.config);
