@@ -1,6 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { connectToDaemon, DaemonStartupTimeoutError, type DaemonClient } from '@brud/daemon';
+import { join, resolve } from 'node:path';
+import {
+  connectToDaemon,
+  DaemonNotRunningError,
+  DaemonStartupTimeoutError,
+  type DaemonClient,
+} from '@brud/daemon';
 import { ExposedApiRegistryToken, type BrudKernel } from '@brud/kernel';
 import type { KernelBootResult, KernelKindInfo, KernelKindsResult } from '@brud/protocol';
 
@@ -107,8 +112,11 @@ export function interpretRouteResult(routed: Record<string, unknown>): RouteCall
 
 /**
  * Connects to `@brud/daemon` strictly as tier `'ai'` with per-client `clientInfo`.
- * Surfaces actionable daemon startup errors (such as missing `daemon.json`)
- * instead of waiting for a generic 5000ms startup timeout.
+ *
+ * An already-running daemon is always reused. When none is running and
+ * `spawnIfMissing` is enabled, the bridge resolves a composition and starts
+ * the daemon on demand. A cold home that contains only `brud.config.json` is
+ * therefore enough for the MCP bridge; no separate daemon terminal is required.
  */
 export async function createDaemonExecutor(options: {
   readonly home: string;
@@ -121,23 +129,43 @@ export async function createDaemonExecutor(options: {
   const tier = assertAiTier(options.tier ?? 'ai');
   const bootOptions = readBootOptionsFromEnv();
   const spawnIfMissing = options.spawnIfMissing ?? true;
-  const daemonConfigPath = join(options.home, 'daemon.json');
+  const clientInfo = {
+    name: options.clientName,
+    version: options.clientVersion ?? '1.0.0',
+  } as const;
 
-  if (spawnIfMissing && !existsSync(daemonConfigPath)) {
-    // Check if an already-running daemon exists before failing on missing daemon.json
-    try {
-      const live = await connectToDaemon({
-        home: options.home,
-        tier,
-        spawnIfMissing: false,
-        clientInfo: { name: options.clientName, version: options.clientVersion ?? '1.0.0' },
-      });
-      return buildDaemonExecutor(live, options.configPath, bootOptions);
-    } catch {
-      throw new DaemonConnectionSetupError(
-        `Cannot auto-spawn brud-daemon: missing daemon.json in "${options.home}". Create daemon.json first, or use serveMcpHttp(kernel) for embedded apps.`,
-      );
+  try {
+    const live = await connectToDaemon({
+      home: options.home,
+      tier,
+      spawnIfMissing: false,
+      clientInfo,
+    });
+    return buildDaemonExecutor(live, options.configPath, bootOptions);
+  } catch (error: unknown) {
+    if (!spawnIfMissing) {
+      throw error;
     }
+
+    if (!(error instanceof DaemonNotRunningError)) {
+      throw error;
+    }
+  }
+
+  const compositionCandidates = [
+    ...(options.configPath === undefined ? [] : [resolve(options.configPath)]),
+    join(process.cwd(), 'brud.config.json'),
+    join(resolve(options.home), 'brud.config.json'),
+  ];
+  const operatorConfigPath = join(options.home, 'daemon.json');
+  const composition = compositionCandidates.find((candidate) => existsSync(candidate));
+  const hasOperatorConfig = existsSync(operatorConfigPath);
+
+  if (composition === undefined && !hasOperatorConfig) {
+    const searched = [...compositionCandidates, operatorConfigPath].join(', ');
+    throw new DaemonConnectionSetupError(
+      `Cannot auto-spawn brud-daemon for home "${options.home}": no composition found. Searched: ${searched}. Create brud.config.json or daemon.json, or use serveMcpHttp(kernel) for embedded apps.`,
+    );
   }
 
   let client: DaemonClient;
@@ -145,11 +173,9 @@ export async function createDaemonExecutor(options: {
     client = await connectToDaemon({
       home: options.home,
       tier,
-      spawnIfMissing,
-      clientInfo: {
-        name: options.clientName,
-        version: options.clientVersion ?? '1.0.0',
-      },
+      spawnIfMissing: true,
+      clientInfo,
+      ...(composition === undefined ? {} : { composition }),
     });
   } catch (error: unknown) {
     if (error instanceof DaemonStartupTimeoutError && error.cause instanceof Error) {

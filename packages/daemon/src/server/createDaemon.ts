@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { unlink, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, unlink, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import * as Protocol from '@brud/protocol';
 import { IdleMonitor } from '../lifecycle/idle.js';
 import { acquireDaemonLock } from '../lifecycle/lock.js';
@@ -8,7 +10,7 @@ import { resolveEndpoint } from '../lifecycle/endpoint.js';
 import type { DaemonEndpoint } from '../lifecycle/endpoint.js';
 import { GracefulShutdownCoordinator } from '../lifecycle/shutdown.js';
 import { KernelInstanceRegistry } from '../instanceRegistry.js';
-import { loadOperatorConfig } from '../operatorConfig.js';
+import { loadOperatorConfig, OPERATOR_CONFIG_FILE, parseOperatorConfig } from '../operatorConfig.js';
 import type { DaemonOperatorConfig } from '../operatorConfig.js';
 import { DaemonServer } from './DaemonServer.js';
 import * as DaemonVersion from '../version.js';
@@ -23,6 +25,12 @@ export interface CreateDaemonOptions {
   readonly operator?: DaemonOperatorConfig;
   /** Explicit operator config path (ignored when `operator` is given). */
   readonly operatorConfigPath?: string;
+  /**
+   * Composition to host when the home has no `daemon.json`. The daemon
+   * synthesizes a safe operator config with no client-settable fields and no
+   * granted capabilities. Ignored when `operator` or `operatorConfigPath` is set.
+   */
+  readonly compositionOverride?: string;
   /** Daemon idle shutdown window. */
   readonly idleTimeoutMs?: number;
   /** Idle window for a kernel instance with no clients; 0 disables. */
@@ -101,13 +109,57 @@ async function rollbackStartup(
   await lock.release().catch(() => undefined);
 }
 
+async function fileExists(path: string): Promise<boolean> {
+  try {
+    await access(path, constants.F_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolves the operator config. When no `daemon.json` exists, a composition
+ * override synthesizes one with no client authority: empty fixed options, no
+ * client-settable fields, and no capabilities for any principal.
+ */
+async function resolveOperatorConfig(
+  options: CreateDaemonOptions,
+  home: string,
+): Promise<DaemonOperatorConfig> {
+  if (options.operator !== undefined) {
+    return options.operator;
+  }
+
+  const configPath = options.operatorConfigPath ?? join(home, OPERATOR_CONFIG_FILE);
+
+  if (
+    options.operatorConfigPath === undefined
+    && options.compositionOverride !== undefined
+    && !(await fileExists(configPath))
+  ) {
+    return parseOperatorConfig(
+      {
+        composition: resolve(options.compositionOverride),
+        fixedOptions: {},
+        clientOptions: [],
+        principals: { ui: [], ai: [] },
+        reuseIdenticalBoots: false,
+      },
+      configPath,
+    );
+  }
+
+  return loadOperatorConfig(home, options.operatorConfigPath);
+}
+
 /**
  * Starts the daemon: a neutral host that boots kernels from the operator's
  * composition on request. No kernel is booted at start.
  */
 export async function createDaemon(options: CreateDaemonOptions): Promise<RunningDaemon> {
   const endpoint = await resolveEndpoint(options.home);
-  const operator = options.operator ?? loadOperatorConfig(endpoint.home, options.operatorConfigPath);
+  const operator = await resolveOperatorConfig(options, endpoint.home);
   const lock = await acquireDaemonLock(endpoint, {
     pid: process.pid,
     version: DaemonVersion.DAEMON_SERVER_VERSION,

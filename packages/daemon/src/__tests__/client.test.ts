@@ -16,6 +16,7 @@ import {
   DaemonRequestCancelledError,
   DaemonRequestTimeoutError,
   DaemonRpcError,
+  DaemonSpawnError,
   DaemonStartupTimeoutError,
 } from '../client/errors.js';
 import { spawnDaemon } from '../client/spawn.js';
@@ -365,7 +366,7 @@ x: 1
     assert.equal(secondClient.handshake.server.pid, client.handshake.server.pid);
   });
 
-  it('throws DaemonStartupTimeoutError when a controlled daemon cannot start', async () => {
+  it('fails fast with the child stderr when a controlled daemon cannot start', async () => {
     const endpoint = await resolveEndpoint(timeoutWorkspace);
     const lock = await acquireDaemonLock(endpoint, {
       pid: process.pid,
@@ -374,10 +375,10 @@ x: 1
 
     try {
       await assert.rejects(
-        () => spawnDaemon(timeoutWorkspace, { timeoutMs: 400 }),
+        () => spawnDaemon(timeoutWorkspace, { timeoutMs: 10_000 }),
         (error: unknown) => {
-          assert.ok(error instanceof DaemonStartupTimeoutError);
-          assert.equal(error.timeoutMs, 400);
+          assert.ok(error instanceof DaemonSpawnError);
+          assert.match(error.message, /failed before it was ready/u);
           return true;
         },
       );

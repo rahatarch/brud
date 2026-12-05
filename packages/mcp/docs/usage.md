@@ -30,6 +30,8 @@ npx brud-mcp --config brud.mcp.json --home ./.brud --client claude-desktop
 
 The bridge connects to `@brud/daemon` as tier `'ai'`, starts the localhost activity feed panel, and serves MCP JSON-RPC over `stdin`/`stdout` (diagnostic logs go strictly to `stderr`).
 
+The bridge always reuses a running daemon first. If none is running, it resolves a composition from the explicit config path, `<cwd>/brud.config.json`, or `<home>/daemon.json`, then starts `brud-daemon` automatically. When `brud.config.json` is present, a separate daemon terminal is optional.
+
 ## 2. Connect Claude Desktop, Claude Code, Cursor, Windsurf, Antigravity, Kilo Code, Hermes Agent, Zed, DeepSeek Harness, or Cline
 
 Use the Brud CLI helper to register your app in a supported MCP client (`claude`, `claude-code`, `cursor`, `windsurf`, `antigravity`, `kilo`, `hermes`, `zed`, `dsh`, or `cline`):

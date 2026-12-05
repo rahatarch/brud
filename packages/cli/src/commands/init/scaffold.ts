@@ -91,10 +91,17 @@ ${kind ? '| `examples/` | Sample Brud documents to send with `npm run call` |\n'
 
 ## Running through the daemon
 
+\`brud mcp\` starts the daemon on demand from \`brud.config.json\`; no separate daemon terminal is required. Runtime state lives in the canonical local home \`.brud/\`:
+
 \`\`\`bash
-mkdir -p .brud/daemon
-cp config/daemon.example.json .brud/daemon/daemon.json
-echo '<a Brud document>' | npx brud run --daemon --home .brud/daemon
+npx brud mcp --home .brud
+\`\`\`
+
+To pre-seed an operator config instead, copy the example:
+
+\`\`\`bash
+mkdir -p .brud
+cp config/daemon.example.json .brud/daemon.json
 \`\`\`
 
 The example grants no capabilities to any client; edit \`principals\` to grant some.
@@ -204,7 +211,7 @@ export function projectFiles(name: string, kind: boolean): Readonly<Record<strin
     'docs/architecture.md': architecture(name, kind),
     [participantPath(name)]: participantSource(name, kind),
     [`test/participants/${name}.test.mjs`]: testSource(name, kind),
-    'config/daemon.example.json': json({ composition: '../../brud.config.json', fixedOptions: {}, clientOptions: [], principals: { ui: [], ai: [] }, reuseIdenticalBoots: false }),
+    'config/daemon.example.json': json({ composition: '../brud.config.json', fixedOptions: {}, clientOptions: [], principals: { ui: [], ai: [] }, reuseIdenticalBoots: false }),
     '.github/workflows/ci.yml': CI,
     '.editorconfig': EDITORCONFIG,
     '.nvmrc': '22\n',

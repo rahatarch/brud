@@ -61,11 +61,11 @@ test('init scaffolds a project that passes doctor, check and its own tests', asy
   assert.match(readFileSync(join(dir, 'README.md'), 'utf8'), /^# demo\n/u);
   assert.match(readFileSync(join(dir, 'brud.config.json'), 'utf8'), /\.\/src\/participants\/demo\/index\.mjs/u);
 
-  // The shipped operator-config example is valid once copied into a daemon home.
-  mkdirSync(join(dir, '.brud', 'daemon'), { recursive: true });
-  writeFileSync(join(dir, '.brud', 'daemon', 'daemon.json'), readFileSync(join(dir, 'config', 'daemon.example.json'), 'utf8'));
+  // The shipped operator-config example is valid once copied into the canonical local home.
+  mkdirSync(join(dir, '.brud'), { recursive: true });
+  writeFileSync(join(dir, '.brud', 'daemon.json'), readFileSync(join(dir, 'config', 'daemon.example.json'), 'utf8'));
 
-  const daemonDoctor = await brud(dir, ['doctor', '--home', join(dir, '.brud', 'daemon')]);
+  const daemonDoctor = await brud(dir, ['doctor', '--home', join(dir, '.brud')]);
 
   assert.match(daemonDoctor.out, /daemon\.json is valid and its composition resolves/u);
 
