@@ -134,46 +134,18 @@ function StructuredReport({ sections }: { sections: ReportSection[] }) {
   );
 }
 
-/** Bundled icon used when the host supplies no usable logo source. */
-const LOGO_FALLBACK_SOURCE = 'icons/brud_icon_rounded_white.svg';
-
 /**
- * Returns a logo source that stays inside a scheme the page may load.
+ * Bundled logo, rendered from the build output.
  *
- * The host passes the value through a `data-image-uri` attribute, so it reaches this
- * component as DOM text. Only a relative path and an HTTP(S) or webview-resource URL
- * are accepted; anything else, such as a `javascript:` or `data:text/html` URL, is
- * replaced by the bundled icon instead of being written to the `src` sink.
+ * The webview never takes an image URL from a page attribute: the markup that hosts
+ * this bundle controls what a `data-*` attribute holds, so anything it supplied would
+ * reach the `src` sink as DOM text.
  */
-function safeLogoSource(candidate: string | null): string {
-  const value = candidate?.trim() ?? '';
-
-  if (value.length === 0) {
-    return LOGO_FALLBACK_SOURCE;
-  }
-
-  try {
-    const { protocol } = new URL(value, document.baseURI);
-
-    if (
-      protocol === 'https:'
-      || protocol === 'http:'
-      || protocol === 'vscode-webview-resource:'
-      || protocol === 'vscode-resource:'
-    ) {
-      return value;
-    }
-  } catch {
-    // A value that is not a URL at all cannot be a logo source.
-  }
-
-  return LOGO_FALLBACK_SOURCE;
-}
+const LOGO_SOURCE = 'icons/brud_icon_rounded_white.svg';
 
 function App() {
   const root = document.getElementById('root');
   const viewMode = root?.getAttribute('data-view-mode') || 'sidebar';
-  const imageUri = safeLogoSource(root?.getAttribute('data-image-uri') ?? null);
 
   if (viewMode === 'main-window') {
     return <MainWindowShell />;
@@ -309,7 +281,7 @@ function App() {
       <div ref={chatAreaRef} onScroll={handleScroll} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 py-4">
         {sessionState === 'idle' && messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center px-6 py-6">
-            <img src={imageUri} alt="Brud Code Logo" className="w-[100px] h-[100px] mb-6 object-contain" />
+            <img src={LOGO_SOURCE} alt="Brud Code Logo" className="w-[100px] h-[100px] mb-6 object-contain" />
             <h1 className="text-[24px] font-semibold text-text mb-3 text-center">
               Welcome to Brud Code
             </h1>
