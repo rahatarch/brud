@@ -11,5 +11,5 @@ export const WASM_CAGE_NATIVE_DIGESTS: readonly (readonly [string, string])[] = 
   ['darwin-x64', 'c833ad031943aa522720805a418edb36add03da0f79bf4421aa908d7644f324a'],
   ['linux-arm64-gnu', '5c420e2cf34c26dbd15951d8e9d4c0444f89ac8c3e789637d0a75661699ed25c'],
   ['linux-x64-gnu', '7c7d46dfe4b3c72c2612b9742bb474d97f05670332f175055a33d37e61ef5ffa'],
-  ['win32-x64-msvc', '5be0f4f1b82ab17284afa78b0248d300a8a1589ae288dacbfe2f628d9bed85e2'],
+  ['win32-x64-msvc', '4d8c77d656c063c76efb58055738d798af79497f238676744f16c5eaa9b9ce4e'],
 ]);
