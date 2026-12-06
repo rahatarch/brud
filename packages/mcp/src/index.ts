@@ -13,7 +13,7 @@ export {
   decodeBrudParams,
   serializeBrudCall,
 } from './serializer.js';
-export { mapKindsToMcpTools, type MappedMcpTool } from './mapper.js';
+export { ASK_CONFIRMATION_PREFIX, mapKindsToMcpTools, type MappedMcpTool } from './mapper.js';
 export { McpLogger, redactSecrets, type McpAuditLogEntry } from './logger.js';
 export {
   acquireSharedPanel,

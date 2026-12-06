@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  ASK_CONFIRMATION_PREFIX,
   DEFAULT_MCP_CONFIG,
   InjectionGuardError,
   SchemaValidationError,
@@ -75,6 +76,13 @@ describe('brud.mcp.json config & tool mapper', () => {
       assert.equal(tools.find((t) => t.name === 'invoice_delete')?.risk, 'block');
       assert.equal(tools.find((t) => t.name === 'invoice_list')?.risk, 'allow');
       assert.equal(tools.find((t) => t.name === 'invoice_void')?.risk, 'ask');
+
+      const askTool = tools.find((t) => t.name === 'invoice_void');
+      assert.ok(askTool?.description.startsWith(ASK_CONFIRMATION_PREFIX));
+      assert.deepEqual(askTool?.annotations, { readOnlyHint: false, destructiveHint: true });
+      const allowTool = tools.find((t) => t.name === 'invoice_list');
+      assert.ok(!allowTool?.description.startsWith(ASK_CONFIRMATION_PREFIX));
+      assert.deepEqual(allowTool?.annotations, { readOnlyHint: true, destructiveHint: false });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -103,6 +111,7 @@ describe('brud.mcp.json config & tool mapper', () => {
 
     assert.equal(tools[0]?.name, 'custom_call');
     assert.equal(tools[0]?.isOpenKind, true);
+    assert.ok(tools[0]?.description.startsWith(ASK_CONFIRMATION_PREFIX));
     assert.equal(tools[1]?.name, 'math_add');
     assert.ok(tools[1]?.outputSchema);
   });

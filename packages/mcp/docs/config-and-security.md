@@ -29,7 +29,7 @@ Optional environment variable: `BRUD_MCP_BOOT_VALUES` points to a JSON object fi
 Every exposed operation resolves to one of three risk levels (`resolveRiskLevel`):
 
 - **`allow`:** Executes immediately (`readOnlyHint: true`, `destructiveHint: false`).
-- **`ask`:** Requires human confirmation (`readOnlyHint: false`, `destructiveHint: true`).
+- **`ask`:** Relies on native client confirmation. `tools/list` prefixes the description with `[Requires user confirmation: Ask the user's permission through your answer/permission dialogue if available, if not, ask normally.]` and publishes `readOnlyHint: false` with `destructiveHint: true`. `tools/call` executes directly and records `decision: 'ask'`; the server never starts an elicitation round trip.
 - **`block`:** Hidden from `tools/list` and refused if called.
 
 Resolution order:

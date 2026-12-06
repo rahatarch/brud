@@ -7,7 +7,7 @@ source: src/index.ts
 
 # `@brud/mcp`
 
-`@brud/mcp` is the official Model Context Protocol (MCP) bridge for BrudOS. It exposes your application's BrudOS operations as standard MCP tools while enforcing owner-configured risk rules, in-chat human confirmations, and strict AI tier isolation.
+`@brud/mcp` is the official Model Context Protocol (MCP) bridge for BrudOS. It exposes your application's BrudOS operations as standard MCP tools while enforcing owner-configured risk rules, native client-side confirmations, and strict AI tier isolation.
 
 The central copy of these docs lives in [`docs-next/10-mcp/`](../../docs-next/10-mcp/README.md).
 

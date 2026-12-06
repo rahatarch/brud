@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import {
+  ASK_CONFIRMATION_PREFIX,
   McpLogger,
   acquireSharedPanel,
   createBrudMcpServer,
@@ -75,20 +76,22 @@ describe('Independent @modelcontextprotocol/client conformance (2026-07-28 & leg
       const addTool = list.tools.find((t) => t.name === 'note_add');
       assert.deepEqual(listTool?.annotations, { readOnlyHint: true, destructiveHint: false });
       assert.deepEqual(addTool?.annotations, { readOnlyHint: false, destructiveHint: true });
+      assert.ok(addTool?.description?.startsWith(ASK_CONFIRMATION_PREFIX));
+      assert.ok(!listTool?.description?.startsWith(ASK_CONFIRMATION_PREFIX));
 
       const allowRes = await client.callTool({ name: 'note_list', arguments: {} });
       assert.equal(allowRes.isError, undefined);
       assert.ok(!JSON.stringify(allowRes).includes('/approve'));
 
       const askRes = await client.callTool({ name: 'note_add', arguments: { text: 'direct ask' } });
-      assert.equal(askRes.isError, true);
-      assert.match((askRes.content as Array<{ text: string }>)[0]?.text ?? '', /cannot request input|requires confirmation/i);
-      assert.equal(calls.length, 1);
+      assert.equal(askRes.isError, undefined);
+      assert.equal(calls.length, 2);
+      assert.equal(logger.list().at(-1)?.decision, 'ask');
 
       // Direct call to hidden blocked tool is still refused
       const blockRes = await client.callTool({ name: 'note_purge', arguments: {} });
       assert.equal(blockRes.isError, true);
-      assert.equal(calls.length, 1);
+      assert.equal(calls.length, 2);
     } finally {
       await client.close();
       await stdioHandle.close();
@@ -123,13 +126,13 @@ describe('Independent @modelcontextprotocol/client conformance (2026-07-28 & leg
       assert.equal(allowRes.isError, undefined);
 
       const askRes = await client.callTool({ name: 'note_add', arguments: { text: 'legacy direct' } });
-      assert.equal(askRes.isError, true);
-      assert.match((askRes.content as Array<{ text: string }>)[0]?.text ?? '', /cannot request input|requires confirmation/i);
-      assert.equal(calls.length, 1);
+      assert.equal(askRes.isError, undefined);
+      assert.equal(calls.length, 2);
+      assert.equal(logger.list().at(-1)?.decision, 'ask');
 
       const blockRes = await client.callTool({ name: 'note_purge', arguments: {} });
       assert.equal(blockRes.isError, true);
-      assert.equal(calls.length, 1);
+      assert.equal(calls.length, 2);
     } finally {
       await client.close();
       await stdioHandle.close();

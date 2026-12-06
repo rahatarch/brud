@@ -13,6 +13,7 @@ import {
 } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import {
+  ASK_CONFIRMATION_PREFIX,
   DEFAULT_MCP_CONFIG,
   McpLogger,
   acquireSharedPanel,
@@ -123,7 +124,11 @@ describe('Dual-protocol MCP server, annotations, private refusals, & stdout disc
       const listRes = responses.find((r) => r.id === 2)?.result as {
         ttlMs?: number;
         cacheScope?: string;
-        tools: Array<{ name: string; annotations?: { readOnlyHint: boolean; destructiveHint: boolean } }>;
+        tools: Array<{
+          name: string;
+          description?: string;
+          annotations?: { readOnlyHint: boolean; destructiveHint: boolean };
+        }>;
       };
       assert.equal(listRes.ttlMs, 2_000);
       assert.equal(listRes.cacheScope, 'private');
@@ -137,6 +142,7 @@ describe('Dual-protocol MCP server, annotations, private refusals, & stdout disc
         readOnlyHint: false,
         destructiveHint: true,
       });
+      assert.ok(listRes.tools.find((t) => t.name === 'note_add')?.description?.startsWith(ASK_CONFIRMATION_PREFIX));
 
       // allow executes immediately
       await clientTransport.send({
@@ -150,7 +156,7 @@ describe('Dual-protocol MCP server, annotations, private refusals, & stdout disc
       assert.equal(allowRes?.isError, undefined);
       assert.equal(calls.length, 1);
 
-      // ask returns MRTR input_required without executing (M3)
+      // ask executes directly without a server-side elicitation round
       await clientTransport.send({
         jsonrpc: '2.0',
         id: 4,
@@ -162,11 +168,14 @@ describe('Dual-protocol MCP server, annotations, private refusals, & stdout disc
         isError?: boolean;
         resultType?: string;
         inputRequests?: Record<string, unknown>;
+        structuredContent?: Record<string, unknown>;
       };
       assert.equal(askRes?.isError, undefined);
-      assert.equal(askRes?.resultType, 'input_required');
-      assert.ok(askRes?.inputRequests?.confirm);
-      assert.equal(calls.length, 1);
+      assert.equal(askRes?.resultType, 'complete');
+      assert.equal(askRes?.inputRequests, undefined);
+      assert.deepEqual(askRes?.structuredContent, { ok: true, routed: '[BRUD]\n[CALL note add]\ntext: buy milk\n[END]\n[/BRUD]' });
+      assert.equal(calls.length, 2);
+      assert.equal((await panel.listState()).logs.some((l) => l.tool === 'note_add' && l.decision === 'ask'), true);
 
       // block is still refused when called directly
       await clientTransport.send({
@@ -182,7 +191,7 @@ describe('Dual-protocol MCP server, annotations, private refusals, & stdout disc
         blockRes?.content[0]?.text,
         "not allowed by this app's rules",
       );
-      assert.equal(calls.length, 1);
+      assert.equal(calls.length, 2);
 
       // Private refusal does not leak internalReason to AI client, but logs it for the owner
       await clientTransport.send({
