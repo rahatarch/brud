@@ -134,10 +134,46 @@ function StructuredReport({ sections }: { sections: ReportSection[] }) {
   );
 }
 
+/** Bundled icon used when the host supplies no usable logo source. */
+const LOGO_FALLBACK_SOURCE = 'icons/brud_icon_rounded_white.svg';
+
+/**
+ * Returns a logo source that stays inside a scheme the page may load.
+ *
+ * The host passes the value through a `data-image-uri` attribute, so it reaches this
+ * component as DOM text. Only a relative path and an HTTP(S) or webview-resource URL
+ * are accepted; anything else, such as a `javascript:` or `data:text/html` URL, is
+ * replaced by the bundled icon instead of being written to the `src` sink.
+ */
+function safeLogoSource(candidate: string | null): string {
+  const value = candidate?.trim() ?? '';
+
+  if (value.length === 0) {
+    return LOGO_FALLBACK_SOURCE;
+  }
+
+  try {
+    const { protocol } = new URL(value, document.baseURI);
+
+    if (
+      protocol === 'https:'
+      || protocol === 'http:'
+      || protocol === 'vscode-webview-resource:'
+      || protocol === 'vscode-resource:'
+    ) {
+      return value;
+    }
+  } catch {
+    // A value that is not a URL at all cannot be a logo source.
+  }
+
+  return LOGO_FALLBACK_SOURCE;
+}
+
 function App() {
   const root = document.getElementById('root');
   const viewMode = root?.getAttribute('data-view-mode') || 'sidebar';
-  const imageUri = root?.getAttribute('data-image-uri') || 'icons/brud_icon_rounded_white.svg';
+  const imageUri = safeLogoSource(root?.getAttribute('data-image-uri') ?? null);
 
   if (viewMode === 'main-window') {
     return <MainWindowShell />;
