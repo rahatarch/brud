@@ -1,0 +1,43 @@
+name: CodeQL Security Analysis
+
+# Semantic security analysis (CodeQL) for the JavaScript and TypeScript sources.
+# Runs after merges to main, on every official release tag, on a weekly schedule, and on demand.
+# Deliberately not triggered on pull_request, so pull request turnaround stays fast.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*', 'cli-v*', 'mcp-v*', '*@*']
+  schedule:
+    - cron: '0 0 * * 1'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+  security-events: write
+
+jobs:
+  analyze:
+    name: Analyze ${{ matrix.language }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ['javascript-typescript']
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@v3
+
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: '/language:${{ matrix.language }}'
