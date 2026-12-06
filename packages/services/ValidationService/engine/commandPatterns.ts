@@ -75,12 +75,75 @@ export interface CommandScanMatch {
   readonly description: string;
 }
 
-/** Discretionary prefixes that wrap the real command. */
-const WRAPPER_PREFIX_PATTERN =
-  /^(?:[A-Za-z_][A-Za-z0-9_]*=.*?\s+)*(?:(?:sudo|doas|env|nice|nohup|setsid|timeout|command|builtin|exec|stdbuf|xargs)\b(?:\s+-\S+|\s+\d[\w.]*)?\s+)+/u;
+/**
+ * Commands that only wrap another command.
+ *
+ * Order matches the former alternation, so the first matching name still wins.
+ */
+export const WRAPPER_COMMANDS = [
+  'sudo',
+  'doas',
+  'env',
+  'nice',
+  'nohup',
+  'setsid',
+  'timeout',
+  'command',
+  'builtin',
+  'exec',
+  'stdbuf',
+  'xargs',
+] as const;
 
 /** Shell operators that separate independent command segments. */
-const SEGMENT_SPLIT_PATTERN = /\s*(?:&&|\|\||;|\|)\s*/u;
+const SEGMENT_OPERATORS = ['&&', '||', ';', '|'] as const;
+
+/** One whitespace character, the single-character form of the `\s` class. */
+const WHITESPACE_CHARACTER_PATTERN = /\s/u;
+
+/** First character of an assignment name. */
+const ASSIGNMENT_START_PATTERN = /[A-Za-z_]/u;
+
+/** Continuation character of an assignment or wrapper name. */
+const NAME_CONTINUE_PATTERN = /[A-Za-z0-9_]/u;
+
+/** Character allowed inside a numeric wrapper argument. */
+const ARGUMENT_WORD_PATTERN = /[\w.]/u;
+
+/** First character of a numeric wrapper argument. */
+const DIGIT_PATTERN = /\d/u;
+
+function isWhitespace(character: string | undefined): boolean {
+  return character !== undefined && WHITESPACE_CHARACTER_PATTERN.test(character);
+}
+
+/** Reports the four characters the `.` atom refuses to match. */
+function isLineTerminator(character: string | undefined): boolean {
+  return character === '\n'
+    || character === '\r'
+    || character === '\u2028'
+    || character === '\u2029';
+}
+
+function skipWhitespace(text: string, from: number): number {
+  let index = from;
+
+  while (index < text.length && isWhitespace(text[index])) {
+    index += 1;
+  }
+
+  return index;
+}
+
+function skipNonWhitespace(text: string, from: number): number {
+  let index = from;
+
+  while (index < text.length && !isWhitespace(text[index])) {
+    index += 1;
+  }
+
+  return index;
+}
 
 /** A flag token, e.g. `-rf`, `-r`, `--recursive`. */
 const FLAG_TOKEN_PATTERN = /^--?[A-Za-z][A-Za-z-]*$/u;
@@ -149,6 +212,194 @@ export function normalizeCommand(command: string): string {
 }
 
 /**
+ * Index of the first character of an assignment value, or `null` when no
+ * `NAME=` starts at `from`.
+ */
+function assignmentValueStart(text: string, from: number): number | null {
+  if (!ASSIGNMENT_START_PATTERN.test(text[from] ?? '')) {
+    return null;
+  }
+
+  let index = from + 1;
+
+  while (index < text.length && NAME_CONTINUE_PATTERN.test(text[index] ?? '')) {
+    index += 1;
+  }
+
+  return text[index] === '=' ? index + 1 : null;
+}
+
+/** End of the longest run of wrapper commands starting at `from`, or `null`. */
+function wrapperRunEnd(
+  text: string,
+  from: number,
+  names: readonly string[],
+): number | null {
+  let index = from;
+  let end: number | null = null;
+  let tokenEnd = wrapperTokenEnd(text, index, names);
+
+  while (tokenEnd !== null) {
+    index = tokenEnd;
+    end = tokenEnd;
+    tokenEnd = wrapperTokenEnd(text, index, names);
+  }
+
+  return end;
+}
+
+/**
+ * End of a prefix that starts with one or more assignments, or `null`.
+ *
+ * The former pattern's assignment value was a lazy `.*?` the engine could
+ * extend across later tokens, so `A=1)rm -rf /sudo sudo /` was unwrapped from a
+ * wrapper far past the first assignment. This pass reproduces that
+ * reachability from right to left: every position records the end of its own
+ * wrapper run, and every assignment records the first later whitespace whose
+ * successor has an accepted end. The cost stays linear in the input length,
+ * where the pattern was exponential on repeated assignments.
+ */
+function stripSpannedPrefix(
+  text: string,
+  names: readonly string[],
+): number | null {
+  const length = text.length;
+  const startCharacters = new Set(names.map((name) => name.slice(0, 1)));
+  const wrapperEnds = new Int32Array(length + 1).fill(-1);
+  const acceptedEnds = new Int32Array(length + 1).fill(-1);
+  const nextAcceptedWhitespace = new Int32Array(length + 1).fill(-1);
+  const nextLineTerminator = new Int32Array(length + 1).fill(length);
+
+  for (let index = length - 1; index >= 0; index -= 1) {
+    nextLineTerminator[index] = isLineTerminator(text[index])
+      ? index
+      : nextLineTerminator[index + 1];
+  }
+
+  for (let index = length - 1; index >= 0; index -= 1) {
+    if (!startCharacters.has(text[index] ?? '')) {
+      continue;
+    }
+
+    const tokenEnd = wrapperTokenEnd(text, index, names);
+
+    if (tokenEnd !== null) {
+      wrapperEnds[index] = wrapperEnds[tokenEnd] === -1 ? tokenEnd : wrapperEnds[tokenEnd];
+    }
+  }
+
+  for (let index = length - 1; index >= 0; index -= 1) {
+    let end = wrapperEnds[index];
+    const valueStart = assignmentValueStart(text, index);
+
+    if (valueStart !== null) {
+      const candidate = nextAcceptedWhitespace[valueStart];
+
+      // `.` stops at a line terminator, so the value ends at or before one.
+      if (candidate !== -1 && candidate <= nextLineTerminator[valueStart]) {
+        end = acceptedEnds[skipWhitespace(text, candidate)];
+      }
+    }
+
+    acceptedEnds[index] = end;
+
+    if (isWhitespace(text[index]) && acceptedEnds[skipWhitespace(text, index)] !== -1) {
+      nextAcceptedWhitespace[index] = index;
+    } else {
+      nextAcceptedWhitespace[index] = nextAcceptedWhitespace[index + 1];
+    }
+  }
+
+  return acceptedEnds[0] === -1 ? null : acceptedEnds[0];
+}
+
+/**
+ * Index just after a wrapper's optional flag or numeric argument, or `null`
+ * when the wrapper has none.
+ *
+ * Both argument forms must be followed by whitespace, so an argument that runs
+ * to the end of the text falls back to the bare wrapper token, as the former
+ * optional group did.
+ */
+function wrapperArgumentEnd(text: string, from: number): number | null {
+  const argumentStart = skipWhitespace(text, from);
+
+  if (argumentStart === from) {
+    return null;
+  }
+
+  if (text[argumentStart] === '-' && !isWhitespace(text[argumentStart + 1])) {
+    const flagEnd = skipNonWhitespace(text, argumentStart + 1);
+
+    if (flagEnd < text.length) {
+      return skipWhitespace(text, flagEnd);
+    }
+  }
+
+  if (DIGIT_PATTERN.test(text[argumentStart] ?? '')) {
+    let index = argumentStart + 1;
+
+    while (index < text.length && ARGUMENT_WORD_PATTERN.test(text[index] ?? '')) {
+      index += 1;
+    }
+
+    if (index < text.length && isWhitespace(text[index])) {
+      return skipWhitespace(text, index);
+    }
+  }
+
+  return null;
+}
+
+/** Index just after one wrapper command token, or `null` when none starts here. */
+function wrapperTokenEnd(
+  text: string,
+  from: number,
+  names: readonly string[],
+): number | null {
+  const name = names.find((candidate) => text.startsWith(candidate, from));
+
+  if (name === undefined) {
+    return null;
+  }
+
+  const afterName = from + name.length;
+
+  if (NAME_CONTINUE_PATTERN.test(text[afterName] ?? '')) {
+    return null;
+  }
+
+  const afterWhitespace = skipWhitespace(text, afterName);
+
+  if (afterWhitespace === afterName) {
+    return null;
+  }
+
+  return wrapperArgumentEnd(text, afterName) ?? afterWhitespace;
+}
+
+/**
+ * Strips one wrapper prefix and returns the underlying command text.
+ *
+ * Assignments (`NAME=value`) are consumed first, then every leading wrapper
+ * command. The text is returned unchanged when no wrapper follows, because the
+ * former pattern required at least one.
+ *
+ * @param text - Segment to strip.
+ * @param names - Wrapper commands recognised at the start.
+ */
+export function stripWrapperPrefix(
+  text: string,
+  names: readonly string[] = WRAPPER_COMMANDS,
+): string {
+  const end = assignmentValueStart(text, 0) === null
+    ? wrapperRunEnd(text, 0, names)
+    : stripSpannedPrefix(text, names);
+
+  return end === null ? text : text.slice(end);
+}
+
+/**
  * Strips wrapper prefixes and returns the underlying command text.
  *
  * @param segment - One command segment.
@@ -157,7 +408,7 @@ export function stripWrapper(segment: string): string {
   let current = segment.trim();
 
   for (;;) {
-    const stripped = current.replace(WRAPPER_PREFIX_PATTERN, '').trim();
+    const stripped = stripWrapperPrefix(current).trim();
 
     if (stripped === current) {
       return stripped;
@@ -165,6 +416,48 @@ export function stripWrapper(segment: string): string {
 
     current = stripped;
   }
+}
+
+/**
+ * Splits text at shell control operators in one forward pass.
+ *
+ * Whitespace on both sides of an operator is dropped, exactly as the former
+ * `\s*(?:…)\s*` split did, in linear time instead of backtracking over long
+ * runs of spaces.
+ *
+ * @param text - Text to split.
+ * @param operators - Operator spellings, longest prefix first.
+ */
+export function splitOnOperators(
+  text: string,
+  operators: readonly string[],
+): readonly string[] {
+  const parts: string[] = [];
+  let partStart = 0;
+  let index = 0;
+
+  while (index < text.length) {
+    const operator = operators.find((candidate) => text.startsWith(candidate, index));
+
+    if (operator === undefined) {
+      index += 1;
+      continue;
+    }
+
+    let partEnd = index;
+
+    while (partEnd > partStart && isWhitespace(text[partEnd - 1])) {
+      partEnd -= 1;
+    }
+
+    parts.push(text.slice(partStart, partEnd));
+    index = skipWhitespace(text, index + operator.length);
+    partStart = index;
+  }
+
+  parts.push(text.slice(partStart));
+
+  return parts;
 }
 
 /**
@@ -176,8 +469,7 @@ export function stripWrapper(segment: string): string {
  * @param command - Command text.
  */
 export function splitCommandSegments(command: string): readonly string[] {
-  return command
-    .split(SEGMENT_SPLIT_PATTERN)
+  return splitOnOperators(command, SEGMENT_OPERATORS)
     .map((segment) => segment.trim())
     .filter((segment) => segment.length > 0);
 }

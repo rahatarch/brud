@@ -31,8 +31,28 @@ export const DRIVE_RELATIVE_PATTERN = /^[A-Za-z]:(?![\\/])/;
 /** Segment separator for either flavor. */
 export const SEGMENT_SEPARATOR_PATTERN = /[\\/]/;
 
-/** Trailing dots and spaces, which Windows silently trims. */
-export const WINDOWS_TRAILING_DOTS_OR_SPACES_PATTERN = /[. ]+$/u;
+/**
+ * Trims trailing dots and spaces in one pass, matching what Windows silently
+ * removes from a segment.
+ *
+ * A backtracking trailing-character pattern is quadratic on a long run of dots
+ * or spaces, and both the segment rules below run on caller-supplied paths.
+ */
+export function trimTrailingDotsAndSpaces(segment: string): string {
+  let end = segment.length;
+
+  while (end > 0) {
+    const character = segment[end - 1];
+
+    if (character !== '.' && character !== ' ') {
+      break;
+    }
+
+    end -= 1;
+  }
+
+  return end === segment.length ? segment : segment.slice(0, end);
+}
 
 /** DOS device names, with or without an extension. */
 export const WINDOWS_RESERVED_DEVICE_PATTERN = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$/iu;
@@ -141,7 +161,7 @@ export function assertWindowsSegments(
       continue;
     }
 
-    const normalized = segment.replace(WINDOWS_TRAILING_DOTS_OR_SPACES_PATTERN, '');
+    const normalized = trimTrailingDotsAndSpaces(segment);
 
     if (segment === '..') {
       throw violation(
@@ -204,7 +224,7 @@ export function classifyWindowsSegments(segments: readonly string[]): SegmentVio
       continue;
     }
 
-    const normalized = segment.replace(WINDOWS_TRAILING_DOTS_OR_SPACES_PATTERN, '');
+    const normalized = trimTrailingDotsAndSpaces(segment);
 
     if (segment === '..') {
       return { rule: 'PATH.PARENT_SEGMENT', reason: 'parent traversal segments are not permitted' };

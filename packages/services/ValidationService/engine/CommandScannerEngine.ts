@@ -8,7 +8,7 @@ import type {
 import type { CommandScanMatch } from './commandPatterns.js';
 import { pathApiFor, splitSegments } from './pathLexicon.js';
 import { isContainedInRoot } from './pathLexicon.js';
-import { scanCommand, normalizeCommand } from './commandPatterns.js';
+import { scanCommand, normalizeCommand, splitOnOperators, stripWrapperPrefix } from './commandPatterns.js';
 
 /**
  * Hardened command scanner.
@@ -57,11 +57,20 @@ const VARIABLE_REFERENCE_PATTERN = /\$\{?\w+\}?/u;
 const HOME_PREFIX_PATTERN = /^\$(?:HOME|\{HOME\})(?=[/\\]|$)/u;
 
 /** Parentheses and control operators that end one command part. */
-const PART_SPLIT_PATTERN = /\s*(?:&&|\|\||;|\||\(|\))\s*/u;
+const PART_OPERATORS = ['&&', '||', ';', '|', '(', ')'] as const;
 
-/** Optional wrapper prefix, itself stripped before `cd` detection. */
-const WRAPPER_PREFIX_PATTERN =
-  /^(?:[A-Za-z_][A-Za-z0-9_]*=.*?\s+)*(?:(?:sudo|doas|env|nice|nohup|setsid|timeout|command|exec)\b(?:\s+-\S+|\s+\d[\w.]*)?\s+)+/u;
+/** Commands unwrapped before a `cd` target is read. */
+const CD_WRAPPER_COMMANDS = [
+  'sudo',
+  'doas',
+  'env',
+  'nice',
+  'nohup',
+  'setsid',
+  'timeout',
+  'command',
+  'exec',
+] as const;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
@@ -120,7 +129,7 @@ export class CommandScannerEngine {
     const initialCwd = cwd !== undefined && cwd.length > 0
       ? cwd
       : this.workspace.primaryRoot;
-    const parts = command.split(PART_SPLIT_PATTERN);
+    const parts = splitOnOperators(command, PART_OPERATORS);
 
     let currentCwd = initialCwd;
 
@@ -131,7 +140,7 @@ export class CommandScannerEngine {
         continue;
       }
 
-      const unwrapped = trimmed.replace(WRAPPER_PREFIX_PATTERN, '').trim();
+      const unwrapped = stripWrapperPrefix(trimmed, CD_WRAPPER_COMMANDS).trim();
       const cdMatch = this.matchCd(unwrapped);
 
       if (cdMatch === null) {
