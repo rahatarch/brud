@@ -9,6 +9,17 @@ const SKIP_DIRECTORIES = new Set([
   '.nuxt', 'out', '.cache', '__pycache__', '.yarn', '.pnp',
 ]);
 
+/** Trims every trailing `/` in one pass, without backtracking. */
+function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+
+  while (end > 0 && value[end - 1] === '/') {
+    end -= 1;
+  }
+
+  return end === value.length ? value : value.slice(0, end);
+}
+
 function normalizeDirectory(input: string | undefined): string {
   if (input === undefined) {
     return '';
@@ -18,7 +29,7 @@ function normalizeDirectory(input: string | undefined): string {
   while (value.startsWith('./')) {
     value = value.slice(2);
   }
-  value = value.replace(/\/+$/u, '');
+  value = trimTrailingSlashes(value);
   return value === '.' ? '' : value;
 }
 

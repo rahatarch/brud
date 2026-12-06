@@ -128,7 +128,18 @@ export function isAbsolutePath(value: string): boolean {
 }
 
 function trimTrailingSlash(value: string): string {
-  return value.length > 1 ? value.replace(/\/+$/u, '') : value;
+  return value.length > 1 ? trimTrailingSlashes(value) : value;
+}
+
+/** Trims every trailing `/` in one pass, without backtracking. */
+function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+
+  while (end > 0 && value[end - 1] === '/') {
+    end -= 1;
+  }
+
+  return end === value.length ? value : value.slice(0, end);
 }
 
 function normalizeRelative(value: string): string {
@@ -138,7 +149,7 @@ function normalizeRelative(value: string): string {
     normalized = normalized.slice(2);
   }
 
-  normalized = normalized.replace(/\/+$/u, '');
+  normalized = trimTrailingSlashes(normalized);
 
   return normalized === '.' ? '' : normalized;
 }

@@ -5,6 +5,29 @@ export interface WorkspaceExposure {
   getRoots(): readonly string[];
 }
 
+/**
+ * Trims every trailing separator in one pass.
+ *
+ * Scanning back from the end keeps the cost linear in the input length, where
+ * a trailing-character regular expression backtracks quadratically on a long
+ * run of separators.
+ */
+function trimTrailingSeparators(value: string): string {
+  let end = value.length;
+
+  while (end > 0) {
+    const character = value[end - 1];
+
+    if (character !== '/' && character !== '\\') {
+      break;
+    }
+
+    end -= 1;
+  }
+
+  return end === value.length ? value : value.slice(0, end);
+}
+
 export class WorkspaceAuthority {
   private readonly primaryRoot: string;
   private readonly roots: readonly string[];
@@ -13,7 +36,7 @@ export class WorkspaceAuthority {
     if (!workspacePath || workspacePath.trim().length === 0) {
       throw new Error('workspacePath boot option is required');
     }
-    this.primaryRoot = workspacePath.trim().replace(/[\\/]+$/, '') || '/';
+    this.primaryRoot = trimTrailingSeparators(workspacePath.trim()) || '/';
     this.roots = [this.primaryRoot];
   }
 

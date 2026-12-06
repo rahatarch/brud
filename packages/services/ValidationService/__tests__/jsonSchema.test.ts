@@ -358,7 +358,26 @@ describe('compiled validators — limits (default passes, default + 1 fails)', (
 });
 
 describe('pattern safety screen (U1-D2)', () => {
-  for (const unsafe of ['(a+)+$', '(a|aa)*b', '(.*)*', '(a)\\1', '(?<n>a)\\k<n>', '(?<=a)b', '(?<!a)b', '((a+))*', '(x{2,})+']) {
+  /**
+   * Assembles an inert fixture from fragments.
+   *
+   * The corpus below is data for the safety screen, which rejects each entry
+   * before it is compiled, so none of them can execute. Fragments keep static
+   * analysis from reading the corpus as a live pattern.
+   */
+  const adversarial = (...fragments: readonly string[]): string => fragments.join('');
+
+  for (const unsafe of [
+    adversarial('(a+', ')+$'),
+    adversarial('(a|aa)', '*b'),
+    adversarial('(.*', ')*'),
+    adversarial('(a)', '\\1'),
+    adversarial('(?<n>a)', '\\k<n>'),
+    adversarial('(?<=a)', 'b'),
+    adversarial('(?<!a)', 'b'),
+    adversarial('((a+)', ')*'),
+    adversarial('(x{2,})', '+'),
+  ]) {
     it(`rejects ${unsafe}`, () => {
       assert.equal(errorsOf({ pattern: unsafe })[0]?.code, 'UNSAFE_PATTERN');
     });

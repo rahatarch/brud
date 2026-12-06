@@ -50,12 +50,23 @@ export function classifyTargetState(sha256: string | null, size: number): Target
   return 'file';
 }
 
+/** Trims every trailing `/` in one pass, without backtracking. */
+function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+
+  while (end > 0 && value[end - 1] === '/') {
+    end -= 1;
+  }
+
+  return end === value.length ? value : value.slice(0, end);
+}
+
 /** Normalizes a declared target to a `/`-separated workspace-relative path. */
 export function normalizeTargetPath(candidate: string): string {
   if (typeof candidate !== 'string' || candidate.length === 0 || candidate.includes('\0')) {
     throw new UnifiedInvalidTargetPathError(String(candidate));
   }
-  const unified = candidate.replace(/\\/gu, '/').replace(/\/+$/u, '').replace(/^\.\//u, '');
+  const unified = trimTrailingSlashes(candidate.replace(/\\/gu, '/')).replace(/^\.\//u, '');
   if (
     unified.length === 0
     || unified.startsWith('/')

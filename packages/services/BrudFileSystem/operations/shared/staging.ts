@@ -19,6 +19,28 @@ export const STAGING_MAX_AGE_MS = 60 * 60 * 1000;
 /** Directory names the sweep never descends into. */
 const SWEEP_SKIP_DIRECTORIES = new Set(['.git']);
 
+/**
+ * Trims every trailing separator in one pass.
+ *
+ * Directory paths come from the caller, so the trim must stay linear on a long
+ * run of separators instead of backtracking over it.
+ */
+function trimTrailingSeparators(value: string): string {
+  let end = value.length;
+
+  while (end > 0) {
+    const character = value[end - 1];
+
+    if (character !== '/' && character !== '\\') {
+      break;
+    }
+
+    end -= 1;
+  }
+
+  return end === value.length ? value : value.slice(0, end);
+}
+
 export interface StagingPathOptions {
   /** Process id segment; defaults to the current process. */
   readonly pid?: number;
@@ -146,7 +168,7 @@ async function sweepDirectory(
   }
 
   for (const entry of entries) {
-    const absolutePath = `${directoryPath.replace(/[\\/]+$/u, '')}/${entry.name}`;
+    const absolutePath = `${trimTrailingSeparators(directoryPath)}/${entry.name}`;
 
     if (entry.isDirectory) {
       if (!SWEEP_SKIP_DIRECTORIES.has(entry.name)) {
