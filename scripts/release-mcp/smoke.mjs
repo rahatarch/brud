@@ -36,7 +36,51 @@ function finish() {
   process.exit(bad === 0 ? 0 : 1);
 }
 
-const q = (s) => (win ? `"${String(s).replace(/"/g, '\\"')}"` : `'${String(s).replace(/'/g, `'\\''`)}'`);
+// Quote one argument for the platform shell, so a path containing a space stays one argument.
+//
+// POSIX: a single-quoted string is literal; the only character that can end it is `'`, written as
+// `'\''` (close, escaped quote, reopen).
+// Windows: cmd.exe hands the line to the program, which reads it with the C runtime rules — a double
+// quote is written as `\"`, and a run of backslashes before a quote or at the end of the value is
+// doubled, while backslashes anywhere else stay single.
+function quotePosix(value) {
+  let quoted = "'";
+
+  for (const character of value) {
+    quoted += character === "'" ? "'\\''" : character;
+  }
+
+  return `${quoted}'`;
+}
+
+function quoteWindows(value) {
+  let quoted = '"';
+  let backslashes = 0;
+
+  for (const character of value) {
+    if (character === '\\') {
+      backslashes += 1;
+      continue;
+    }
+
+    if (character === '"') {
+      quoted += '\\'.repeat(backslashes * 2 + 1) + '"';
+      backslashes = 0;
+      continue;
+    }
+
+    quoted += '\\'.repeat(backslashes) + character;
+    backslashes = 0;
+  }
+
+  return quoted + '\\'.repeat(backslashes * 2) + '"';
+}
+
+const q = (s) => {
+  const value = String(s);
+
+  return win ? quoteWindows(value) : quotePosix(value);
+};
 const npmBin = (tool) => join(dirname(process.execPath), 'node_modules', 'npm', 'bin', `${tool}-cli.js`);
 function sh(parts, { cwd, env, check = true } = {}) {
   const direct = win && (parts[0] === 'npm' || parts[0] === 'npx') && existsSync(npmBin(parts[0]));
