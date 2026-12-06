@@ -47,7 +47,7 @@ Binary entry point: `dist/cli.js` (`bin.brud-mcp`).
 - `matchesOperationPattern(pattern, kind, operation): boolean`: Matches `kind.operation` against glob `*` patterns.
 - `isOperationExposed(config, kind, operation): boolean`: Evaluates `hide` (precedence) then `expose`.
 - `resolveRiskLevel(config, kind, operation): RiskLevel`: Resolves `'allow' | 'ask' | 'block'`.
-- `mapKindsToMcpTools(kinds, config): readonly MappedMcpTool[]`: Maps `kernel.kinds` metadata to sorted MCP tool definitions (`<kind>_<operation>`, or `<kind>_call` with `{ operation, params }` for open kinds without declared operations).
+- `mapKindsToMcpTools(kinds, config): readonly MappedMcpTool[]`: Maps `kernel.kinds` metadata to sorted MCP tool definitions (`<kind>_<operation>`, or `<kind>_call` with `{ operation, params }` for open kinds without declared operations). Tools with risk `ask` carry the `ASK_CONFIRMATION_PREFIX` description prefix and `{ readOnlyHint: false, destructiveHint: true }`; `allow` tools carry `{ readOnlyHint: true, destructiveHint: false }`.
 
 ### Serialization & Validation
 - `serializeBrudCall(kind, operation, args?, inputSchema?, injectedParams?): string`: Serializes one call into a `[BRUD]` / `[CALL kind op]` / `[END]` / `[/BRUD]` document.

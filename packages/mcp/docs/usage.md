@@ -104,12 +104,13 @@ const relay = await startStdioHttpRelay({
 await relay.done;
 ```
 
-## 5. In-Chat Human Approval (MRTR)
+## 5. Native Client Confirmation for `ask` Tools
 
-When an AI client invokes a tool whose resolved risk is `'ask'` without prior confirmation:
+Tools whose resolved risk is `'ask'` rely on the MCP client to obtain the user's permission before the call. The server does not start an elicitation round trip, so clients that cannot handle server-initiated input still work.
 
-1. **First call (unconfirmed):** `@brud/mcp` logs `pending_confirmation` and returns an `input_required` elicitation prompt (`confirm: boolean`) asking:
-   `Action '<toolName>' requires confirmation: <description>. Do you approve?`
-2. **User approves:** The client retries with `confirm: true` in `inputResponses` (or `confirmed: true` / `approved: true` in `_meta`, `params`, or `arguments`).
-3. **Execution:** `@brud/mcp` strips the confirmation key (unless declared in the tool's `inputSchema`), routes the `[BRUD]` call, and returns the result with `structuredContent` when the result is a plain object.
-4. **User denies:** The bridge logs `denied` and returns `{ isError: true, content: [{ type: 'text', text: 'Action denied by user.' }] }`.
+1. **Discovery:** `tools/list` prefixes each `ask` tool description with
+   `[Requires user confirmation: Ask the user's permission through your answer/permission dialogue if available, if not, ask normally.]`
+   and publishes `annotations: { readOnlyHint: false, destructiveHint: true }`.
+2. **Client confirmation:** The AI client presents the action to the user through its own permission or answer dialogue, then calls the tool only after the user agrees.
+3. **Execution:** `tools/call` validates and routes the `[BRUD]` call through the standard pipeline, returns the result with `structuredContent` when the result is a plain object, and records `decision: 'ask'` in the activity log.
+4. **Denial:** A declined action is never sent to the server, so the activity log contains no execution entry for it.

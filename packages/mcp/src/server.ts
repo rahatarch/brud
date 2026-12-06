@@ -1,13 +1,10 @@
 import {
   CLIENT_INFO_META_KEY,
   Server,
-  acceptedContent,
-  inputRequired,
   type ServerContext,
 } from '@modelcontextprotocol/server';
 import { serveStdio, type StdioServerHandle } from '@modelcontextprotocol/server/stdio';
 import { resolve } from 'node:path';
-import * as z from 'zod/v4';
 import type { BrudMcpConfig } from './config.js';
 import {
   PRIVATE_REFUSAL_MESSAGE,
@@ -29,75 +26,6 @@ export interface BrudMcpServerOptions {
   readonly defaultClientName?: string;
   /** Explicit user identifier passed through to participants (never defaulted silently). */
   readonly actAsUser?: string;
-}
-
-type ConfirmationDecision = 'approved' | 'denied' | 'pending';
-
-const CONFIRMATION_SCHEMA = z.object({ confirm: z.boolean() });
-
-function interpretConfirmationValue(val: unknown): ConfirmationDecision | null {
-  if (val === true || val === 'approve' || val === 'approved' || val === 'yes') {
-    return 'approved';
-  }
-  if (val === false || val === 'deny' || val === 'denied' || val === 'no') {
-    return 'denied';
-  }
-  return null;
-}
-
-function resolveConfirmationDecision(
-  ctx: ServerContext,
-  params: Readonly<Record<string, unknown>>,
-  rawArgs: Readonly<Record<string, unknown>>,
-): ConfirmationDecision {
-  const inputResponses = ctx.mcpReq.inputResponses;
-  if (inputResponses) {
-    const accepted = acceptedContent(inputResponses, 'confirm', CONFIRMATION_SCHEMA);
-    if (accepted) {
-      return accepted.confirm ? 'approved' : 'denied';
-    }
-    const rawConfirm = (inputResponses as Record<string, unknown>).confirm as { action?: unknown } | undefined;
-    if (rawConfirm && (rawConfirm.action === 'decline' || rawConfirm.action === 'cancel')) {
-      return 'denied';
-    }
-  }
-
-  const meta = (typeof params._meta === 'object' && params._meta !== null && !Array.isArray(params._meta))
-    ? (params._meta as Record<string, unknown>)
-    : undefined;
-  const metaCheck = interpretConfirmationValue(meta?.confirmed ?? meta?.approved ?? meta?.brudConfirmation);
-  if (metaCheck) {
-    return metaCheck;
-  }
-
-  const paramCheck = interpretConfirmationValue(params.confirmed ?? params.approved);
-  if (paramCheck) {
-    return paramCheck;
-  }
-
-  const argCheck = interpretConfirmationValue(rawArgs.confirmed ?? rawArgs.approved);
-  if (argCheck) {
-    return argCheck;
-  }
-
-  return 'pending';
-}
-
-function stripConfirmationArgs(
-  args: Readonly<Record<string, unknown>>,
-  inputSchema?: Readonly<Record<string, unknown>>,
-): Record<string, unknown> {
-  const props = (typeof inputSchema?.properties === 'object' && inputSchema.properties !== null && !Array.isArray(inputSchema.properties))
-    ? (inputSchema.properties as Record<string, unknown>)
-    : {};
-  const cleaned: Record<string, unknown> = { ...args };
-  if (!Object.prototype.hasOwnProperty.call(props, 'confirmed') && typeof cleaned.confirmed === 'boolean') {
-    delete cleaned.confirmed;
-  }
-  if (!Object.prototype.hasOwnProperty.call(props, 'approved') && typeof cleaned.approved === 'boolean') {
-    delete cleaned.approved;
-  }
-  return cleaned;
 }
 
 function readClientName(ctx: ServerContext, server: Server, fallback: string): string {
@@ -226,70 +154,14 @@ export function createBrudMcpServer(options: {
       };
     }
 
-    let wasConfirmed = false;
-    if (tool.risk === 'ask') {
-      const confirmation = resolveConfirmationDecision(
-        ctx,
-        request.params as unknown as Record<string, unknown>,
-        rawArgs,
-      );
-      if (confirmation === 'denied') {
-        await logDecision(options, {
-          client: clientName,
-          tool: toolName,
-          decision: 'denied',
-          detail: 'action denied by user',
-          ...(rawArgsForLog ? { args: rawArgsForLog } : {}),
-        });
-        return {
-          isError: true,
-          content: [{ type: 'text', text: 'Action denied by user.' }],
-        };
-      }
-      if (confirmation === 'pending') {
-        await logDecision(options, {
-          client: clientName,
-          tool: toolName,
-          decision: 'pending_confirmation',
-          detail: 'awaiting human confirmation',
-          ...(rawArgsForLog ? { args: rawArgsForLog } : {}),
-        });
-        const envelope = ctx.mcpReq.envelope as Record<string, unknown> | undefined;
-        const protoVer = typeof envelope?.protocolVersion === 'string'
-          ? envelope.protocolVersion
-          : undefined;
-        if (protoVer && protoVer < '2026-07-28') {
-          return {
-            isError: true,
-            content: [
-              {
-                type: 'text',
-                text: `Action '${toolName}' requires confirmation: ${tool.description}. Do you approve?`,
-              },
-            ],
-          };
-        }
-        return inputRequired({
-          inputRequests: {
-            confirm: inputRequired.elicit({
-              message: `Action '${toolName}' requires confirmation: ${tool.description}. Do you approve?`,
-              requestedSchema: CONFIRMATION_SCHEMA,
-            }),
-          },
-        });
-      }
-      wasConfirmed = true;
-    }
-
-    const baseArgs = tool.risk === 'ask' ? stripConfirmationArgs(rawArgs, tool.inputSchema) : rawArgs;
     const effectiveOp = tool.isOpenKind
-      ? String(baseArgs.operation ?? '')
+      ? String(rawArgs.operation ?? '')
       : tool.operation;
     const effectiveArgs = tool.isOpenKind
-      ? ((typeof baseArgs.params === 'object' && baseArgs.params !== null && !Array.isArray(baseArgs.params))
-        ? (baseArgs.params as Record<string, unknown>)
+      ? ((typeof rawArgs.params === 'object' && rawArgs.params !== null && !Array.isArray(rawArgs.params))
+        ? (rawArgs.params as Record<string, unknown>)
         : {})
-      : baseArgs;
+      : rawArgs;
 
     // Reject AI-supplied userId when actAsUser is configured so the caller can never spoof another user
     if (options.actAsUser && Object.prototype.hasOwnProperty.call(effectiveArgs, 'userId')) {
@@ -353,8 +225,7 @@ export function createBrudMcpServer(options: {
     await logDecision(options, {
       client: clientName,
       tool: toolName,
-      decision: wasConfirmed ? 'allowed' : tool.risk,
-      ...(wasConfirmed ? { detail: 'confirmed by user' } : {}),
+      decision: tool.risk,
       ...(rawArgsForLog ? { args: rawArgsForLog } : {}),
     });
 

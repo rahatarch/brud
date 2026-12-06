@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { bootKernel, provisionIdentityRegistryStorage } from '@brud/kernel';
 import { Client } from '@modelcontextprotocol/client';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { rotateOwnerTokenFile, serveMcpHttp } from '../index.js';
+import { ASK_CONFIRMATION_PREFIX, rotateOwnerTokenFile, serveMcpHttp } from '../index.js';
 
 function setupKernelFiles(dir: string) {
   const participantPath = join(dir, 'cresco-ledger.mjs');
@@ -141,16 +141,17 @@ describe('serveMcpHttp Streamable HTTP conformance with @modelcontextprotocol/cl
         readOnlyHint: false,
         destructiveHint: true,
       });
+      assert.ok(list.tools.find((t) => t.name === 'ledger_add')?.description?.startsWith(ASK_CONFIRMATION_PREFIX));
 
       // allow
       const summaryRes = await client.callTool({ name: 'ledger_summary', arguments: {} });
       assert.equal(summaryRes.isError, undefined);
       assert.deepEqual(summaryRes.structuredContent, { count: 1, entries: ['init'] });
 
-      // ask -> without elicitation capability, SDK returns isError requesting input without executing
+      // ask executes directly through the standard pipeline without server-side elicitation
       const addRes = await client.callTool({ name: 'ledger_add', arguments: { note: 'direct' } });
-      assert.equal(addRes.isError, true);
-      assert.match((addRes.content as Array<{ text: string }>)[0]?.text ?? '', /cannot request input|requires confirmation/i);
+      assert.equal(addRes.isError, undefined);
+      assert.deepEqual(addRes.structuredContent, { added: 'direct', count: 2 });
 
       // block -> still refused if called directly
       const blockRes = await client.callTool({ name: 'ledger_void', arguments: {} });

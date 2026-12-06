@@ -6,15 +6,13 @@ import { describe, it } from 'node:test';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { DEFAULT_MCP_CONFIG } from '../config.js';
+import { ASK_CONFIRMATION_PREFIX } from '../mapper.js';
 import type { KernelExecutor } from '../daemonBridge.js';
 import { McpLogger } from '../logger.js';
 import { acquireSharedPanel } from '../panelServer.js';
 import { createBrudMcpServer } from '../server.js';
 
-function createHarness(
-  onElicit?: (message: string) => { action: 'accept'; content: { confirm: boolean } } | { action: 'decline' },
-  autoFulfill = true,
-) {
+function createHarness() {
   const executed: string[] = [];
   const logger = new McpLogger(() => {});
   const executor: KernelExecutor = {
@@ -57,20 +55,7 @@ function createHarness(
 
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const stdioHandle = serveStdio(() => server, { transport: serverTransport as never });
-  const client = new Client(
-    { name: 'M3MrtrTest', version: '1.0.0' },
-    {
-      capabilities: onElicit || !autoFulfill ? { elicitation: { form: {} } } : {},
-      ...(!autoFulfill ? { inputRequired: { autoFulfill: false } } : {}),
-    },
-  );
-
-  if (onElicit) {
-    client.setRequestHandler('elicitation/create', async (req) => {
-      const msg = (req.params as { message?: string }).message ?? '';
-      return onElicit(msg);
-    });
-  }
+  const client = new Client({ name: 'NativeConfirmationTest', version: '1.0.0' }, { capabilities: {} });
 
   return {
     client,
@@ -86,7 +71,7 @@ function createHarness(
   };
 }
 
-describe('M3 MRTR in-chat approvals and live activity dashboard', () => {
+describe('Native client confirmation for ask tools and live activity dashboard', () => {
   it('executes allow tools immediately and logs allow', async () => {
     const h = createHarness();
     await h.connect();
@@ -115,67 +100,34 @@ describe('M3 MRTR in-chat approvals and live activity dashboard', () => {
     }
   });
 
-  it('returns input_required on unconfirmed ask and completes on MRTR confirmation', async () => {
-    const hManual = createHarness(undefined, false);
-    await hManual.connect();
+  it('advertises ask tools with confirmation guidance and destructive annotations', async () => {
+    const h = createHarness();
+    await h.connect();
     try {
-      const round1 = await hManual.client.callTool({
-        name: 'note_create',
-        arguments: { text: 'hello world', apiKey: 'secret-value-123' },
-      });
-      assert.equal(round1.isError, true);
-      assert.equal(hManual.executed.length, 0);
-      const pendingEntry = hManual.logger.list().at(-1);
-      assert.equal(pendingEntry?.decision, 'pending_confirmation');
-      assert.equal(pendingEntry?.args?.apiKey, '[REDACTED]');
-
-      // Also supports explicit confirmation argument on retry
-      const confirmedRes = await hManual.client.callTool({
-        name: 'note_create',
-        arguments: { text: 'hello world', confirmed: true },
-      });
-      assert.equal(confirmedRes.isError, undefined);
-      assert.equal(hManual.executed.length, 1);
-      assert.equal(hManual.logger.list().at(-1)?.decision, 'allowed');
+      const list = await h.client.listTools();
+      const createTool = list.tools.find((t) => t.name === 'note_create');
+      assert.equal(createTool?.description, `${ASK_CONFIRMATION_PREFIX}Create a note — Notes`);
+      assert.deepEqual(createTool?.annotations, { readOnlyHint: false, destructiveHint: true });
     } finally {
-      await hManual.close();
-    }
-
-    // Native 2026-07-28 MRTR auto-fulfillment via elicitation/create
-    const prompts: string[] = [];
-    const hElicit = createHarness((msg) => {
-      prompts.push(msg);
-      return { action: 'accept', content: { confirm: true } };
-    });
-    await hElicit.connect();
-    try {
-      const res = await hElicit.client.callTool({
-        name: 'note_create',
-        arguments: { text: 'via elicitation' },
-      });
-      assert.equal(res.isError, undefined);
-      assert.equal(prompts.length, 1);
-      assert.match(prompts[0]!, /requires confirmation/i);
-      assert.equal(hElicit.executed.length, 1);
-      assert.equal(hElicit.logger.list().map((e) => e.decision).includes('pending_confirmation'), true);
-      assert.equal(hElicit.logger.list().at(-1)?.decision, 'allowed');
-    } finally {
-      await hElicit.close();
+      await h.close();
     }
   });
 
-  it('rejects ask tools when user denies confirmation and logs as denied', async () => {
-    const h = createHarness(() => ({ action: 'decline' }));
+  it('executes ask tools directly without a server-side elicitation round and logs ask', async () => {
+    const h = createHarness();
     await h.connect();
     try {
-      const denied = await h.client.callTool({
+      const res = await h.client.callTool({
         name: 'note_create',
-        arguments: { text: 'never run' },
+        arguments: { text: 'hello world', apiKey: 'secret-value-123' },
       });
-      assert.equal(denied.isError, true);
-      assert.equal((denied.content as Array<{ text: string }>)[0]?.text, 'Action denied by user.');
-      assert.equal(h.executed.length, 0);
-      assert.equal(h.logger.list().at(-1)?.decision, 'denied');
+      assert.equal(res.isError, undefined);
+      assert.deepEqual(res.structuredContent, { saved: true });
+      assert.equal(h.executed.length, 1);
+      const entry = h.logger.list().at(-1);
+      assert.equal(entry?.decision, 'ask');
+      assert.equal(entry?.args?.apiKey, '[REDACTED]');
+      assert.equal(h.logger.list().some((e) => e.decision === 'pending_confirmation'), false);
     } finally {
       await h.close();
     }

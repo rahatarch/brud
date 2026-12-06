@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { bootKernel, provisionIdentityRegistryStorage } from '@brud/kernel';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { serveMcpHttp } from '../index.js';
+import { ASK_CONFIRMATION_PREFIX, serveMcpHttp } from '../index.js';
 
 function setupRelayKernelFiles(dir: string) {
   const participantPath = join(dir, 'relay-ledger.mjs');
@@ -109,16 +109,17 @@ describe('Stdio-to-Streamable-HTTP relay (startStdioHttpRelay)', () => {
       await client.connect(transport);
       const list = await client.listTools();
       assert.deepEqual(list.tools.map((t) => t.name), ['relay_add', 'relay_list']);
+      assert.ok(list.tools.find((t) => t.name === 'relay_add')?.description?.startsWith(ASK_CONFIRMATION_PREFIX));
 
       // allow
       const listRes = await client.callTool({ name: 'relay_list', arguments: {} });
       assert.equal(listRes.isError, undefined);
       assert.ok(JSON.stringify(listRes).includes('seed'));
 
-      // ask -> without elicitation capability, SDK returns isError requesting input without executing
+      // ask executes directly through the relay without server-side elicitation
       const addRes = await client.callTool({ name: 'relay_add', arguments: { name: 'via-relay' } });
-      assert.equal(addRes.isError, true);
-      assert.match(JSON.stringify(addRes), /cannot request input|requires confirmation/i);
+      assert.equal(addRes.isError, undefined);
+      assert.ok(JSON.stringify(addRes).includes('via-relay'));
 
       // block -> direct call refused
       const blockRes = await client.callTool({ name: 'relay_drop', arguments: {} });

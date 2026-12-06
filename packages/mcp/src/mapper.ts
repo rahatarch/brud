@@ -20,6 +20,9 @@ export interface MappedMcpTool {
   readonly annotations?: McpToolAnnotations;
 }
 
+export const ASK_CONFIRMATION_PREFIX =
+  "[Requires user confirmation: Ask the user's permission through your answer/permission dialogue if available, if not, ask normally.] ";
+
 function annotationsForRisk(risk: RiskLevel): McpToolAnnotations | undefined {
   if (risk === 'allow') {
     return { readOnlyHint: true, destructiveHint: false };
@@ -28,6 +31,10 @@ function annotationsForRisk(risk: RiskLevel): McpToolAnnotations | undefined {
     return { readOnlyHint: false, destructiveHint: true };
   }
   return undefined;
+}
+
+function descriptionForRisk(risk: RiskLevel, description: string): string {
+  return risk === 'ask' ? `${ASK_CONFIRMATION_PREFIX}${description}` : description;
 }
 
 const DEFAULT_INPUT_SCHEMA: Readonly<Record<string, unknown>> = {
@@ -69,7 +76,7 @@ export function mapKindsToMcpTools(
       const openAnnotations = annotationsForRisk(openRisk);
       mapped.push({
         name: `${sanitizeToolSegment(kindInfo.kind)}_call`,
-        description: buildDescription(kindInfo, 'call'),
+        description: descriptionForRisk(openRisk, buildDescription(kindInfo, 'call')),
         inputSchema: {
           type: 'object',
           properties: {
@@ -105,7 +112,7 @@ export function mapKindsToMcpTools(
       const opAnnotations = annotationsForRisk(opRisk);
       mapped.push({
         name: `${sanitizeToolSegment(kindInfo.kind)}_${sanitizeToolSegment(opName)}`,
-        description: buildDescription(kindInfo, opName, opInfo),
+        description: descriptionForRisk(opRisk, buildDescription(kindInfo, opName, opInfo)),
         inputSchema,
         ...(opInfo?.output && typeof opInfo.output === 'object' ? { outputSchema: opInfo.output } : {}),
         kind: kindInfo.kind,

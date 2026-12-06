@@ -46,8 +46,8 @@ source: src/index.ts
 ## Runtime Decision Tree for Agents
 
 - **Tool missing from `tools/list`:** It is either hidden (`hide` / `expose`) or set to `risk: "block"`. Do not guess or fabricate tool names.
-- **`input_required` (`confirm: boolean`) returned:** Present the confirmation message to the human user and retry only after explicit approval (`confirm: true` in `inputResponses`, or `confirmed: true` for legacy clients `< 2026-07-28`).
-- **`Action denied by user.`:** Stop and report the denial; do not re-prompt automatically.
+- **Description starts with `[Requires user confirmation: ...]`:** The tool has risk `ask`. Ask the user for permission through your answer or permission dialogue before calling it. The server does not prompt; the call executes directly once you invoke it. If the user declines, do not call the tool.
+- **`Action denied by user.`:** This response is no longer produced; denial happens in the client. If a user declines, stop and report it without retrying.
 - **`not allowed by this app's rules`:** Treat as a policy refusal. Do not retry with modified `userId` or bypass parameters.
 - **`MCP_INJECTION_REJECTED`:** Remove raw `\r`/`\n` characters and Brud tokens (`[BRUD]`, `[/BRUD]`, `[CALL`, `[END]`, `{/...}`) from arguments before retrying.
 - **`MCP_SCHEMA_INVALID`:** Fix argument keys/types to match the declared `inputSchema` from `tools/list`.

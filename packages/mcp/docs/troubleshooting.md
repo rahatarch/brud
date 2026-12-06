@@ -22,10 +22,10 @@ source: src/index.ts
 - **Cause:** Another process is bound to the configured `port` or the persisted port in `<home>/mcp-http.json`.
 - **Fix:** Stop the conflicting process, pass a different `port`, or delete `<home>/mcp-http.json` so `serveMcpHttp` selects a fresh ephemeral port.
 
-## `Action denied by user.`
+## Tool description starts with `[Requires user confirmation: ...]`
 
-- **Cause:** A `risk: "ask"` tool returned an `input_required` confirmation prompt and the user declined or passed `confirm: false` / `confirmed: false`.
-- **Fix:** Do not retry automatically without user consent; ask the user how they want to proceed.
+- **Cause:** The tool resolves to `risk: "ask"`. The server advertises it as destructive and expects the client to collect consent.
+- **Fix:** Ask the user through the client's permission or answer dialogue before calling the tool. The server executes an invoked `ask` tool directly, so consent must be collected client-side. Do not retry after the user declines.
 
 ## `MCP_INJECTION_REJECTED` (`InjectionGuardError`)
 
