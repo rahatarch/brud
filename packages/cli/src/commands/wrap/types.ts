@@ -76,6 +76,23 @@ export interface OperationSignature {
   readonly location: SourceLocation;
   readonly documentation?: DocumentationProvenance;
   readonly inputSchema?: JsonSchema;
+  readonly profile?: AdapterProfile;
+  readonly profileEvidence?: ProfileEvidence;
+  readonly profileWitness?: string;
+}
+
+/** Why a profile was chosen: a structural contract, configuration, or the default. */
+export type ProfileEvidence = 'default' | 'express-contract' | 'fastify-contract' | 'configured' | 'setup-hook';
+
+/** Which profile to force for a named operation. */
+export interface ProfileAssignment {
+  readonly profile: AdapterProfile;
+}
+
+/** Operator-provided profile choices. Any name not listed is classified structurally. */
+export interface ProfileConfig {
+  readonly operations?: Readonly<Record<string, ProfileAssignment>>;
+  readonly setupHooks?: readonly string[];
 }
 
 /** The shape of delegation assigned to an operation. */
@@ -102,6 +119,7 @@ export const WRAP_ERROR_CODES = [
   'WRAP_EMPTY_CLASS',
   'WRAP_INTERNAL_SYMBOL',
   'WRAP_NON_CALLABLE_SYMBOL',
+  'WRAP_AMBIGUOUS_WEB_CONTRACT',
 ] as const;
 
 /** A formal wrap compiler error code. */
