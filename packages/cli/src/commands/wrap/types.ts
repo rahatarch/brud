@@ -186,3 +186,21 @@ export interface UnitSource {
   readonly text: string;
   readonly formatFamily: FormatFamily;
 }
+
+/** One generated participant source file and the unit it mirrors. */
+export interface EmittedArtifact {
+  readonly path: string;
+  readonly sourcePath: string;
+  readonly formatFamily: FormatFamily;
+  readonly content: string;
+}
+
+/** One entry of the composition's `services` list. */
+export interface CompositionServiceEntry {
+  readonly path: string;
+}
+
+/** A composition configuration that registers the generated participants. */
+export interface CompositionManifest {
+  readonly services: readonly CompositionServiceEntry[];
+}
