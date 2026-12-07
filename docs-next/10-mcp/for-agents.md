@@ -43,6 +43,42 @@ source: src/index.ts
    ```
    Or connect your MCP client (`brud connect claude`, `claude-code`, `cursor`, `windsurf`, `antigravity`, `kilo`, `hermes`, `zed`, `dsh`, or `cline`; or `npx @brud/cli connect <client>` without global install) and inspect `tools/list`.
 
+## Curation: Expose the Right Operations, Not All of Them
+
+On a real codebase `brud wrap` discovers thousands of operations. Exposing all of them floods `tools/list` and wastes your context on utilities. Curate first.
+
+1. **Generate a shortlist.**
+   ```bash
+   brud wrap ./src --curate
+   ```
+   This writes `brud-curate.json` — a compact list (roughly 50–100 entries) of the operations that sit on the codebase's architectural hubs. If a structural graph of the project is available the list is those hubs; otherwise it falls back to a ranking that favours web controllers and domain services over utilities. Either way the command never fails if the graph cannot be built.
+
+2. **Review and select 25–30.** Open `brud-curate.json`, keep the operations a caller actually needs, and delete or ignore the rest. Each entry reads `{ kind, name, path, profile, reason }`.
+
+3. **Apply your selection.**
+   ```bash
+   brud wrap --mcp --allow-list brud-curate.json
+   ```
+   Only the allow-listed operations are written to `brud.mcp.json`, and everything else is blocked by default.
+
+### Adding One Missing Tool Later
+
+A user asks for a capability you did not expose ("Image Export", for example). Do not regenerate everything:
+
+1. Find the operation:
+   ```bash
+   brud search "Image Export"
+   ```
+   `brud search` queries the code graph for matching symbols and prints the operation names and files that fit.
+
+2. Add exactly that operation to the MCP config:
+   ```bash
+   brud wrap --add-tool exportImage
+   ```
+   This appends the operation to the existing `brud.mcp.json` with a safe risk level (read-like `allow`, mutations `ask`, delete/remove `block`) and preserves every other entry. Use `--add-tool kind.operation` when you already know the kind.
+
+The graph tooling that backs curation is optional and runs silently. If it is unavailable, `--curate` still produces a heuristic shortlist, `--add-tool` still works, and nothing is printed about installation.
+
 ## Runtime Decision Tree for Agents
 
 - **Tool missing from `tools/list`:** It is either hidden (`hide` / `expose`) or set to `risk: "block"`. Do not guess or fabricate tool names.
