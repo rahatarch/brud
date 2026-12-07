@@ -297,6 +297,42 @@ brud pack ./guest-demo --out ./dist --verify
 
 ---
 
+### `brud wrap <target-path> [--out dir] [--config path] [--mcp] [--force] [--dry-run]`
+
+Generate mirrored BrudOS participants and a composition from an existing TypeScript/JavaScript tree. The host source is only read; generated files go under `--out`.
+
+**Flags** (beyond global):
+
+| Flag | Type | Description |
+|---|---|---|
+| `--out <dir>` | value | Destination for generated participants (default: `./brudos`) |
+| `--config <path>` | value | Composition to create or reconcile (default: `./brud.config.json`) |
+| `--mcp` | boolean | Also write `brud.mcp.json` with safe risk defaults (`allow` read-like, `ask` mutations and web controllers, `block` delete/remove) |
+| `--force` | boolean | Ignore the cache and recompile every unit |
+| `--dry-run` | boolean | Report what would be written; change nothing on disk |
+
+**Positional**:
+
+| Name | Required | Description |
+|---|---|---|
+| `target-path` | no | Source directory to wrap (default: cwd) |
+
+**Behavior**: recursively discovers `.ts`, `.js`, `.mjs`, and `.cjs` source units, skipping tests, specs, declaration files, and `node_modules`; classifies each operation as direct, web, or lifecycle; reuses an incremental cache under `.brud/wrap-cache/`; and writes a fresh generation to a staging directory before swapping it into place. The summary lists units scanned, cache hits vs compiled, profile counts, and elapsed milliseconds.
+
+**Exit codes**: `0` on success, `1` when the run fails (for example an unreadable target), `2` for a bad command line.
+
+**Examples**:
+
+```bash
+brud wrap ./src
+brud wrap ./src --mcp
+brud wrap ./src --out generated --config ./config/brud.config.json
+brud wrap ./src --dry-run
+brud wrap ./src --force
+```
+
+---
+
 ### `brud seal [config] [--out file]`
 
 Generate the build seal for a composition (builder runs once per release).

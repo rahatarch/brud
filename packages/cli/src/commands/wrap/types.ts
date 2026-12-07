@@ -206,6 +206,19 @@ export interface CompositionManifest {
   readonly services: readonly CompositionServiceEntry[];
 }
 
+/** A per-profile operation tally. */
+export interface ProfileTally {
+  readonly D: number;
+  readonly W: number;
+  readonly L: number;
+}
+
+/** One operation as recorded for a cached unit: its name and resolved profile. */
+export interface CachedOperation {
+  readonly name: string;
+  readonly profile: AdapterProfile;
+}
+
 /**
  * One cached unit result. The key identifies the exact path, content and
  * compiler configuration; the digests let a hit be verified before its bytes
@@ -220,4 +233,6 @@ export interface UnitCacheEntry {
   readonly generation: GenerationMetadata;
   /** The emitted bytes, kept so a hit can be verified and materialized without recompiling. */
   readonly content: string;
+  /** The unit's operations, kept so a hit can summarize and project them without rescanning. */
+  readonly operations: readonly CachedOperation[];
 }
