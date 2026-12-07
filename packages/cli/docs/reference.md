@@ -343,11 +343,13 @@ brud wrap --add-tool exportImage
 
 ### `brud search <query> [--target dir]`
 
-Find operation names that match a capability, using the project's code graph. It is a lookup helper for agents: it writes nothing and reports clearly when no graph is available.
+Find operation names that match a capability. It queries the cached code graph when one exists and otherwise scans the curation manifest, so it is useful before `--add-tool`.
 
 | Flag | Type | Description |
 |---|---|---|
-| `--target <dir>` | value | Directory to search the code graph for (default: cwd) |
+| `--target <dir>` | value | Directory whose graph or manifest is searched (default: cwd) |
+
+**Behavior**: runs `graphify query "<query>" --budget 1000` against the cached graph and returns the top matches with their files. Without a graph it matches against `brud-curate.json`. It writes nothing and never fails.
 
 **Examples**:
 

@@ -15,6 +15,14 @@ export interface EmitOptions {
   readonly outputDirectory?: string;
   /** Operations that acquire a resource before any guarded call; the first is called by the guard. */
   readonly setupHooks?: readonly string[];
+  /**
+   * The path of the source unit the participant imports, relative to the directory
+   * the artifact is physically written to. When omitted, the artifact and the host
+   * share a root and the mirror layout is correct. When the output directory sits
+   * outside the host root, the caller supplies the true import path so the emitted
+   * specifier still resolves.
+   */
+  readonly importFrom?: (sourcePath: string, artifactPath: string) => string;
 }
 
 const DEFAULT_OUTPUT_DIRECTORY = '.participants';
@@ -262,7 +270,9 @@ export function emitParticipant(nir: NormalizedInterfaceRepresentation, options:
   const artifactPath = [outputDirectory, ...unit.segments.slice(0, -1), participantFile]
     .filter((part) => part !== '')
     .join('/');
-  const specifier = importSpecifier(artifactPath, nir.path);
+  const specifier = options.importFrom === undefined
+    ? importSpecifier(artifactPath, nir.path)
+    : options.importFrom(nir.path, artifactPath);
   const id = participantId(nir.path);
   const exposure = exposureName(nir.path);
   const kind = kindName(nir.path);

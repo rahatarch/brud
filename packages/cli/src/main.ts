@@ -16,7 +16,7 @@ import { RUN_FLAGS, runRun } from './commands/run/index.js';
 import { MCP_FLAGS, runMcp } from './commands/mcp/index.js';
 import { CONNECT_FLAGS, runConnect } from './commands/connect/index.js';
 import { WRAP_FLAGS, runWrap } from './commands/wrap/index.js';
-import { SEARCH_FLAGS, runSearch } from './commands/wrap/search.js';
+import { SEARCH_FLAGS, runSearch } from './commands/search/index.js';
 
 interface Command {
   readonly summary: string;
