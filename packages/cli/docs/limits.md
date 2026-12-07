@@ -82,6 +82,17 @@ The CLI **never** sets `"official": true` in `brud.config.json`.
 
 `brud trust` (print the config line and content hash for a package) is **planned but not implemented**.
 
+## `brud wrap` Is Planned
+
+`brud wrap` — the interface exposure compiler described in RFC-0001 — is **planned but not implemented**.
+
+The foundation now in `packages/cli/src/commands/wrap/` provides the Normalized Interface Representation (NIR) contracts and the topology mapper only:
+
+- The NIR types record, per source unit, its relative path, format family, exported operation signatures, skipped operations, parse status, and diagnostics.
+- The topology mapper `mirrorPath` maps a unit path to its mirrored adapter path under the same directory, preserving `.ts`, `.js`, `.mjs`, and `.cjs` and refusing stem collisions (`WRAP_COLLISION_STEM`), case-folding collisions (`WRAP_COLLISION_CASE`), and path escapes (`WRAP_PATH_ESCAPE`).
+
+There is **no `brud wrap` subcommand** yet: parsing, signature extraction, adapter synthesis, the manifest fragment, and generation publication are not implemented. Running `brud wrap` reports an unknown command.
+
 ## No Remote or Cloud Operations
 
 - All operations are local.
