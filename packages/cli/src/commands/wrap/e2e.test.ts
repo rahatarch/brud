@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { main } from '../../main.js';
 import type { Io } from '../../core/io.js';
-import { curateOperations, type CuratedOperation, type GraphHubs } from './curator.js';
-import { ensureGraphify } from './graphifyBridge.js';
+import { curateOperations, PER_FILE_CAP, type CuratedOperation, type GraphHubs } from './curator.js';
+import { discoverSources } from './discover.js';
+import { ensureGraphify, graphCachePath } from './graphifyBridge.js';
+import { synthesizeMcpConfig } from './mcp.js';
 
 const REPO = fileURLToPath(new URL('../../../../../', import.meta.url));
 
@@ -115,6 +117,26 @@ test('wrap writes a composition and an mcp config with safe risk levels', async 
   assert.equal(mcp.risk['service.removeUser'], 'block', 'a removal is blocked');
   assert.equal(mcp.risk['users.createUser'], 'ask', 'a web controller asks first');
   assert.equal(mcp.defaultRisk, 'ask');
+});
+
+test('output lands in the cwd, not inside the target', async (t) => {
+  const dir = makeProject(t);
+  const nested = join(dir, 'src');
+
+  // Run from the project root, targeting the nested source directory.
+  const result = await run(dir, ['wrap', 'src', '--mcp']);
+
+  assert.equal(result.code, 0, result.err);
+  assert.ok(existsSync(join(dir, 'brudos', 'service.participant.ts')), 'output is at the cwd');
+  assert.ok(!existsSync(join(nested, 'brudos')), 'no output inside the target');
+  assert.ok(!existsSync(join(nested, 'brud.config.json')), 'no composition inside the target');
+
+  // The emitted import still reaches the host unit from its new location.
+  const source = readFileSync(join(dir, 'brudos', 'service.participant.ts'), 'utf8');
+  const specifier = /import \* as host from '([^']+)';/u.exec(source)?.[1];
+
+  assert.ok(specifier !== undefined);
+  assert.ok(existsSync(resolve(join(dir, 'brudos'), specifier.replace(/\.js$/u, '.ts'))), 'the import resolves to the host');
 });
 
 test('a second run reports all cache hits and stays fast', async (t) => {
@@ -426,6 +448,100 @@ test('brud search finds matching symbols and degrades gracefully without a graph
   // The command itself must not fail whether or not a graph tool is present.
   const result = await run(dir, ['search', 'user']);
   assert.equal(result.code, 0, result.err);
+});
+
+test('a cached graph is read without running extraction', (t) => {
+  const dir = makeProject(t);
+  const cachePath = graphCachePath(dir);
+
+  mkdirSync(join(dir, '.brud', 'graphify-out'), { recursive: true });
+  writeFileSync(cachePath, JSON.stringify({
+    nodes: [{ id: 'n', label: 'InvoiceService', source_file: 'src/invoice.ts' }],
+    links: [],
+  }), 'utf8');
+
+  let ran = 0;
+  const result = ensureGraphify(dir, {
+    has: () => true,
+    run: () => {
+      ran += 1;
+      return { ok: false, stdout: '' };
+    },
+  });
+
+  assert.equal(ran, 0, 'extraction never runs when the graph is cached');
+  assert.ok(result.hubs !== null);
+  assert.equal(result.hubs.nodes[0], 'InvoiceService');
+});
+
+test('curation caps operations per file so breadth survives', () => {
+  const operations: CuratedOperation[] = [
+    ...Array.from({ length: 30 }, (_, index) => ({ name: `big${String(index)}`, kind: 'big', path: 'src/big.ts', profile: 'D' as const })),
+    ...Array.from({ length: 4 }, (_, index) => ({ name: `payee${String(index)}`, kind: 'payees', path: 'src/payees.ts', profile: 'D' as const })),
+    ...Array.from({ length: 4 }, (_, index) => ({ name: `imports${String(index)}`, kind: 'imports', path: 'src/imports.ts', profile: 'D' as const })),
+  ];
+  const graph: GraphHubs = { nodes: [], files: ['src/big.ts', 'src/payees.ts', 'src/imports.ts'] };
+
+  const curated = curateOperations(operations, graph);
+
+  const perFile = new Map<string, number>();
+  for (const entry of curated) {
+    perFile.set(entry.path, (perFile.get(entry.path) ?? 0) + 1);
+  }
+
+  assert.ok((perFile.get('src/big.ts') ?? 0) <= PER_FILE_CAP, 'the giant file is capped');
+  assert.equal(perFile.get('src/payees.ts'), 4, 'a small hub file keeps all its operations');
+  assert.equal(perFile.get('src/imports.ts'), 4);
+});
+
+test('god nodes rank symbols, so only true hubs are curated from a large file', () => {
+  const operations: CuratedOperation[] = Array.from({ length: 40 }, (_, index) => ({
+    name: `helper${String(index)}`,
+    kind: 'big',
+    path: 'src/big.ts',
+    profile: 'D' as const,
+  })).concat([{ name: 'createAccount', kind: 'big', path: 'src/big.ts', profile: 'D' }]);
+  const graph: GraphHubs = {
+    nodes: ['createAccount()'],
+    files: ['src/big.ts'],
+    godNodes: [{ label: 'createAccount()', degree: 50 }],
+  };
+
+  const curated = curateOperations(operations, graph);
+
+  assert.equal(curated[0]?.name, 'createAccount', 'the god node ranks first');
+  assert.ok(curated.length <= PER_FILE_CAP);
+});
+
+test('discovery skips test, spec, mock, migration and playwright units', (t) => {
+  const dir = makeProject(t);
+
+  for (const path of ['src/app.ts', 'src/app.test.ts', 'src/app.spec.ts', 'src/test-utils.ts', 'src/__mocks__/thing.ts', 'src/migrations/001.ts', 'src/playwright/runner.ts']) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), 'export function f(): void {}', 'utf8');
+  }
+
+  const found = discoverSources(dir).map((unit) => unit.path).filter((path) => path.startsWith('src/') && !path.startsWith('src/service') && !path.startsWith('src/users'));
+
+  assert.deepEqual(found, ['src/app.ts']);
+});
+
+test('read-like and predicate names resolve to allow, removals block', () => {
+  const config = synthesizeMcpConfig([
+    { kind: 'k', name: 'accountBalance', profile: 'D' },
+    { kind: 'k', name: 'isTrackingBudget', profile: 'D' },
+    { kind: 'k', name: 'checkPermissions', profile: 'D' },
+    { kind: 'k', name: 'validateSession', profile: 'D' },
+    { kind: 'k', name: 'setBudget', profile: 'D' },
+    { kind: 'k', name: 'deleteSchedule', profile: 'D' },
+  ]);
+
+  assert.equal(config.risk['k.accountBalance'], 'allow');
+  assert.equal(config.risk['k.isTrackingBudget'], 'allow');
+  assert.equal(config.risk['k.checkPermissions'], 'allow');
+  assert.equal(config.risk['k.validateSession'], 'allow');
+  assert.equal(config.risk['k.setBudget'], 'ask');
+  assert.equal(config.risk['k.deleteSchedule'], 'block');
 });
 
 interface KernelRuntime {

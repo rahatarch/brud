@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { flagOn, flagText, type ParsedArgs } from '../../core/args.js';
 import type { Io } from '../../core/io.js';
 import { findPackageRoot } from '../../core/project.js';
@@ -9,7 +9,7 @@ import { compileUnits, createUnitCache, type CompiledUnit } from './cache.js';
 import { curateOperations, type CuratedEntry, type CuratedOperation } from './curator.js';
 import { discoverSources } from './discover.js';
 import { kindName } from './emitter.js';
-import { ensureGraphify } from './graphifyBridge.js';
+import { ensureGraphify, readGodNodes } from './graphifyBridge.js';
 import { renderMcpConfig, riskFor, synthesizeMcpConfig, type McpConfig, type RiskLevel, type McpOperation } from './mcp.js';
 import { resolveArtifactPath } from './topology.js';
 import type { ProfileTally, UnitSource } from './types.js';
@@ -21,53 +21,80 @@ const DEFAULT_OUT = 'brudos';
 const DEFAULT_CONFIG = 'brud.config.json';
 const DEFAULT_CURATE_FILE = 'brud-curate.json';
 const CACHE_DIRECTORY = '.brud/wrap-cache';
-const STAGING_DIRECTORY = '.brud/wrap-staging';
 
-/** The paths a wrap run reads and writes. */
+/** The paths a wrap run reads and writes. All output paths are absolute and rooted at the cwd. */
 export interface WrapPaths {
+  /** The source directory being wrapped (absolute). */
   readonly target: string;
-  /** Where generated participants are written, relative to the target root. */
-  readonly out: string;
-  /** The composition file to create or reconcile, relative to the target root. */
-  readonly config: string;
-  /** The MCP config to write when `--mcp` is given, beside the composition. */
-  readonly mcp: string;
+  /** Where generated participants are written (absolute). */
+  readonly outputDir: string;
+  /** The composition file to create or reconcile (absolute). */
+  readonly configFile: string;
+  /** The MCP config to write when `--mcp` is given, beside the composition (absolute). */
+  readonly mcpFile: string;
+  /** The incremental cache directory (absolute, inside the target). */
   readonly cache: string;
+  /** The staging directory used to publish the output tree atomically (absolute). */
   readonly staging: string;
+  /** Directories to skip while discovering, so generated output is never re-wrapped. */
+  readonly outputSkip: readonly string[];
 }
 
 function toPosix(path: string): string {
   return path.split(sep).join('/');
 }
 
-/** Resolves the absolute paths a run uses from the target and flags. */
+/**
+ * Resolves the absolute paths a run uses. Output paths (`--out`, `--config`) resolve
+ * against the cwd, so `brud wrap /repo/packages` writes beside where the command was
+ * run, never inside the source tree. The graph cache stays inside the target so the
+ * user can refresh it with `graphify update .` in the project.
+ */
 export function resolvePaths(cwd: string, target: string, out: string, config: string): WrapPaths {
   const root = resolve(cwd, target);
-  const configPath = toPosix(relative(root, resolve(root, config)));
+  const outputDir = resolve(cwd, out);
+  const configFile = resolve(cwd, config);
+  const outputInsideTarget = isInside(root, outputDir);
 
   return {
     target: root,
-    out: toPosix(relative(root, resolve(root, out))),
-    config: configPath,
-    mcp: toPosix(join(dirname(configPath), 'brud.mcp.json')),
+    outputDir,
+    configFile,
+    mcpFile: join(dirname(configFile), 'brud.mcp.json'),
     cache: join(root, CACHE_DIRECTORY),
-    staging: join(root, STAGING_DIRECTORY),
+    staging: join(dirname(outputDir), `.${basename(outputDir)}.staging`),
+    outputSkip: outputInsideTarget ? [basename(outputDir)] : [],
   };
+}
+
+/** True when `candidate` is `root` or lies under it, using the platform separator. */
+function isInside(root: string, candidate: string): boolean {
+  const rel = relative(root, candidate);
+
+  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+}
+
+/** The import path from one file to another, `/`-joined and relative. */
+function relativeSpecifier(fromFile: string, toFile: string): string {
+  const specifier = toPosix(relative(dirname(fromFile), toFile));
+
+  return specifier.startsWith('.') ? specifier : `./${specifier}`;
 }
 
 /**
  * The composition text: the kernel's hardcore modules, then one entry per
- * generated participant. A generated participant wraps the project's own source
- * and is declared official, the same way `brud init` declares a project's own
- * participant: the kernel runs native modules only when they are declared
- * official, and this code is the operator's own, not a third-party package.
+ * generated participant, addressed from the composition file's directory so the
+ * composition works wherever it is written. A generated participant wraps the
+ * project's own source and is declared official, the same way `brud init` declares
+ * a project's own participant: the kernel runs native modules only when they are
+ * declared official, and this code is the operator's own.
  */
-export function compositionText(hardcore: readonly string[], artifacts: readonly CompiledUnit[]): string {
+export function compositionText(hardcore: readonly string[], artifacts: readonly CompiledUnit[], configDir: string, outputDir: string): string {
   const services = [
     ...hardcore.map((path) => ({ path, official: true })),
     ...[...artifacts]
       .sort((left, right) => (left.artifactPath < right.artifactPath ? -1 : left.artifactPath > right.artifactPath ? 1 : 0))
-      .map((unit) => ({ path: `./${unit.artifactPath}`, official: true })),
+      .map((unit) => ({ path: toPosix(relative(configDir, join(outputDir, unit.artifactPath))).replace(/^(?!\.)/u, './'), official: true })),
   ];
 
   return `${JSON.stringify({ services }, null, 2)}\n`;
@@ -109,18 +136,10 @@ function isDirectory(path: string): boolean {
   }
 }
 
-/** Strips the output directory prefix from an artifact path, which is stored relative to the target root. */
-function pathWithinOutput(artifactPath: string, outputDirectory: string): string {
-  const prefix = `${outputDirectory.replace(/^\/+|\/+$/gu, '')}/`;
-
-  return artifactPath.startsWith(prefix) ? artifactPath.slice(prefix.length) : artifactPath;
-}
-
 /**
  * Writes generated artifacts into a fresh staging directory that becomes the
- * output tree, then swaps it into place. Artifact paths are stored relative to
- * the target root and already include the output directory, so each is written
- * relative to the output root here.
+ * output tree, then swaps it into place. Each artifact's stored path is relative
+ * to the output directory, so it is written under the staging root directly.
  */
 function publishMirror(paths: WrapPaths, units: readonly CompiledUnit[]): void {
   rmSync(paths.staging, { recursive: true, force: true });
@@ -128,8 +147,7 @@ function publishMirror(paths: WrapPaths, units: readonly CompiledUnit[]): void {
 
   try {
     for (const unit of units) {
-      const relativePath = pathWithinOutput(unit.artifactPath, paths.out);
-      const target = resolveArtifactPath(paths.staging, relativePath);
+      const target = resolveArtifactPath(paths.staging, unit.artifactPath);
 
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, unit.content, 'utf8');
@@ -139,17 +157,16 @@ function publishMirror(paths: WrapPaths, units: readonly CompiledUnit[]): void {
     throw error;
   }
 
-  const output = join(paths.target, paths.out);
-  const retired = `${output}.previous`;
+  const retired = `${paths.outputDir}.previous`;
 
   rmSync(retired, { recursive: true, force: true });
 
-  if (isDirectory(output)) {
-    renameSync(output, retired);
+  if (isDirectory(paths.outputDir)) {
+    renameSync(paths.outputDir, retired);
   }
 
-  mkdirSync(dirname(output), { recursive: true });
-  renameSync(paths.staging, output);
+  mkdirSync(dirname(paths.outputDir), { recursive: true });
+  renameSync(paths.staging, paths.outputDir);
   rmSync(retired, { recursive: true, force: true });
 }
 
@@ -314,7 +331,7 @@ export function applyAllowList(config: McpConfig, keys: readonly string[]): McpC
   return { risk: Object.fromEntries(Object.entries(risk).sort(([a], [b]) => (a < b ? -1 : 1))) as Record<string, RiskLevel>, defaultRisk: allowed.size > 0 ? 'block' : config.defaultRisk };
 }
 
-function previousGeneratedPaths(configPath: string): string[] {
+function previousGeneratedPaths(configPath: string, outputDir: string): string[] {
   try {
     const raw = JSON.parse(readFileSync(configPath, 'utf8')) as unknown;
 
@@ -322,9 +339,10 @@ function previousGeneratedPaths(configPath: string): string[] {
       return [];
     }
 
-    return (raw as { services: { path?: unknown }[] }).services.flatMap((entry) =>
-      typeof entry.path === 'string' && entry.path.startsWith('./') ? [entry.path] : [],
-    );
+    // Entries are relative to the composition file; keep only the ones that point into the output tree.
+    return (raw as { services: { path?: unknown }[] }).services
+      .flatMap((entry) => (typeof entry.path === 'string' && !entry.path.startsWith('kernel:') ? [resolve(dirname(configPath), entry.path)] : []))
+      .filter((path) => isInside(outputDir, path));
   } catch {
     return [];
   }
@@ -368,29 +386,37 @@ export async function runWrap(io: Io, style: Style, args: ParsedArgs): Promise<n
   const addTool = flagText(args, 'add-tool');
 
   const paths = resolvePaths(io.cwd, target, out, config);
-  const curatedPath = join(paths.target, DEFAULT_CURATE_FILE);
+  const curatedPath = join(dirname(paths.configFile), DEFAULT_CURATE_FILE);
 
   // `--add-tool` appends to an existing MCP config without recompiling the tree.
   if (addTool !== undefined) {
     return addToolToMcp(io, style, paths, curatedPath, addTool);
   }
 
-  const sources: UnitSource[] = discoverSources(paths.target, { skipDirectories: [paths.out] });
+  const sources: UnitSource[] = discoverSources(paths.target, { skipDirectories: paths.outputSkip });
   const cache = createUnitCache(paths.cache);
   const generation = compileUnits({
     units: sources,
     cache,
-    outputDirectory: paths.out,
+    // The artifact path is relative to the output directory; the physical import is derived here.
+    outputDirectory: '',
+    importFrom: (sourcePath, artifactPath) =>
+      relativeSpecifier(join(paths.outputDir, artifactPath), join(paths.target, sourcePath)).replace(/\.ts$/u, '.js'),
     ...(force ? { force: true } : {}),
   });
 
   const profiles = summarizeProfiles(generation.units);
-  const generatedPaths = new Set(generation.units.map((unit) => `./${unit.artifactPath}`));
-  const pruned = previousGeneratedPaths(join(paths.target, paths.config)).filter((path) => !generatedPaths.has(path)).length;
+  const previous = previousGeneratedPaths(paths.configFile, paths.outputDir);
+  const nextPaths = new Set(generation.units.map((unit) => join(paths.outputDir, unit.artifactPath)));
+  const pruned = previous.filter((path) => !nextPaths.has(path)).length;
 
   if (!dryRun) {
     publishMirror(paths, generation.units);
-    writeFileSync(join(paths.target, paths.config), compositionText(hardcoreFor(paths.target), generation.units), 'utf8');
+    writeFileSync(
+      paths.configFile,
+      compositionText(hardcoreFor(paths.target), generation.units, dirname(paths.configFile), paths.outputDir),
+      'utf8',
+    );
 
     if (wantsMcp) {
       const full = synthesizeMcpConfig(mcpOperations(generation.units));
@@ -398,13 +424,15 @@ export async function runWrap(io: Io, style: Style, args: ParsedArgs): Promise<n
       const allowed = allowListPath === undefined ? undefined : readAllowList(resolve(io.cwd, allowListPath));
       const mcp = allowed === undefined ? full : applyAllowList(full, allowed);
 
-      writeFileSync(join(paths.target, paths.mcp), renderMcpConfig(mcp), 'utf8');
+      writeFileSync(paths.mcpFile, renderMcpConfig(mcp), 'utf8');
     }
   }
 
   if (wantsCurate) {
     const bridge = ensureGraphify(paths.target);
-    const curated = curateOperations(curatedFrom(generation.units), bridge.hubs);
+    const godNodes = bridge.hubs === null ? [] : readGodNodes(paths.target);
+    const graph = bridge.hubs === null ? null : { ...bridge.hubs, godNodes };
+    const curated = curateOperations(curatedFrom(generation.units), graph);
     const manifest: CurationManifest = {
       target: paths.target,
       total: curatedFrom(generation.units).length,
@@ -417,7 +445,7 @@ export async function runWrap(io: Io, style: Style, args: ParsedArgs): Promise<n
       writeFileSync(curatedPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
     }
 
-    const curatedRelative = toPosix(relative(paths.target, curatedPath));
+    const curatedRelative = toPosix(relative(io.cwd, curatedPath));
     const report = {
       ...summaryOf(paths, sources.length, generation, pruned, profiles, started, dryRun, wantsMcp),
       curated: curated.length,
@@ -440,17 +468,16 @@ export async function runWrap(io: Io, style: Style, args: ParsedArgs): Promise<n
 
 /** Appends one operation to an existing `brud.mcp.json`, preserving everything already there. */
 function addToolToMcp(io: Io, style: Style, paths: WrapPaths, curatedPath: string, request: string): number {
-  const mcpPath = join(paths.target, paths.mcp);
-  const existing = readMcpConfigFile(mcpPath) ?? { risk: {}, defaultRisk: 'ask' as const };
+  const existing = readMcpConfigFile(paths.mcpFile) ?? { risk: {}, defaultRisk: 'ask' as const };
   const key = addToolKey(request, readCuratedFile(curatedPath));
   const updated = withAddedTool(existing, key);
 
-  writeFileSync(mcpPath, renderMcpConfig(updated), 'utf8');
+  writeFileSync(paths.mcpFile, renderMcpConfig(updated), 'utf8');
   printData(
     io,
     style,
-    { mcp: paths.mcp, added: key, risk: updated.risk[key] },
-    () => `Added ${key} to ${paths.mcp} (risk: ${updated.risk[key] ?? 'ask'})\n`,
+    { mcp: paths.mcpFile, added: key, risk: updated.risk[key] },
+    () => `Added ${key} to ${paths.mcpFile} (risk: ${updated.risk[key] ?? 'ask'})\n`,
   );
 
   return 0;
@@ -468,9 +495,9 @@ function summaryOf(
 ): WrapSummary {
   return {
     target: paths.target,
-    output: paths.out,
-    config: paths.config,
-    mcp: wantsMcp ? paths.mcp : undefined,
+    output: paths.outputDir,
+    config: paths.configFile,
+    mcp: wantsMcp ? paths.mcpFile : undefined,
     scanned,
     hits: generation.stats.hits,
     compiled: generation.stats.compiled,

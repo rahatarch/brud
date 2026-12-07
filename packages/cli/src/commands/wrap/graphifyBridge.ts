@@ -1,11 +1,14 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { GraphHubs } from './curator.js';
 
 /** How many top-connected nodes the bridge reports. */
 const HUB_LIMIT = 100;
+
+/** Where the graph is cached inside the target, so a user can refresh it with `graphify update .`. */
+const CACHE_DIRECTORY = join('.brud');
+const GRAPH_FILE = join(CACHE_DIRECTORY, 'graphify-out', 'graph.json');
 
 /** Installers the bridge may try, in order, when the binary is missing. */
 const INSTALLERS: readonly { readonly command: string; readonly args: readonly string[] }[] = [
@@ -23,6 +26,53 @@ export interface BridgeDiagnostic {
 export interface BridgeResult {
   readonly hubs: GraphHubs | null;
   readonly diagnostics: readonly BridgeDiagnostic[];
+}
+
+/** One god node: a symbol label and how many edges connect it. */
+export interface GodNode {
+  readonly label: string;
+  readonly degree: number;
+}
+
+/** Reads `graphify god-nodes --json` output into a ranked list, or `undefined` when it is not that shape. */
+function godNodesFromJson(text: string): GodNode[] | undefined {
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+
+  if (!Array.isArray(parsed)) {
+    return undefined;
+  }
+
+  return parsed.flatMap((entry): GodNode[] => {
+    if (!isRecord(entry) || typeof entry.label !== 'string') {
+      return [];
+    }
+
+    return [{ label: entry.label, degree: typeof entry.degree === 'number' ? entry.degree : 0 }];
+  });
+}
+
+/**
+ * The symbol-level god nodes from the cached graph, when the tool can report them.
+ * Returns an empty list when `god-nodes` is unavailable so curation still works from
+ * the hub labels and files it already has.
+ */
+export function readGodNodes(target: string, options: BridgeOptions = {}): GodNode[] {
+  const graphPath = graphCachePath(target);
+
+  if (!existsSync(graphPath)) {
+    return [];
+  }
+
+  const run = options.run ?? defaultRun;
+  const result = run('graphify', ['god-nodes', '--json', '--graph', graphPath]);
+
+  return result.ok ? godNodesFromJson(result.stdout) ?? [] : [];
 }
 
 /** Options that let tests drive the bridge without a real binary or network. */
@@ -150,46 +200,56 @@ function ensureBinary(options: BridgeOptions): boolean {
   return false;
 }
 
+/** Where the bridge caches the graph for a target. */
+export function graphCachePath(target: string): string {
+  return join(target, GRAPH_FILE);
+}
+
 /**
- * Builds a code graph for `target` and returns its most connected nodes. The whole
- * operation is best-effort and silent: if the binary, an installer, Python, the
- * network, or the graph itself is unavailable, it records a diagnostic and
- * reports no hubs so the caller falls back to heuristics.
+ * Builds a code graph for `target` and returns its most connected nodes. The graph
+ * is cached at `<target>/.brud/graphify-out/graph.json`: when it exists it is read
+ * directly and no extraction runs, so a repeated curation is instant. The whole
+ * operation is best-effort and silent — if the binary, an installer, Python, the
+ * network, or the graph is unavailable, it records a diagnostic and reports no hubs
+ * so the caller falls back to heuristics.
  */
 export function ensureGraphify(target: string, options: BridgeOptions = {}): BridgeResult {
   const run = options.run ?? defaultRun;
-
-  if (!ensureBinary(options)) {
-    return { hubs: null, diagnostics: [{ code: 'graphify-unavailable', message: 'no code-graph tool is available; using structural heuristics' }] };
-  }
-
-  const out = mkdtempSync(join(tmpdir(), 'brud-wrap-graph-'));
+  const graphPath = graphCachePath(target);
+  const diag = (code: BridgeDiagnostic['code'], message: string): BridgeResult => ({ hubs: null, diagnostics: [{ code, message }] });
 
   try {
-    const extracted = run('graphify', ['extract', target, '--code-only', '--no-viz', '--out', out]);
+    // A cached graph is authoritative: read it without touching the tool or the target.
+    if (existsSync(graphPath)) {
+      const cached = hubsFromGraph(readFileSync(graphPath, 'utf8'));
 
-    if (!extracted.ok) {
-      return { hubs: null, diagnostics: [{ code: 'graphify-extract-failed', message: 'the code graph could not be built; using structural heuristics' }] };
+      return cached === undefined
+        ? diag('graphify-graph-invalid', 'the cached code graph could not be read; using structural heuristics')
+        : { hubs: cached, diagnostics: [] };
     }
 
-    const graphPath = join(out, 'graphify-out', 'graph.json');
+    if (!ensureBinary(options)) {
+      return diag('graphify-unavailable', 'no code-graph tool is available; using structural heuristics');
+    }
+
+    mkdirSync(join(target, CACHE_DIRECTORY), { recursive: true });
+
+    if (!run('graphify', ['extract', target, '--code-only', '--no-viz', '--out', join(target, CACHE_DIRECTORY)]).ok) {
+      return diag('graphify-extract-failed', 'the code graph could not be built; using structural heuristics');
+    }
 
     if (!existsSync(graphPath)) {
-      return { hubs: null, diagnostics: [{ code: 'graphify-extract-failed', message: 'the code graph produced no output; using structural heuristics' }] };
+      return diag('graphify-extract-failed', 'the code graph produced no output; using structural heuristics');
     }
 
     const hubs = hubsFromGraph(readFileSync(graphPath, 'utf8'));
 
-    if (hubs === undefined) {
-      return { hubs: null, diagnostics: [{ code: 'graphify-graph-invalid', message: 'the code graph could not be read; using structural heuristics' }] };
-    }
-
-    return { hubs, diagnostics: [] };
+    return hubs === undefined
+      ? diag('graphify-graph-invalid', 'the code graph could not be read; using structural heuristics')
+      : { hubs, diagnostics: [] };
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
 
-    return { hubs: null, diagnostics: [{ code: 'graphify-extract-failed', message: `the code graph could not be built (${message}); using structural heuristics` }] };
-  } finally {
-    rmSync(out, { recursive: true, force: true });
+    return diag('graphify-extract-failed', `the code graph could not be built (${message}); using structural heuristics`);
   }
 }

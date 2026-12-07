@@ -79,6 +79,23 @@ A user asks for a capability you did not expose ("Image Export", for example). D
 
 The graph tooling that backs curation is optional and runs silently. If it is unavailable, `--curate` still produces a heuristic shortlist, `--add-tool` still works, and nothing is printed about installation.
 
+### Where Output Goes
+
+`brud wrap` writes `brudos/`, `brud.config.json`, `brud.mcp.json` and `brud-curate.json` **next to where you run it**, never inside the source tree. Targeting `/repo/packages` from `/repo` puts the output at `/repo/brudos`.
+
+### The Graph Cache
+
+The first `--curate` builds a code graph and caches it at `<target>/.brud/graphify-out/graph.json`; that is the only thing written inside the project, and it is what makes later runs fast. When the cache exists, `--curate` reads it and finishes in about a second instead of rebuilding.
+
+If you change source files and want the shortlist to reflect the change, refresh the cache from the project (or target) directory before running `brud wrap` again:
+
+```bash
+graphify update .
+brud wrap ./src --curate
+```
+
+To force a full rebuild, delete `<target>/.brud/graphify-out/` and run `--curate` again.
+
 ## Runtime Decision Tree for Agents
 
 - **Tool missing from `tools/list`:** It is either hidden (`hide` / `expose`) or set to `risk: "block"`. Do not guess or fabricate tool names.

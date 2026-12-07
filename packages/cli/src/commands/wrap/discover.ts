@@ -6,11 +6,17 @@ import type { FormatFamily, UnitSource } from './types.js';
 /** File extensions the compiler recognizes as host source units. */
 const SOURCE_EXTENSIONS = new Set(['.ts', '.js', '.mjs', '.cjs']);
 
-/** Directories that never hold compiled units. */
-const SKIPPED_DIRECTORIES = new Set(['node_modules', '.git', '.participants', 'brudos']);
+/** Directories that never hold callable units: dependencies, generated output, and test scaffolding. */
+const SKIPPED_DIRECTORIES = new Set([
+  'node_modules', '.git', '.participants', 'brudos',
+  '__mocks__', '__tests__', 'migrations', 'playwright', 'e2e', 'page-models', 'fixtures', 'stories',
+]);
 
 /** Suffixes that mark a test or spec unit, which the compiler never wraps. */
 const SKIPPED_SUFFIXES = ['.test.ts', '.test.js', '.test.mjs', '.test.cjs', '.spec.ts', '.spec.js', '.spec.mjs', '.spec.cjs'];
+
+/** Filename prefixes that mark a test harness file, e.g. `test-utils.ts`. */
+const SKIPPED_PREFIXES = ['test-', 'spec-'];
 
 /** Declaration files carry types only and are not callable units. */
 const DECLARATION_SUFFIX = '.d.ts';
@@ -22,7 +28,7 @@ export interface DiscoverOptions {
 }
 
 function isTestOrSpec(name: string): boolean {
-  return SKIPPED_SUFFIXES.some((suffix) => name.endsWith(suffix));
+  return SKIPPED_SUFFIXES.some((suffix) => name.endsWith(suffix)) || SKIPPED_PREFIXES.some((prefix) => name.startsWith(prefix));
 }
 
 function toRelative(root: string, absolute: string): string {

@@ -15,7 +15,7 @@ export interface McpConfig {
 }
 
 /** Operation-name prefixes whose calls only read state. */
-const READ_PREFIXES = ['list', 'get', 'read', 'search', 'find', 'view', 'fetch', 'load', 'show', 'query'];
+const READ_PREFIXES = ['get', 'read', 'list', 'fetch', 'query', 'balance', 'is', 'has', 'check', 'validate', 'find', 'search', 'view', 'load', 'show'];
 
 /** Operation-name prefixes whose calls remove state, which is never allowed by default. */
 const DESTRUCTIVE_PREFIXES = ['delete', 'remove', 'destroy', 'drop', 'purge', 'clear', 'erase'];
@@ -31,11 +31,16 @@ function leafName(name: string): string {
   return name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : name;
 }
 
-/**
- * The safe default risk level for one operation. A remove-like name is blocked;
- * a web controller or any other mutation asks first; a read-like name is
- * allowed without a prompt.
- */
+/** Operation-name words that mark a read-only call, matched anywhere in the name. */
+const READ_WORDS = ['balance', 'count', 'total', 'status', 'info', 'summary', 'permissions', 'session'];
+
+function containsAny(name: string, words: readonly string[]): boolean {
+  const lower = name.toLowerCase();
+
+  return words.some((word) => lower.includes(word));
+}
+
+/** The safe default risk level for one operation. */
 export function riskFor(operation: McpOperation): RiskLevel {
   const leaf = leafName(operation.name);
 
@@ -47,7 +52,8 @@ export function riskFor(operation: McpOperation): RiskLevel {
     return 'ask';
   }
 
-  if (startsWithAny(leaf, READ_PREFIXES)) {
+  // A leading read verb (`getX`, `listX`, `isX`) or a read word inside the name (`accountBalance`) reads state.
+  if (startsWithAny(leaf, READ_PREFIXES) || containsAny(leaf, READ_WORDS)) {
     return 'allow';
   }
 

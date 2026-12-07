@@ -249,6 +249,8 @@ export interface CompileRequest {
   readonly setupHooks?: readonly string[];
   readonly force?: boolean;
   readonly deps?: Partial<CompilerDeps>;
+  /** Supplies the true import path when the output sits outside the host root. */
+  readonly importFrom?: EmitOptions['importFrom'];
 }
 
 /** One compiled unit in a generation. */
@@ -311,6 +313,7 @@ export function compileUnits(request: CompileRequest): Generation {
   const emitOptions: EmitOptions = {
     ...(request.outputDirectory === undefined ? {} : { outputDirectory: request.outputDirectory }),
     ...(request.setupHooks === undefined ? {} : { setupHooks: request.setupHooks }),
+    ...(request.importFrom === undefined ? {} : { importFrom: request.importFrom }),
   };
 
   const units: CompiledUnit[] = [];

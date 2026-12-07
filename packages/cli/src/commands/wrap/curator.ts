@@ -17,6 +17,8 @@ export interface GraphHubs {
   readonly nodes: readonly string[];
   /** Source files that hold the top-ranked nodes. */
   readonly files: readonly string[];
+  /** Symbol-level god nodes with their edge counts, when the graph reports them. */
+  readonly godNodes?: readonly { readonly label: string; readonly degree: number }[];
 }
 
 /** One curated operation, tagged with why it was kept. */
@@ -27,6 +29,9 @@ export interface CuratedEntry extends CuratedOperation {
 
 /** How many operations to keep by default when no explicit target is given. */
 export const DEFAULT_CURATION_LIMIT = 100;
+
+/** The most operations any one file may contribute, so a few large hubs cannot starve breadth. */
+export const PER_FILE_CAP = 5;
 
 const WEB_LIMIT = 40;
 const SERVICE_LIMIT = 40;
@@ -100,26 +105,67 @@ function ordered(operations: readonly CuratedOperation[]): CuratedOperation[] {
   return [...operations].sort(byKey);
 }
 
+/** Trims a ranked list so no single file contributes more than `cap` operations. */
+function capPerFile<T extends CuratedOperation>(operations: readonly T[], cap: number): T[] {
+  const used = new Map<string, number>();
+  const out: T[] = [];
+
+  for (const operation of operations) {
+    const count = used.get(operation.path) ?? 0;
+
+    if (count >= cap) {
+      continue;
+    }
+
+    used.set(operation.path, count + 1);
+    out.push(operation);
+  }
+
+  return out;
+}
+
 /**
  * Keeps the operations that sit on the graph's hubs. An operation qualifies when
- * its symbol (or one of its dotted segments) matches a hub node label, or when
- * its unit is one of the hub files. Results are deduped and capped at `limit`.
+ * its symbol (or one of its dotted segments) matches a hub node label, or when its
+ * unit is one of the hub files. Symbol-level god nodes rank strongest; the result
+ * is deduped, capped per file and finally at `limit`.
  */
 function curateFromGraph(operations: readonly CuratedOperation[], graph: GraphHubs, limit: number): CuratedEntry[] {
   const labels = new Set(graph.nodes.map(normalizeLabel));
   const files = new Set(graph.files.map((file) => file.replace(/\\/gu, '/')));
+  const godLabels = new Set((graph.godNodes ?? []).map((node) => normalizeLabel(node.label)));
 
-  const matches = operations.filter((operation) => {
+  const score = (operation: CuratedOperation): number => {
     const segments = operation.name.split('.').map((segment) => segment.toLowerCase());
     const leaf = leafName(operation.name).toLowerCase();
+    let points = 0;
 
-    return labels.has(operation.kind.toLowerCase())
-      || segments.some((segment) => labels.has(segment))
-      || labels.has(leaf)
-      || files.has(operation.path);
-  });
+    if (godLabels.has(leaf) || segments.some((segment) => godLabels.has(segment))) {
+      points += 10;
+    }
 
-  return dedupe(ordered(matches)).slice(0, limit).map((operation) => ({ ...operation, reason: 'hub' as const }));
+    if (labels.has(leaf) || segments.some((segment) => labels.has(segment))) {
+      points += 5;
+    }
+
+    if (labels.has(operation.kind.toLowerCase())) {
+      points += 2;
+    }
+
+    if (files.has(operation.path)) {
+      points += 1;
+    }
+
+    return points;
+  };
+
+  const matches = operations
+    .map((operation) => ({ operation, points: score(operation) }))
+    .filter((entry) => entry.points > 0)
+    .sort((left, right) => right.points - left.points || byKey(left.operation, right.operation))
+    .map((entry) => entry.operation);
+
+  return capPerFile(dedupe(matches), PER_FILE_CAP).slice(0, limit).map((operation) => ({ ...operation, reason: 'hub' as const }));
 }
 
 /**
@@ -141,7 +187,7 @@ function curateByHeuristic(operations: readonly CuratedOperation[], limit: numbe
   // Utilities are only a last resort, when the ranked set is still short of the limit.
   const withUtilities = chosen.length >= limit ? chosen : [...chosen, ...dedupe(ordered(utility))];
 
-  return dedupe(withUtilities).slice(0, limit).map((operation) => ({ ...operation, reason: 'heuristic' as const }));
+  return capPerFile(dedupe(withUtilities), PER_FILE_CAP).slice(0, limit).map((operation) => ({ ...operation, reason: 'heuristic' as const }));
 }
 
 /**
