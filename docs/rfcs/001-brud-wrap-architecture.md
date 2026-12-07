@@ -35,7 +35,8 @@ The Brud Wrap Compiler is a deterministic transformation that reads a host
 codebase as an unmutated black box and synthesises, beside it, a capability
 surface that mirrors the host's structure exactly. Each compiled source unit
 yields two outputs: a **mirrored unit adapter** that owns no behaviour and
-delegates every operation to the host at runtime, and a **manifest fragment**
+delegates every operation to its supplier module inside the same participant at
+runtime, and a **manifest fragment**
 that projects the unit's exported operations into the participant manifest model
 the kernel already admits. A fourth stage reconciles the fragment set into the
 aggregate composition manifest.
@@ -174,7 +175,8 @@ assumption quietly becomes an architectural assumption.
 - **Semantic type checking.** The compiler preserves declared types; it does not
   prove them correct, resolve a full type graph, or type-check the host.
 - **Discovery of unexported interfaces.** A symbol the host does not export is
-  out of scope by definition, not by omission (Invariant 4).
+  out of scope by definition, not by omission (the export-set rule, Sections
+  3.1–3.2).
 - **Design of the primitives the output targets.** The exposed API model, the
   scope vocabulary, the composition layers, and the isolation contract are
   fixed elsewhere and are consumed by this specification, not changed by it.
@@ -193,8 +195,19 @@ the omitted invariant changes what the others are measuring.
 
 **Obligation.** The host application is an unmutated black box. For every unit
 `u` in the host tree, the digest of `u` before compilation equals its digest
-after. Every emitted adapter delegates its operations to the host at runtime and
-duplicates none of the host's business logic.
+after. Every emitted adapter delegates its operations to the live binding of its
+supplier module at runtime and duplicates none of the host's business logic.
+
+**Participant boundary.** The mirrored unit adapter and the supplier unit it
+wraps are one participant. The adapter is that participant's boundary
+definition; the supplier unit is an internal implementation module of the same
+participant. Invariant 1's delegation is therefore an intra-participant call from
+the boundary to its own implementation, not a call from one participant to
+another. `ARCHITECTURE_RULES.md`'s prohibition on direct imports governs calls
+between participants; it does not forbid a participant's internal modules from
+calling one another. The kernel's access broker enforces **caller invocation
+permission** at the participant boundary; it does not mediate the participant's
+**internal module execution**. These are separate subjects (Section 6.1).
 
 **Formal statement.** Let `H` be the host tree, `D(u)` the digest of a unit's
 canonical content, and `H′` the tree after a compile run. Then
@@ -203,8 +216,9 @@ canonical content, and `H′` the tree after a compile run. Then
 ∀ u ∈ H : D_H(u) = D_H′(u)
 ```
 
-and for every adapter `a` with supplier unit `u`, every operation of `a` resolves
-to the live binding in `u` at invocation time rather than to a copy:
+and for every adapter `a` with supplier module `u`, every operation of `a`
+resolves to the live binding of `u` inside the same participant at invocation
+time rather than to a copy:
 
 ```
 ∀ o ∈ ops(a) : target(o) ≡ live(u, name(o))
@@ -232,19 +246,25 @@ one-to-one. Every compiled unit yields exactly one adapter at the corresponding
 path, and no artifact carries operations from more than one unit. Monolithic
 artifacts are prohibited.
 
-**Formal statement.** Let `dir(p)` be a path's directory components and `stem(p)`
-its final component without extension. Define the mirror map
+**Formal statement.** Let `p` be a unit's normalized relative source path
+(Section 4.1), `dir(p)` its directory components, `stem(p)` its final component
+without extension, `ext(p)` its final extension, and `fam(p)` its format family.
+Let `𝔽` be the set of format families the frontend recognizes, and let
+`ε : 𝔽 → Ext` be the extension map: `ε(f)` is the adapter extension for family
+`f`. `ε` is injective — two distinct families never share an adapter extension —
+and `ε` is total on `𝔽`. Let `join(a, b)` be normalized path concatenation using
+`/` separators. Define the mirror map
 
 ```
-μ(p) = dir(p) ⊘ stem(p) · ε(fam(p))
+μ(p) = join(dir(p), stem(p) + ε(fam(p)))
 ```
 
-where `ε` selects the adapter extension for the unit's native format family. A
-synthesis `Φ : Units → Artifacts` is **topology preserving** iff it is injective
-and
+Artifacts are identified by their path. Synthesis is the map `Φ(p) = μ(p)` on
+the parsed unit set `Units_parsed`. It is **topology preserving** iff it is
+injective and
 
 ```
-∀ p ∈ Units : dir(Φ(p)) = dir(p)  ∧  stem(Φ(p)) = stem(p)
+∀ p ∈ Units_parsed : Φ(p) = μ(p)  ∧  dir(Φ(p)) = dir(p)  ∧  stem(Φ(p)) = stem(p)
 ```
 
 Injectivity is the anti-monolith condition in formal form. Because `Φ` is a
@@ -253,9 +273,23 @@ artifact is a single unit. Aggregating several units into one artifact makes `Φ
 many-to-one, so a monolithic artifact is detected as a violation of injectivity
 rather than judged as a matter of taste.
 
+**Collision refusal.** Before emission, the compiler groups `Units_parsed` by
+`(dir(p), stem(p))`. If a group contains more than one unit, compilation refuses
+with an explicit diagnostic, `WRAP_COLLISION_STEM`, naming every path in the
+group. This is deliberately conservative: one stem denotes one mirrored
+identity, and allowing two units under one stem would make the one-to-one
+correspondence ambiguous even when `ε` would give them different extensions. A
+source file and its declaration file, or any other intentionally paired
+artifact, are declared as one unit by the frontend; they are not two units. If
+the host filesystem is case-insensitive and two distinct unit paths case-fold to
+the same normalized path, compilation refuses with `WRAP_COLLISION_CASE` and
+names both paths. It never silently merges or overwrites them. On a
+case-sensitive filesystem, paths that differ only in case remain distinct units.
+
 **Violation if.** An artifact's directory differs from its unit's; an artifact
-carries operations supplied by two or more units; two artifacts claim one unit;
-an artifact is emitted at the tree root for a unit in a subdirectory.
+carries operations supplied by two or more units; two units share a stem or a
+case-folded path without a recorded collision refusal; two artifacts claim one
+unit; an artifact is emitted at the tree root for a unit in a subdirectory.
 
 **Consequences.** Mirroring gives navigability: a reader who knows where a
 capability lives in the host knows where it lives in the surface, and the reverse
@@ -288,8 +322,11 @@ declared types and empty where the host is silent:
 ```
 
 with the additional constraint that no type appears in `τ(emit(o))` that has no
-counterpart in `τ(host(o))`. The projection is total where the host declares,
-empty where the host is silent, and never augmenting.
+counterpart in `τ(host(o))`. The projection is total where the host declares a
+resolvable type, an explicitly tagged opaque placeholder where the host declares
+a type the frontend cannot resolve, and empty where the host declares nothing.
+The placeholder is a record that local resolution was impossible, not an invented
+type; Section 3.2 defines its schema form.
 
 **Violation if.** An adapter is emitted in a different format family from its
 unit; an emitted parameter carries a type the host did not declare; a host
@@ -300,65 +337,67 @@ declaration is flattened into a required one.
 family would be easier to implement and would break the correspondence between
 surface and host twice: in the notation a reviewer expects, and in the type
 information the host actually committed to. Fidelity keeps the artifact legible
-to whoever maintains the unit, and it makes Invariant 4's leaks visible as names
-the host never declared public.
+to whoever maintains the unit, and it makes leaked names visible as names the host
+never declared public.
 
 ### 2.4 Invariant 4 — Execution Boundary Classification
 
-**Obligation.** A generated adapter is a **Composed Host Participant**. It
-operates inside the composed boundary of the composition that owns it, under the
-`ai` caller tier, and it is explicitly distinct from an untrusted sandboxed WASM
-guest. A generated surface can never be classified as a sandboxed guest, and a
-sandboxed guest can never be presented as a composed host participant.
+**Obligation.** A generated adapter is the boundary definition of its supplier
+unit's participant. It is emitted as a participant definition, not as a runtime
+layer decision. The compiler does not decide whether that participant is
+composed or loaded, and does not decide whether it runs caged or uncaged. Those
+are boot-time decisions of the composition manifest and the builder's
+cryptographic build seal (`createSeal`), governed by `ARCHITECTURE_RULES.md`.
+The compiler records the intended service tier (`userland`) and the intended
+caller audience (`ai`-facing), but neither is a privilege, a layer, or an
+isolation decision.
 
 **The three axes.** The classification names three orthogonal properties, and
 conflating them is a defect in its own right. They are stated separately because
 a design that treats "official", "core", and "ai" as one ladder will eventually
 grant a trust level that was never decided.
 
-| Axis | Vocabulary | Value for a generated adapter | Meaning |
+| Axis | Vocabulary | Recorded by the compiler | Decided by |
 |:--|:--|:--|:--|
-| **Composition layer** | hardcore, composed, loaded | **composed** | Sealed by the composition's builder, verified by content hash at boot, runs natively rather than caged. |
-| **Service tier** | kernel, core, userland | **userland** | A participant service, not kernel machinery and not a hardcore service. |
-| **Caller tier** | ui, ai | **ai** | The surface is addressed to autonomous callers. The operator's daemon configuration maps that tier to host-session capabilities. |
+| **Composition layer** | hardcore, composed, loaded | none; the compiler emits a participant definition | The composition's builder at seal/boot: `composed` iff the participant is sealed into the build, otherwise `loaded`. |
+| **Service tier** | kernel, core, userland | `userland` requested | The composition's configuration; the kernel supplies the participant's `ServiceContext`. The tier is an ordering hint, not a privilege grant. |
+| **Caller audience** | ui, ai | `ai`-facing intent | The caller's daemon session. `ai` is a property of the caller, not of the adapter. |
 
 **What each axis does and does not confer.** The *layer* decides who may change
 the participant and what happens when it fails: a composed participant is part
-of the build, a change needs a rebuild, and a fault refuses the boot. The *tier*
-decides which runtime privileges the service holds: `userland` holds no kernel
-authority. The *caller tier* decides which caller class the surface serves: an
-`ai` caller is an autonomous caller whose grants are declared by the operator,
-and being addressed to such a caller confers no authority on the participant
-itself. In particular, `ai` is a property of the caller, not a promotion of the
-adapter; the adapter's delegation authority is bounded by Section 6.1 regardless
-of who invokes it.
+of the build, a change needs a rebuild, and a fault refuses the boot. A
+generated participant is `composed` only when the builder has sealed it into the
+build; otherwise it is `loaded` and runs inside the isolation primitive. The
+*tier* is an ordering hint used by the access broker; `userland` holds no kernel
+authority, and the tier does not by itself grant or deny a runtime privilege.
+The *audience* records which caller class the surface is intended for. An `ai`
+caller is an autonomous caller whose grants are declared by the operator, and
+being addressed to such a caller confers no authority on the participant itself.
+In particular, `ai` is a property of the caller, not a promotion of the
+adapter; the adapter's internal execution is bounded by Section 6.1 regardless
+of who invokes it. The same adapter may be invoked by a `ui` caller if the
+giver's policy admits that caller.
 
 **Formal statement.** For a generated adapter `a` with composition `c`:
 
 ```
-layer(a) = composed
-tier(a)  = userland
-callerTier(a) = ai
+tierRequested(a) = userland
+audience(a)      = ai
+layer(a)         = decideLayer(c, seal)       -- not a compiler output
+isolation(a)     = decideIsolation(c, a)      -- not a compiler output
 ```
 
-and the classification is *exclusive*:
+`decideLayer` and `decideIsolation` are defined by `ARCHITECTURE_RULES.md` and
+the composition's seal. The compiler may not emit `official`, `composed`, or
+`caged` as a decision; it may only emit a participant definition that the
+builder can choose to seal.
 
-```
-composed(a) ⇒ ¬caged(a) ∧ ¬loaded(a)
-```
-
-The negative clause matters more than the positive one. A composed participant
-runs natively because the builder sealed it; that native execution is a
-consequence of the seal, not evidence that the code is safe. Untrusted code runs
-only inside the isolation primitive, and no compiler output can move a unit from
-the loaded layer to the composed layer — that decision belongs to the builder and
-is recorded in the seal, not in the compiler's output.
-
-**Violation if.** A generated adapter is described or packaged as a caged guest;
-a generated adapter is emitted with an official flag it did not receive from the
-composition's builder; a design grants a `userland` participant `kernel` or
-`core` runtime privileges because it is "generated"; the three axes are collapsed
-into a single trust level.
+**Violation if.** A generated adapter is described or packaged as a caged guest
+or as composed by compiler output; a generated adapter is emitted with an
+official flag it did not receive from the composition's builder; a design grants
+a `userland` participant `kernel` or `core` runtime privileges because it is
+"generated"; the compiler claims to decide layer or isolation; the three axes
+are collapsed into a single trust level.
 
 **Downstream obligations.** See
 [`ARCHITECTURE_RULES.md`](../../ARCHITECTURE_RULES.md) for the binding layer and
@@ -366,7 +405,7 @@ official rules, [`compositions-and-config.md`](../../docs-next/03-concepts/compo
 for the composition and seal, [`UNIVERSAL_EXPOSED_API_MODEL.md`](../architecture/UNIVERSAL_EXPOSED_API_MODEL.md)
 for scope and origin, and
 [`packages/protocol/src/daemon/methods.ts`](../../packages/protocol/src/daemon/methods.ts)
-for the `ui`/`ai` caller tier contract.
+for the caller-audience contract.
 
 ### 2.5 Supporting invariants
 
@@ -403,11 +442,12 @@ a defined set rather than about the whole of the program.
 The invariants are not independent, and the dependencies are the design.
 
 Invariant 1 fixes the host as an object, so 2, 3, and 4 are measured against
-something that has not moved. Invariant 2 makes Invariant 4 local: because an
-artifact maps to one unit, a leaked or misclassified operation is attributable to
-one place. Invariant 3 makes Invariant 4 legible: emitted types are the host's
-types, so an unexpected name is visible as a name the host never declared.
-Invariant 4 bounds what the surface *is* as a participant, which makes Invariant
+something that has not moved. Invariant 2 makes a boundary error local: because
+an artifact maps to one unit, a leaked or misclassified operation is attributable
+to one place. Invariant 3 makes a leaked name legible: emitted types are the
+host's types, so an unexpected name is visible as a name the host never declared.
+Invariant 4 classifies the participant and separates its intended tier and
+audience from the boot-time layer and isolation decisions, which makes Invariant
 1's delegation claim meaningful — a delegate with ambient authority would make
 zero-rewrite a correctness property without a security counterpart.
 
@@ -428,12 +468,12 @@ encounters (I6).
 ```
       ┌───────────┐   ┌───────────┐   ┌───────────┐   ┌───────────┐
  H ──▶│  Stage 1  │──▶│  Stage 2  │──▶│  Stage 3  │──▶│  Stage 4  │──▶ A, M
-      │ Parse &   │ T │ Signature │ S │  Adapter  │ K │ Synthesis │
+      │ Parse &   │ T │ Signature │ S │  Adapter  │ Q │ Synthesis │
       │ Discover  │   │ Extraction│   │  Profiles │   │ & Project │
       └───────────┘   └───────────┘   └───────────┘   └───────────┘
 ```
 
-`H` is the host tree, `T` the normalized unit set, `S` the signature set, `K` the
+`H` is the host tree, `T` the normalized unit set, `S` the signature set, `Q` the
 profiled operation set, `A` the artifact set, and `M` the aggregate manifest.
 Stages 1 and 2 belong to a frontend; stages 3 and 4 are shared back end. The
 boundary between them is the NIR ([Appendix B](#appendix-b-the-normalized-interface-representation)).
@@ -462,7 +502,7 @@ at runtime, or a symbol attached to an object under a key that is not a literal.
 These cannot be enumerated statically.
 
 Such a pattern is **reported as non-exhaustive**. The unit is still compiled, its
-statically discoverable exports are still emitted, and the report names the unit,
+statically determinable exports are still emitted, and the report names the unit,
 the pattern, and the reason the discovery is incomplete. A run that has any
 non-exhaustive report does not claim exhaustive discovery for that unit, and
 Section 5.3.1 accounts for it against the extraction target.
@@ -648,8 +688,9 @@ than to a general suspicion.
 **Delegation shape per profile.** D forwards arguments and results. W forwards
 the request and response handles and **must not retain either after the call
 returns**. L exposes acquisition and release as declared operations and routes
-each guarded operation to the host's live instance, holding no state of its own.
-The inner operation is the host's; only the forwarding shape differs.
+each guarded operation to the supplier module's live instance inside the same
+participant, holding no business state of its own.
+The inner operation is the supplier module's; only the forwarding shape differs.
 
 ### 3.4 Stage 4 — Artifact Synthesis and Manifest Projection
 
@@ -675,7 +716,9 @@ fragments is a defect in the manifest, never in the fragments.
 carries its name, its input schema, and an explicit permission. The input schema
 is the adapter's usability contract (Section 3.2); the permission is the
 authority contract (Section 6.3). They are projected into separate fields and
-must not be conflated.
+must not be conflated. Documentation-derived descriptions are sanitized and
+provenance-tagged before projection (Section 6.3); a description that cannot be
+sanitized is dropped and recorded.
 
 **Obligation: idempotence.** Re-running synthesis over unchanged input produces
 byte-identical artifacts and a byte-identical manifest. Emission order is
@@ -722,37 +765,49 @@ publication model that keeps its output observable.
 ### 4.1 The content-addressed unit key
 
 ```
-K_unit = H( P ‖ C ‖ K )
+K_unit = Hash( "brud-wrap/unit-key/v1"
+               ‖ u32(|P|) ‖ P
+               ‖ u32(|C|) ‖ C
+               ‖ u32(|K|) ‖ K )
 ```
 
 where
 
 - `P` is the **normalized relative source path** — the unit's path relative to the
-  host root, normalized for separators and case according to the host filesystem
-  convention, so that the same logical location yields the same key;
+  host root, with directory separators normalized to `/` and Unicode normalized
+  to NFC. `P` is case-sensitive: the compiler does not fold case into the key. If
+  the host filesystem is case-insensitive and two distinct unit paths case-fold
+  to the same normalized path, compilation refuses with `WRAP_COLLISION_CASE`
+  (Section 2.2) rather than merging them;
 - `C` is the **canonical source content digest** — the digest of `N(u)`
   (Section 4.2);
 - `K` is the **compiler and configuration fingerprint**, a digest over the
-  specification version, the profile rule table, the emission templates, and the
-  effective configuration;
-- `H` is a collision-resistant hash.
+  specification version, the frontend and parser implementation digest, the NIR
+  version, the canonical-normal-form definition, the profile rule table, the
+  emission templates, the local type-resolution rules, the documentation
+  extraction rules, the effective configuration, and the identifiers of the hash
+  algorithms used by `C`, `K_unit`, and the artifact digests;
+- `Hash` is a collision-resistant hash; `u32(n)` is a four-byte big-endian
+  length prefix, so the concatenation is unambiguous.
 
 Each component is necessary and none is redundant.
 
 **Why `P` is included.** The artifact path derives from `P` (Invariant 2). Two
 units with identical content at different paths must not share a cache entry,
 because their artifacts belong at different paths. Including `P` also makes a
-rename a distinct event rather than a silent reuse.
+rename a distinct event rather than a silent reuse, and keeping case out of `P`
+prevents a case-insensitive host from silently merging two units.
 
 **Why `C` is included.** Content is the primary input. Keying on `P` alone would
 miss a modification; keying on content alone would miss a relocation.
 
-**Why `K` is included.** A change to the profile rules, an emission template, or
-the effective configuration changes the output for identical input. Keying on
-content alone is therefore unsound, and folding `K` into the key makes every
-semantic change to the compiler invalidate exactly the entries that depended on
-it. This is the only correct behaviour, and it is a correctness requirement
-rather than an optimization.
+**Why `K` is included.** A change to the frontend, the parser, the profile rules,
+an emission template, a type-resolution rule, or the effective configuration
+changes the output for identical input. Keying on content alone is therefore
+unsound. Because `K` is global, a semantic compiler change invalidates the cache
+as a whole; that is conservative, and it is the only correct behaviour without a
+per-rule dependency graph. The alternative — a fingerprint that omits an input —
+publishes stale output with a warm-cache hit, which is a correctness failure.
 
 ### 4.2 Canonical normal form
 
@@ -774,23 +829,38 @@ stage.
 
 | Event | Condition | Action | Cost |
 |:--|:--|:--|:--|
-| **Hit** | `K_unit` present in the cache | Materialize the cached artifact and fragment into the staging generation; bypass Stages 1–4 for that unit | `O(1)` per unit |
-| **Modification** | `C` changed | Recompile that unit alone; emit one artifact and one fragment | `O(|u|)` |
-| **Deletion** | `P` absent from the tree | Prune the artifact; reconcile the aggregate manifest to remove that unit's operations | `O(1) + \|M\|` |
-| **Rename** | `P` changed, `C` unchanged | Treat as deletion plus modification: prune the old artifact, emit at the new path | `O(|u|)` |
+| **Hit** | `K_unit` present in the cache and entry digests verify | Materialize the verified artifact and fragment into the staging generation; bypass Stages 1–4 for that unit | `O(1)` metadata compare + `O(\|artifact\|)` materialization |
+| **Modification** | `C` changed | Recompile that unit alone; emit one artifact and one fragment | `O(\|u\|)` |
+| **Deletion** | `P` absent from the tree | Prune the artifact; reconcile the aggregate manifest to remove that unit's operations | `O(1)` prune + `O(\|M\|)` reconciliation, after traversal |
+| **Rename** | `P` changed, `C` unchanged | Treat as deletion plus modification: prune the old artifact, emit at the new path | `O(\|u\|)` |
 | **Compiler or configuration change** | `K` changed | Invalidate every entry for the affected inputs | `O(Σ\|u\|)` |
 | **Forced rebuild** | `--force` | Ignore every cache read and recompile every unit; results still repopulate the cache | `O(Σ\|u\|)` |
 
-A **hit bypasses unit compilation**: the cached artifact and fragment are already
-what the pipeline would produce, so Stages 1–4 are skipped for that unit. A
-**modification re-emits exactly one unit**. A **deletion triggers manifest
-reconciliation and artifact pruning**. A **forced rebuild invalidates all cached
-outputs** by ignoring reads, not by deleting entries first — a failed forced run
-must not leave the cache empty as well as the generation unbuilt.
+A **hit bypasses unit compilation only after cache-entry verification**: the
+stored artifact and fragment digests must match the bytes being materialized; a
+mismatch is a miss and the unit is recompiled. Once verified, Stages 1–4 are
+skipped for that unit. A **modification re-emits exactly one unit**. A
+**deletion triggers manifest reconciliation and artifact pruning**. A **forced
+rebuild invalidates all cached outputs** by ignoring reads, not by deleting
+entries first — a failed forced run must not leave the cache empty as well as the
+generation unbuilt.
 
 Rename is modelled as two events rather than one because a rename that preserved
 an artifact path would violate Invariant 2's path correspondence, and the
 injectivity check would then have to special-case it.
+
+**Change detection.** A warm run first enumerates the path set
+(`O(directory traversal)`) and reads metadata for each path: size, modification
+time with nanosecond precision, inode, and mode. It compares that snapshot with
+the previous run's metadata manifest. A path whose metadata differs, or that is
+new, deleted, or renamed, is a candidate; its content is normalized and `C` is
+recomputed in `O(|u|)`. A candidate whose metadata is unchanged may reuse the
+cached `C` only when the cache entry records the same metadata and the same
+`K_unit`; the entry's artifact and fragment digests are still verified on
+materialization. Metadata is a hint, not a proof: a host that can change content
+without changing metadata must run in full-content verification mode, which
+recomputes `C` for every unit. That mode removes the metadata assumption; the
+default mode trades that assumption for the latency bound in Section 4.8.
 
 ### 4.4 Soundness of a cache hit
 
@@ -801,15 +871,28 @@ equals the output the full pipeline would produce for that unit.
 depends only on (i) the canonical content `N(u)`, (ii) the normalized path `P`,
 and (iii) the fingerprint `K`. `K_unit` is a collision-resistant hash of exactly
 those three inputs. Equal keys therefore imply equal pipeline inputs, and equal
-inputs to a pure function imply equal outputs. Two premises are obligations on
-the implementation, not observations: the pipeline must be pure, and `K` must
-cover every input that affects output. A stage that reads ambient state, or a
-fingerprint that omits a template, breaks the argument while leaving the code
-superficially correct. Both are conformance requirements for that reason.
+inputs to a pure function imply equal outputs. Three premises are obligations on
+the implementation, not observations: the pipeline must be pure, `K` must cover
+every input that affects output, and a cache entry must verify its stored
+artifact and fragment digests before materialization. A stage that reads ambient
+state, a fingerprint that omits a template, or a materializer that accepts bytes
+without checking their digest breaks the argument while leaving the code
+superficially correct. All three are conformance requirements for that reason.
 
-The claim is about **equality**, not **integrity**. The cache is trusted to return
-what it stored; it is not a trust root for the delivered surface. Section 6.6
-places the cache outside the trust boundary of the artifacts it accelerates.
+**Cache entry and materialization.** A cache entry stores the artifact bytes,
+`Hash(artifact)`, the fragment bytes, `Hash(fragment)`, the source metadata
+snapshot, and `K_unit`. A hit is accepted only after both stored digests match
+the bytes being materialized. A mismatch is a cache miss: the entry is discarded
+and the unit is recompiled. The digest detects corruption and truncation; it does
+not detect a coherent rewrite by a writer with access to the cache, which is why
+Section 6.6 still treats the cache as a performance store rather than a trust
+root.
+
+The claim is about **equality**, not **integrity**. The cache is trusted to
+return bytes whose stored digest matches; it is not a trust root for the
+delivered surface. The digest check makes a corrupted entry a miss. Section 6.6
+places the cache outside the trust boundary of the artifacts it accelerates and
+relies on the composition seal for provenance.
 
 ### 4.5 The generation model
 
@@ -819,10 +902,10 @@ and a complete aggregate manifest — and publication is a single activation of 
 generation.
 
 A generation is self-contained even when most of its units are cache hits: a hit
-*materializes* the cached bytes into the staging generation. A generation that
-referenced artifacts from an earlier generation would not be isolated, and could
-not satisfy the atomicity guarantee below after that earlier generation was
-disposed.
+verifies the entry's stored artifact and fragment digests and then *materializes*
+the verified bytes into the staging generation. A generation that referenced
+artifacts from an earlier generation would not be isolated, and could not satisfy
+the atomicity guarantee below after that earlier generation was disposed.
 
 **State machine.**
 
@@ -873,10 +956,11 @@ observable, and validation cannot be skipped as an optimization.
 ### 4.6 Generational publication contract
 
 **Observable atomicity.** Let `G_N` be the active generation, `G_{N+1}` the
-generation under construction, and `σ` a consumer's observation. Then
+generation under construction, and `obs(r, t)` the bytes observed by consumer
+`r` at time `t`. Then
 
 ```
-∀ σ : σ ∈ { G_N, G_{N+1} }
+∀ r, t : obs(r, t) ∈ { G_N, G_{N+1} }
 ```
 
 and every single observation is internally consistent: it reflects one complete
@@ -893,10 +977,10 @@ make live, and the guarantee would fail exactly under cache-heavy builds.
 
 **Validation before activation.** The validation gate checks, at minimum:
 Invariant 1 (no host digest changed), Invariant 2 (injectivity and path
-correspondence), Invariant 3 (format and type fidelity), Invariant 4 (boundary
-classification present for every emitted unit), and manifest reconciliation. A
-generation failing any check is discarded with its reason recorded; the active
-generation is untouched.
+correspondence), Invariant 3 (format and type fidelity), Invariant 4 (tier and
+audience intent recorded for every emitted participant, with no layer or
+isolation claim emitted), and manifest reconciliation. A generation failing any
+check is discarded with its reason recorded; the active generation is untouched.
 
 **No activation on partial success.** "Partially compiled" is not a state the
 model permits. A run either activates a complete validated generation or discards
@@ -923,7 +1007,11 @@ second run. A non-empty diff is a determinism defect (I5), not a harmless emit.
 **Self-healing.** An artifact or manifest entry corrupted or lost outside a
 compile run is restored by the next run, even with a warm cache, because the
 fragment set is authoritative for the manifest and the unit key is authoritative
-for the artifact.
+for the artifact. This holds only while the corresponding cache entry is intact:
+a corrupted cache entry is detected by its stored digest, discarded, and
+recompiled. If both the published artifact and its cache entry are corrupted, a
+cold or forced run is required; the warm run records the miss rather than
+republishing corrupted bytes.
 
 **Orphan freedom.** An artifact with no supplier unit is stale and is pruned. The
 check is by supplier path, not by timestamp, so it does not depend on clock
@@ -931,18 +1019,33 @@ agreement between the compiler and the filesystem.
 
 ### 4.8 Complexity
 
-Let `n` be the number of units and `m` the changed set. Cold compilation is
-`O(Σ|u|)`. Warm compilation is
+Let `n` be the number of units in the tree and `m` the changed set. Cold
+compilation is
 
 ```
-O( Σ_{u∈m} |u|  +  |M| )
+Cost_cold = O(Σ_{u∈H}|u| + n + |M|)
 ```
 
-where the second term is manifest reconciliation, linear in the number of
-operations rather than in tree size. A warm run is therefore independent of tree
-size, which is the property Section 5's latency bound depends on. Publication adds
-`O(|M|)` for the atomic swap and nothing for the unchanged units, because their
-bytes were already materialized in the staging generation.
+Warm compilation is
+
+```
+Cost_warm = O(directory_traversal + metadata_verification)
+            + O(Σ_{u∈m}|u| + |M|)
+```
+
+`directory_traversal` is `O(n)` over paths; `metadata_verification` is `O(n)`
+metadata reads and comparisons; the changed-unit term is the content
+normalization and recompilation of units whose metadata changed or whose cache
+entry failed verification; and `|M|` is manifest reconciliation, linear in the
+number of operations. A warm run is **not** independent of tree size: path
+discovery and metadata verification are `O(n)`, and manifest reconciliation
+scales with the operation set. The cache removes the `O(Σ|u|)` parse and
+normalization cost for unchanged units; it does not remove the need to discover
+paths or verify metadata. That is the honest bound Section 5.3.4 measures.
+
+Publication adds `O(|M|)` for manifest reconciliation and the generation pointer.
+Unchanged artifacts are materialized from verified cache entries; that
+materialization cost is included in the hit term, not free.
 
 ---
 
@@ -979,7 +1082,8 @@ the corpus is reproducible, and it is applied before measurement so a repository
 compiled set is fixed for every run.
 
 **Immutability.** Each member is pinned by commit digest. The corpus is versioned
-as a set of digests, so a result names the exact objects it measured.
+as a set of digests plus the reference-oracle label set (Section 5.2.1), so a
+result names the exact objects and labels it measured.
 
 ### 5.2 Reference conditions
 
@@ -992,36 +1096,74 @@ as a set of digests, so a result names the exact objects it measured.
 - **Statistics.** Median, 95th percentile, and maximum, with the sample count. A
   maximum without a distribution is not a measurement.
 
+#### 5.2.1 Reference oracle and eligible surface
+
+The benchmark needs a ground truth independent of the compiler under test. The
+**reference oracle** is a separate extraction of the corpus, produced by a
+different parser and reviewed by humans; it is not the compiler's own output, and
+the compiler cannot edit it.
+
+For every unit and every exported symbol in the corpus, the oracle records one
+label:
+
+| Label | Meaning |
+|:--|:--|
+| `statically-determinable` | The interface is decidable from static declarations without executing the host. The unit or export is in the benchmark's denominator. |
+| `non-determinable` | The interface is not decidable statically: a computed re-export, a runtime-produced export list, a non-literal key, an unparseable source, or another documented dynamic form. The unit or export is excluded from the denominator and reported separately with its reason. |
+| `excluded` | The unit is outside the compiled set by a recorded corpus rule (vendored, generated, test-only, or outside the size band). It is not measured. |
+
+The oracle also records the declared interface of every
+`statically-determinable` symbol: name, ordered bindings with presence classes,
+and locally declared types. That label record is the comparison target for SSF.
+
+**Procedure.** Two reviewers label each repository independently; disagreements
+go to a third reviewer for adjudication. The published label artifact records the
+per-symbol labels, the adjudication notes, and the inter-rater disagreement rate.
+The label artifact is pinned to the corpus digest set. A compiler result that
+disagrees with the oracle is a failure unless the disagreement is resolved by a
+published oracle erratum that creates a new corpus version.
+
 ### 5.3 Formal metrics
 
 #### 5.3.1 Syntactic Extraction Success Rate (SESR)
 
 ```
-SESR = (units reaching a complete disposition) / (units in the compiled set)
+SESR = (statically-determinable units reaching a complete disposition)
+       / (statically-determinable units in the corpus)
 ```
 
-**Target: 100%.** A unit that was parsed and fully discovered counts as a success.
-A unit that was omitted counts as a failure. A unit with a **non-exhaustive
-report** (Section 3.1) counts as a failure for this metric, because its surface is
-incomplete by its own admission. Both counts — attempted and succeeded — are
-reported, so a partial result cannot be hidden behind a rounded percentage.
+**Target: 100% on the oracle-defined denominator.** A unit that was parsed and
+fully discovered counts as a success. A unit that was omitted or carries a
+**non-exhaustive report** (Section 3.1) counts as a failure when the oracle labels
+it `statically-determinable`. A unit the oracle labels `non-determinable` is
+reported in a separate `NonDeterminableUnits` count with its reason and is not
+counted against SESR. Both the attempted and succeeded counts are reported, so a
+partial result cannot be hidden behind a rounded percentage.
 
 #### 5.3.2 Operation Extraction Coverage (OEC)
 
 ```
-OEC = (extracted eligible operations) / (total eligible exported operations)
+OEC = (extracted eligible operations from the oracle's statically-determinable surface)
+      / (eligible operations in the oracle's statically-determinable surface)
 ```
 
-**Target: 100%.** An **eligible operation** is an exported symbol of a parsed
-unit that is not marked internal, whose name is valid under the manifest's
-operation-name rule, and which is statically discoverable. Overloads of one symbol
-are one eligible operation, not several, because Stage 2's overload rule makes one
-runtime symbol one operation.
+**Target: 100% on the oracle-defined denominator.** An **eligible operation** is
+an exported symbol of a parsed unit that is not marked internal, whose name is
+valid under the manifest's operation-name rule, and which the reference oracle
+labels `statically-determinable`. Overloads of one symbol are one eligible
+operation, not several, because Stage 2's overload rule makes one runtime symbol
+one operation.
 
-Every skipped operation — an unsound signature, an unrepresentable overload with
-no configuration, a rejected name — counts against OEC. The remedy for an
-unrepresentable overload is explicit configuration (Section 3.2), not a change to
-the denominator.
+Documented non-computable dynamic patterns — computed re-exports, runtime export
+lists, non-literal keys, and the forms recorded as `non-determinable` by the
+oracle — are excluded from the denominator and reported in a separate
+`NonDeterminableOperations` count with reasons. Every skipped operation from the
+statically-determinable surface — an unsound signature, an unrepresentable
+overload with no configuration, a rejected name — counts against OEC. The remedy
+for an unrepresentable overload is explicit configuration (Section 3.2), not a
+change to the denominator. The implementation may not reclassify a
+statically-determinable operation as non-determinable to raise its score
+(Section 5.5).
 
 #### 5.3.3 Semantic Signature Fidelity (SSF)
 
@@ -1034,11 +1176,15 @@ they fail for different reasons and a blended score would hide which.
 | **Leaked internal operations** | Emitted operations whose symbol is not exported or is marked internal | `0` |
 | **Signature exactness** | Operations whose emitted name, presence classes, binding shapes, and declared local types equal the host's | `100%` |
 
+Signature exactness is measured over the oracle's statically-determinable
+eligible operations; non-determinable operations are reported separately and do
+not enter the percentage.
+
 A phantom parameter is worse than a missing operation: it yields a surface that
 appears callable and is not, so the defect surfaces at invocation in the caller
 rather than at compile time in the compiler. A leaked internal operation is worse
-still, because it is an exposure the host never declared — the precise failure
-Invariant 4 exists to prevent.
+still, because it is an exposure the host never declared — the precise failure the
+export-set rule (Sections 3.1–3.2) exists to prevent.
 
 #### 5.3.4 Latency bounds
 
@@ -1047,11 +1193,15 @@ Latency is reported per 50,000 lines of compiled set.
 Target: p95 ≤ 500 ms, median ≤ 250 ms.
 ```
 
-Measured cold (empty cache) and warm (populated cache), reported separately. Cold
+Measured cold (cache absent) and warm (populated cache), reported separately. Cold
 is the cost of a fresh checkout; warm is the cost of a save. Both are required,
 because a system that is fast only when warm cannot run in the loop this
-specification is designed for. Publication cost is included in both figures: the
-bound covers a usable generation, not compilation in isolation.
+specification is designed for. Latency includes directory traversal, metadata
+verification, cache-entry verification, compilation of changed units, manifest
+reconciliation, and publication. Warm latency is reported for a declared change
+set of one unit; the report names that unit's path and line count. Publication
+cost is included in both figures: the bound covers a usable generation, not
+compilation in isolation.
 
 **Line counting.** Non-blank, non-comment physical lines in the compiled set. The
 counting rule is recorded with the result so reports are comparable.
@@ -1060,15 +1210,20 @@ counting rule is recorded with the result so reports are comparable.
 
 A benchmark run **fails** if any of the following holds:
 
-1. `SESR < 100%`;
-2. `OEC < 100%`;
+1. `SESR < 100%` on the oracle-defined denominator;
+2. `OEC < 100%` on the oracle-defined denominator;
 3. any phantom parameter or leaked internal operation is observed;
-4. signature exactness is below 100%;
+4. signature exactness is below 100% over the oracle's statically-determinable
+   operations;
 5. `p95` latency exceeds 500 ms per 50,000 lines;
-6. any unit or operation is silently omitted, or any recorded disposition lacks a
-   reason (violating I6);
-7. the reported result does not name the corpus digests, the compiler fingerprint,
-   and the hardware class.
+6. any statically-determinable unit or operation is silently omitted, any
+   recorded disposition lacks a reason (violating I6), or the compiler's
+   classification disagrees with the oracle and the disagreement is not resolved
+   by a published oracle erratum;
+7. the reported result does not name the corpus digests, the oracle label digest,
+   the compiler fingerprint, and the hardware class;
+8. the report omits the `NonDeterminableUnits` or `NonDeterminableOperations`
+   counts and their reasons.
 
 A run that cannot fail is not a test. These are the conditions under which this
 specification's central claims — complete extraction, exact signatures, and
@@ -1076,14 +1231,20 @@ sub-second synthesis — are falsified.
 
 ### 5.5 The no-escape clause
 
-The denominator defines the claim, so the denominator is fixed by this document
-and not by the implementation. Two manipulations are explicitly prohibited:
+The denominator defines the claim, so the denominator is fixed by the reference
+oracle (Section 5.2.1) and not by the implementation. Three manipulations are
+explicitly prohibited:
 
 - **Defining difficulty away.** Eligibility may not be narrowed to exclude the
-  cases the compiler finds hard. If an exported, non-internal, statically
-  discoverable operation is skipped, it counts against OEC. An implementation
-  that redefines "eligible" to raise its score is not measuring this
-  specification.
+  cases the compiler finds hard. If the oracle labels an exported, non-internal
+  operation `statically-determinable` and the compiler skips it, it counts
+  against OEC. The implementation may not reclassify an operation as
+  `non-determinable` to raise its score. An implementation that redefines
+  "eligible" to raise its score is not measuring this specification.
+- **Editing the oracle.** The compiler cannot alter the reference-oracle labels,
+  add a `non-determinable` label for an operation the oracle marks determinable,
+  or select a corpus revision after seeing the result. An oracle correction is a
+  published erratum with its own digest.
 - **Counting permissiveness as success.** An opaque schema for an unresolved type
   is correct (Section 3.2) and is not penalized here, because it is an honest
   statement about a declared type the compiler cannot resolve. It becomes a
@@ -1091,14 +1252,16 @@ and not by the implementation. Two manipulations are explicitly prohibited:
   the compiler fails to resolve it, which is an extraction defect and counts
   against SSF.
 
-The two prohibitions exist because they are the two ways a benchmark of this shape
+The three prohibitions exist because they are the ways a benchmark of this shape
 is usually gamed, and a benchmark that can be gamed silently converts a
 correctness claim into a marketing claim.
 
 ### 5.6 Reported artifacts
 
-Each run produces a report containing the corpus digest set, the compiler
-fingerprint, the reference conditions, all four metrics with distributions, and a
+Each run produces a report containing the corpus digest set, the oracle label
+digest, the compiler fingerprint, the reference conditions, all four metrics with
+distributions, the `NonDeterminableUnits` and `NonDeterminableOperations` counts
+with reasons, the oracle/compiler classification confusion matrix, and a
 per-repository breakdown. The breakdown is required so a failure is attributable
 to a format family, a structural class, or a specific pattern rather than to "the
 compiler" as a whole. An aggregate-only report cannot support the diagnosis the
@@ -1109,6 +1272,12 @@ benchmark exists to enable.
 - **Corpus bias.** Familiar projects overestimate performance. The stratification
   rule limits but does not eliminate this; pinning the corpus at least makes the
   bias constant and inspectable.
+- **Oracle error.** A wrong `statically-determinable` label changes a denominator.
+  Independent double-labelling, adjudication, the published disagreement rate, and
+  the erratum process bound this risk; they do not remove it.
+- **Overfitting.** A public corpus can be special-cased. The label set and the
+  per-repository report make per-repository behaviour visible; a held-out split is
+  the stronger mitigation and is reported separately when used.
 - **Cache masking.** A warm measurement can hide a cold cost, so the two are
   reported separately and neither is presented as the whole.
 - **Profile imbalance.** A corpus dominated by one structural class rewards a
@@ -1121,52 +1290,59 @@ benchmark exists to enable.
 ## 6. Security, Isolation, and Boundary Governance
 
 Generated code is code, and it runs inside a composition. The security question is
-narrow and answerable: can a generated surface acquire authority it was not given,
-and can it reach a capability the kernel would have refused a hand-written
-participant? Both answers must be no, and both must be no **by construction**,
-because review does not scale to generated volume.
+narrow and answerable: can a generated surface acquire authority its supplier
+module did not already hold, and can it reach a capability the kernel would have
+refused a hand-written participant? The compiler adds no authority; the
+composition's decision to include the supplier module is the trust decision. The
+second answer must be no **by construction**, because review does not scale to
+generated volume.
 
-### 6.1 Two authorities, kept separate
+### 6.1 Two subjects, kept separate
 
 The single most important boundary in this specification is the separation of two
-authorities that are routinely conflated:
+subjects that are routinely conflated:
 
-| Authority | Question it answers | Held by | Granted by |
+| Subject | Question it answers | Held by | Granted by |
 |:--|:--|:--|:--|
-| **Caller invocation permission** | May this caller invoke this operation? | The caller | The giver's policy, declared by the operator |
-| **Adapter host delegation authority** | May this adapter invoke this host binding, with these arguments? | The adapter | The composition, bounded by this specification |
+| **Caller invocation permission** | May this caller invoke this operation? | The caller | The giver's policy, enforced by the kernel access broker |
+| **Participant-internal execution** | May the generated participant execute its own supplier module? | The generated participant | Its own implementation; not a grant from the composition or the caller |
 
-These are different subjects, different questions, and different grant sources. A
+These are different subjects, different questions, and different mechanisms. A
 caller holding permission to invoke an operation does **not** thereby authorize
-the adapter to delegate beyond that operation's forwarding shape. Symmetrically,
-an adapter's ability to delegate to its host binding does **not** grant its caller
-any permission to invoke it.
+the generated participant to execute beyond the operation's forwarding shape.
+Symmetrically, the participant's ability to execute its supplier module does
+**not** grant its caller any permission to invoke it.
 
-**Obligation.** The two authorities are represented separately and are never
-merged into one token, one flag, or one check:
+**Obligation.** The two subjects are represented separately and are never merged
+into one token, one flag, or one check:
 
 ```
-permitted(caller, o)  ⇏  delegation(a(o), ·) unbounded
-delegation(a(o), ·)   ⇏  permitted(caller, o)
+permitted(caller, o)              ⇏  internalExecution(participant, u) unbounded
+internalExecution(participant, u) ⇏  permitted(caller, o)
 ```
 
-**Why this matters concretely.** If invocation permission implied delegation
-authority, a caller permitted to invoke one forwarded operation could, through a
-misbehaving adapter, reach host bindings the giver never opened. If delegation
-authority implied invocation permission, an adapter's ability to call its host
-would let any caller that reached the adapter invoke operations the operator never
+**Why this matters concretely.** If invocation permission implied unlimited
+internal execution, a caller permitted to invoke one forwarded operation could
+reach supplier internals the giver never opened. If internal execution implied
+invocation permission, the participant's ability to call its own module would let
+any caller that reached the boundary invoke operations the operator never
 granted. Each direction is an escalation, and each is closed by keeping the two
 checks independent.
 
-**Consequence for the design.** The adapter is a delegate with a declared,
-bounded forwarding shape — the parameters of one operation, in declared order,
-and nothing else. It has no ambient authority of its own (Section 6.5) and it
-cannot borrow the caller's. Its delegation is bounded by the operation's signature
-(Section 3.2) exactly as the caller's permission is bounded by the giver's policy.
+**Consequence for the design.** The generated adapter and its supplier module are
+one participant (Section 2.1). The adapter is the participant's boundary with a
+declared, bounded forwarding shape — the parameters of one operation, in declared
+order, and nothing else. Its call into the supplier module is an internal module
+call, not a participant-to-participant call and not a kernel-routed exposed API.
+It has no authority beyond what the supplier module already holds (Section 6.5),
+and it cannot borrow the caller's authority. Its internal execution is bounded by
+the operation's signature (Section 3.2) exactly as the caller's permission is
+bounded by the giver's policy.
 
 This is the generated-code instance of the platform's request-not-grant rule: a
 manifest declares what a participant *wants*, the giver decides what it *gets*,
-and the kernel routes and enforces the answer. See
+and the kernel routes and enforces the answer. Caller permission is decided by
+the giver; internal module execution is not a second grant. See
 [`Q02_REQUEST_NOT_GRANT.md`](../architecture/Q02_REQUEST_NOT_GRANT.md).
 
 ### 6.2 The authority lattice
@@ -1207,7 +1383,8 @@ Three effects are permitted, and no others:
 ```
 hide(o)        : removes o from the emitted surface
 tighten(o, s)  : narrows accepted input of o to a subset of what the host accepts
-describe(o, s) : supplies a human description; carries no authority
+describe(o, s) : supplies sanitized, provenance-tagged data; carries no authority
+                 and no instruction
 ```
 
 Formally, if `A_doc` is the surface with documentation applied and `A` the surface
@@ -1223,6 +1400,23 @@ where `⊑` is the narrowing order on permissions: the annotated permission is n
 wider than the un-annotated one. The first inclusion means documentation can only
 remove operations. The second means it can only reject more input, never less. The
 third means it can only reduce authority.
+
+**Documentation as untrusted content.** Documentation is data, never an
+instruction. Before `s` is projected into a manifest description or an MCP tool
+description, `sanitize_doc(s)` normalizes Unicode, removes control, bidirectional,
+and zero-width characters, bounds the length, and wraps the result in a
+provenance envelope:
+
+```
+describe(o, s) = { source: "host-documentation", path: unit(o), text: sanitize_doc(s) }
+```
+
+The consuming surface must present the envelope as untrusted content and must not
+execute, interpret, or follow any instruction inside it. A description that
+cannot be sanitized is dropped and recorded. Prompt injection is therefore a
+separate threat from privilege widening (Section 6.8): it changes the caller's
+behaviour, not the operation's authority, and it is contained by treating
+documentation as data with provenance.
 
 **Why monotonicity rather than trust.** Documentation is untrusted text that flows
 into a security-relevant surface. Without monotonicity, a hostile or careless
@@ -1268,13 +1462,16 @@ schema is safe and a fabricated restrictive schema is not: the opaque one is
 merely uninformative, while the restrictive one creates false rejections that push
 callers toward bypassing the surface.
 
-### 6.5 No ambient authority, and exact delegation
+### 6.5 No added authority, and exact delegation
 
-**No ambient authority.** A generated adapter executes in the same isolation as
-any participant of its layer. It cannot read the filesystem, spawn processes, open
-sockets, or read environment state except through an exposed API for which it
-holds a grant. It does not run in the compiler's authority, and the compiler's
-read access to the host tree does not transfer to the runtime.
+**No authority added by the surface.** The generated participant executes with
+the authority of its supplier module and its composition layer; the compiler adds
+no authority. It cannot read the filesystem, spawn processes, open sockets, or
+read environment state except through (a) what the supplier module already does,
+or (b) an exposed API for which the participant holds a grant. It does not run in
+the compiler's authority, and the compiler's read access to the host tree does
+not transfer to the runtime. The composition's decision to include the supplier
+module is the trust decision.
 
 **No implicit capability request.** The generated manifest requests only
 capabilities the host explicitly declares it needs. The default request set is
@@ -1283,12 +1480,12 @@ the omission; a compiled surface that requests a capability the host never
 declared is a violation, because the request would become a grant decision the
 host never made.
 
-**Exact delegation.** Invariant 1 requires that an adapter invoke the host's live
-binding. It does not permit the adapter to carry state for the host or to open a
-hidden context path into it:
+**Exact delegation.** Invariant 1 requires that an adapter invoke the supplier
+module's live binding inside the same participant. It does not permit the adapter
+to carry state for the supplier or to open a hidden context path into it:
 
 ```
-invoke(o, args) = host(o)(args)
+invoke(o, args) = supplier(o)(args)
                   ∧ |args| = declaredParams(o)
                   ∧ args ≅ params(σ(o))
 ```
@@ -1298,11 +1495,11 @@ declared order, and nothing else. The adapter does not attach an ambient handle,
 does not capture a module-private binding for public use, and does not retain a
 request or response handle after the call returns (Section 3.3, Profile W).
 
-This is the containment form of Invariant 4. A bounded surface is not only a
-surface that lists few names; it is one whose operations cannot reach state beyond
-their declared parameters. A hidden handle would let a direct-invocation operation
-observe state it never declared, which is how a clean surface becomes an ambient
-authority leak.
+This is the containment form of the participant boundary. A bounded surface is
+not only a surface that lists few names; it is one whose operations cannot reach
+state beyond their declared parameters. A hidden handle would let a
+direct-invocation operation observe state it never declared, which is how a clean
+surface becomes an ambient authority leak.
 
 ### 6.6 Trust root and the cache
 
@@ -1313,18 +1510,24 @@ hash at boot, so a compiler compromise cannot widen a pre-sealed composition's
 reach, because the seal pins contents and the boot verifies them. See
 [`Q03_TRUST_ROOT_CONTENT_HASH.md`](../architecture/Q03_TRUST_ROOT_CONTENT_HASH.md).
 
-The unit cache (Section 4) is outside this boundary. It accelerates a run; it is
-not evidence of what ran. A run that reuses a cache entry claims equality with the
-pipeline, not integrity of the cache store (Section 4.4). A consumer that needs
-integrity relies on the composition seal, not on the cache.
+The unit cache (Section 4) is a performance store, not a trust root. A cache hit
+is accepted only after the entry's stored artifact and fragment digests verify
+(Section 4.4); a mismatch is a miss. The cache therefore cannot silently inject
+bytes into a validated generation. It is still not evidence of what ran: the
+composition seal is the trust root for the delivered surface, and a consumer that
+needs provenance relies on the seal, not on the cache. The cache is inside the
+build's operational boundary because its bytes can become artifacts, but it is
+outside the trust root because its contents are verified before materialization
+and the final artifacts are covered by the seal.
 
 ### 6.7 Isolation and the composition boundary
 
 Generated code does not choose its isolation. The composition decides whether a
-participant runs caged, and the compiler's output does not change that decision.
-A generated adapter that the composition has not declared official runs only
-inside the isolation primitive, like any other participant — the reachability
-rules of the exposed API model apply to it identically.
+participant runs caged, and the compiler's output does not change that decision:
+the compiler emits a participant definition, not an official, composed, or caged
+decision. A generated participant that the composition has not declared official
+runs only inside the isolation primitive, like any other participant — the
+reachability rules of the exposed API model apply to it identically.
 
 The specification adds one requirement: the adapter must be produced in a form the
 isolation boundary can accept, which means it must not depend on the compiler's
@@ -1340,18 +1543,19 @@ and [`SECURITY_ARCHITECTURE.md`](../architecture/SECURITY_ARCHITECTURE.md).
 
 | Threat | Vector | Containment |
 |:--|:--|:--|
-| **Ambient host authority** | Adapter imports a host-internal module or reads the filesystem directly | No ambient authority (6.5); only exposed APIs with grants are reachable; direct imports refused by the platform boundary |
-| **Authority confusion** | Invocation permission treated as delegation authority, or the reverse | The two authorities are separate subjects with separate grant sources (6.1) |
+| **Ambient host authority** | Adapter imports a module outside its participant or reads the filesystem directly | The supplier module is inside the generated participant; external imports are limited to contract and type packages; exposed APIs require grants; the composition's inclusion decision is the trust decision (6.5) |
+| **Authority confusion** | Caller invocation permission treated as internal execution authority, or the reverse | Separate subjects: caller permission is enforced by the kernel access broker; internal module execution is the participant's own implementation (6.1) |
+| **Prompt injection via host documentation** | Host JSDoc/comments carry instructions aimed at an AI caller and are forwarded into MCP tool descriptions | Documentation is sanitized (Unicode normalization, control/bidi/zero-width stripping, size bound), provenance-tagged as host documentation, and presented as data-only untrusted content; descriptions are diffed and reviewable; no instruction in documentation is executed (6.3) |
 | **Privilege widening via documentation** | A hostile comment declares a wider permission or broader type | Documentation monotonicity (6.3); permissions never widened by annotation |
 | **Hidden state channel** | Adapter retains a request/response handle or captures module state | Exact delegation (6.5); Profile W forbids retention (3.3) |
-| **Surface inflation** | Internal helper exposed; unrestricted schema fabricated for an unrepresentable overload | Invariant 4 bounds by export set; the no-false-schema rule (3.2) forbids fabrication; skips are counted (5.3.2) |
+| **Surface inflation** | Internal helper exposed; unrestricted schema fabricated for an unrepresentable overload | I6 and the export-set rule (3.1, 3.2) bound the surface; Invariant 4 classifies the participant without granting reach; the no-false-schema rule (3.2) forbids fabrication; skips are counted (5.3.2) |
 | **Phantom restriction** | A fabricated restrictive schema rejects valid host input | Opaque schemas for unresolved types (3.2); restriction only from the host's own declarations |
-| **Path escape** | A crafted unit path escapes the host root or collides with another artifact | Mirror map normalizes and confines paths; collisions refuse the merge (3.4) |
+| **Path escape** | A crafted unit path escapes the host root or collides with another artifact | The mirror map defines normalized paths; stem and case collisions refuse compilation with `WRAP_COLLISION_STEM` or `WRAP_COLLISION_CASE` (2.2); no silent overwrite or merge |
 | **Torn publication** | A consumer observes a mixture of two generations | Self-contained generations and atomic pointer swap (4.6) |
 | **Partial activation** | An unvalidated or partially compiled generation becomes live | No STAGING/VALIDATED → ACTIVE transition (4.5); validation gate (4.6) |
 | **Stale surface** | A deleted unit leaves a callable artifact | Pruning on deletion and orphan check by supplier path (4.3, 4.7) |
-| **Cache as evidence** | A tampered cache entry treated as proof of what ran | Cache is outside the trust boundary (6.6); the seal is the trust root |
-| **Boundary laundering** | Generated adapter presented as sandboxed to gain leniency, or as composed to gain trust | Exclusive classification (2.4); the layer decision belongs to the builder and the seal |
+| **Cache as evidence** | A tampered cache entry treated as proof of what ran | The cache entry stores `Hash(artifact)` and `Hash(fragment)`; a hit verifies both before materialization (4.4); the cache is a performance store, and the seal is the trust root (6.6) |
+| **Boundary laundering** | Generated adapter presented as sandboxed to gain leniency, or as composed to gain trust | The compiler emits a participant definition, not a layer or isolation decision; the builder and seal decide composed/loaded and caged/uncaged (2.4, 6.7) |
 
 ### 6.9 Failure containment
 
@@ -1380,33 +1584,45 @@ or acceptance; the fourth destroys the signal that would reveal the other three.
 | Symbol | Meaning |
 |:--|:--|
 | `H`, `H′` | The host tree before and after a compile run. |
-| `u`, `p` | A source unit; its relative path. |
+| `u`, `p` | A source unit; its normalized relative path. |
+| `P` | `p`, the normalized relative source path used in the unit key (Section 4.1). |
 | `N(u)` | Canonical normal form of a unit (Section 4.2). |
 | `D(u)`, `C` | Content digest; canonical content digest used in the unit key. |
-| `P` | Normalized relative source path. |
-| `K` | Compiler and configuration fingerprint. |
-| `K_unit` | Content-addressed unit key: `H(P ‖ C ‖ K)`. |
+| `K` | Compiler and configuration fingerprint (Section 4.1). |
+| `K_unit` | Content-addressed unit key: `Hash("brud-wrap/unit-key/v1" ‖ u32(|P|) ‖ P ‖ u32(|C|) ‖ C ‖ u32(|K|) ‖ K)`. |
+| `Hash` | Collision-resistant hash function used for unit keys and artifact digests. |
 | `X(u)` | Export set of a unit. |
 | `I(u)` | Internal symbol set of a unit, by declaration or documentation marker. |
 | `O(u)` | Operation set: `X(u) \ I(u)`. |
 | `σ(o)` | Signature of an operation: name, ordered bindings with presence, local types. |
 | `β` | One parameter binding with its presence class. |
 | `κ(o)` | Adapter profile of `o`, in `{D, W, L}`. |
-| `Φ` | Synthesis map from compiled units to artifacts. |
+| `Φ` | Synthesis map from parsed units to artifact paths. |
 | `μ` | Mirror map on paths (Section 2.2). |
+| `dir(p)`, `stem(p)`, `ext(p)` | Directory components, final component without extension, and final extension of `p`. |
+| `join(a, b)` | Normalized path concatenation using `/` separators. |
+| `ε`, `𝔽`, `Ext` | Extension map; set of format families; set of adapter extensions. `ε : 𝔽 → Ext` is total and injective. |
+| `Units_parsed` | Units that parsed successfully; the domain of `Φ`. |
+| `WRAP_COLLISION_STEM`, `WRAP_COLLISION_CASE` | Refusal diagnostics for stem and case-fold path collisions (Section 2.2). |
 | `π(u)` | Manifest projection of a unit's operation set. |
 | `fam(u)` | Format family of a unit. |
 | `τ(o)` | Type projection of an operation. |
 | `G_N` | Generation `N` of the published surface. |
+| `audience(a)` | Intended caller audience of adapter `a`; `ai` is intent, not a grant (Section 2.4). |
+| `layer(a)`, `isolation(a)` | Boot-time decisions made by the composition and seal, not compiler output. |
 | `⊑` | Narrowing order on permissions. |
+| `sanitize_doc(s)` | Unicode normalization and removal of control, bidirectional, and zero-width characters from documentation before projection (Section 6.3). |
+| **Reference oracle** | Independent labeled extraction of the corpus used as benchmark ground truth (Section 5.2.1). |
+| **Statically-determinable** | Oracle label for a unit or export whose interface is decidable without executing the host; included in the SESR and OEC denominators. |
+| **Non-determinable** | Oracle label for a documented dynamic or unparseable form; reported separately with its reason. |
 | **Unit** | One host source artifact, or an equivalent compilable module. |
 | **Export set** | The symbols a unit statically exports. |
-| **Eligible operation** | An exported, non-internal, statically discoverable symbol with a valid operation name (Section 5.3.2). |
-| **Mirrored unit adapter** | A generated artifact that delegates its operations to one supplier unit and owns no behaviour. |
+| **Eligible operation** | An exported, non-internal, oracle-labeled `statically-determinable` symbol with a valid operation name (Section 5.3.2). |
+| **Mirrored unit adapter** | A generated participant boundary definition that delegates its operations to one supplier module inside the same participant and owns no behaviour. |
 | **Manifest fragment** | The projection of one unit's operations into the participant manifest model. |
 | **Generation** | A self-contained, validated set of artifacts plus an aggregate manifest, published atomically. |
 | **Profile** | The shape of delegation: direct, web context, or lifecycle guarded. |
-| **SESR / OEC / SSF** | Extraction success rate / operation extraction coverage / semantic signature fidelity. |
+| **SESR / OEC / SSF** | Syntactic Extraction Success Rate / Operation Extraction Coverage / Semantic Signature Fidelity. |
 
 ---
 
@@ -1421,11 +1637,11 @@ following, and no backend may depend on anything else:
 
 | Field | Content | Constraint |
 |:--|:--|:--|
-| `path` | Normalized relative unit path | Necessary and sufficient to derive the mirrored artifact path |
+| `path` | Normalized relative unit path | Necessary; sufficient together with `formatFamily` to derive the mirrored artifact path (Section 2.2) |
 | `formatFamily` | The unit's native format family | Backend emits in this family (Invariant 3) |
-| `exports` | Eligible symbols with their signatures | Bindings with presence classes and locally resolved types (Section 3.2) |
+| `exports` | Eligible symbols with their signatures | Bindings with presence classes and locally resolved types (Section 3.2); documentation is sanitized and provenance-tagged (Section 6.3) |
 | `dispositions` | The ledger entries for the unit | Every skip and omission carries a reason (I6) |
-| `annotations` | Documentation-derived constraints | Monotonic narrowing only (Section 6.3) |
+| `annotations` | Documentation-derived constraints | Monotonic narrowing only; documentation is data, not instruction (Section 6.3) |
 
 Three requirements make the NIR usable as a contract.
 
@@ -1453,11 +1669,11 @@ named.
 |:--|:--|:--|:--|
 | 1 | Host digests unchanged across a compile run | 2.1 | Before-and-after digest comparison |
 | 2 | Every adapter delegates; no host logic duplicated | 2.1 | Statement-class inspection |
-| 3 | One adapter per unit at the mirrored path | 2.2 | Injectivity and path audit |
+| 3 | One adapter per unit at the mirrored path; stem/case collisions refuse with `WRAP_COLLISION_STEM`/`WRAP_COLLISION_CASE` | 2.2 | Injectivity, collision-refusal, and path audit |
 | 4 | No artifact carries two suppliers | 2.2 | Preimage size check |
 | 5 | Adapter format family equals unit format family | 2.3 | Format audit per artifact |
 | 6 | Declared types preserved; none invented, none dropped | 2.3 | Type projection comparison |
-| 7 | Boundary classification is composed, userland, `ai`, and exclusive | 2.4 | Manifest and packaging audit |
+| 7 | Participant records `userland`/`ai` intent; layer and isolation are boot/seal decisions, not compiler output | 2.4 | Manifest and packaging audit |
 | 8 | Pipeline is pure and output is byte-identical on unchanged input | 2.5, 3.4 | Reproducibility diff |
 | 9 | Every unit and symbol has a recorded disposition | 2.5, 3.5 | Ledger completeness check |
 | 10 | Documentation can only hide or tighten | 2.5, 6.3 | Monotonicity check with and without annotations |
@@ -1469,19 +1685,20 @@ named.
 | 16 | Profiles W and L selected only by contract, configuration, or setup hook | 3.3 | Selection witness audit |
 | 17 | Every operation has exactly one profile and a witness | 3.3 | Classification audit |
 | 18 | Conflicting operation identities refuse the merge | 3.4 | Conflict injection |
-| 19 | Unit key includes path, canonical content, and fingerprint | 4.1 | Key derivation audit |
-| 20 | Cache hit equals full-pipeline output | 4.4 | Differential warm/cold run |
-| 21 | Modification re-emits one unit; deletion prunes and reconciles | 4.3 | Change-set trace |
+| 19 | Unit key includes path, canonical content, compiler/configuration fingerprint, and frontend implementation digest | 4.1 | Key derivation audit |
+| 20 | Cache hit equals full-pipeline output; stored artifact and fragment digests verify before materialization | 4.4 | Differential warm/cold run and corruption injection |
+| 21 | Modification re-emits one unit; deletion prunes and reconciles; traversal/metadata costs are measured | 4.3, 4.8 | Change-set trace and complexity trace |
 | 22 | `--force` ignores every cache read and recompiles all | 4.3 | Forced-run trace |
 | 23 | No path from STAGING or VALIDATED to ACTIVE | 4.5 | State machine audit and injected invalid generation |
 | 24 | Observers see only a complete generation | 4.6 | Concurrent-reader fault injection |
-| 25 | Corpus of 200 meets the stratification rule | 5.1 | Corpus digest manifest |
-| 26 | `SESR = 100%`, `OEC = 100%`, SSF exactness holds | 5.3 | Benchmark report |
-| 27 | `p95 ≤ 500 ms` per 50,000 lines, cold and warm | 5.3.4 | Benchmark report with distribution |
-| 28 | Caller permission and delegation authority are separate checks | 6.1 | Authority-path audit |
+| 25 | Corpus of 200 meets the stratification rule and has a pinned oracle label set | 5.1, 5.2.1 | Corpus digest and oracle label manifest |
+| 26 | `SESR = 100%` and `OEC = 100%` on oracle-defined denominators; SSF exactness holds | 5.3 | Benchmark report with oracle confusion matrix |
+| 27 | `p95 ≤ 500 ms` per 50,000 lines, cold and warm, including traversal, metadata verification, cache validation, and publication | 5.3.4, 4.8 | Benchmark report with distribution |
+| 28 | Caller permission and participant-internal execution are separate subjects | 6.1 | Authority-path audit |
 | 29 | Empty default request set; no undeclared capability requested | 6.5 | Manifest scan |
 | 30 | Exact delegation; no retained handles | 6.5 | Adapter inspection |
 | 31 | Failures omit and record; publication is atomic | 6.9, 4.6 | Fault-injection run |
+| 32 | Documentation is sanitized and provenance-tagged before manifest/MCP projection | 6.3, 6.8 | Description audit and prompt-injection fixture |
 
 ---
 
@@ -1534,6 +1751,6 @@ implementation's convenience.
   — the participant manifest model, including `kinds[].operations` and
   permissions.
 - [`packages/protocol/src/daemon/methods.ts`](../../packages/protocol/src/daemon/methods.ts)
-  — the `ui`/`ai` caller tier contract.
+  — the `ui`/`ai` caller-audience contract.
 - [`CONTRIBUTING.md`](../../CONTRIBUTING.md) — contribution, commit, and pull
   request standards.
