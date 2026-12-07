@@ -13,9 +13,27 @@ import {
   type EmittedArtifact,
   type NormalizedInterfaceRepresentation,
   type ProfileConfig,
+  type ProfileTally,
+  type CachedOperation,
   type UnitCacheEntry,
   type UnitSource,
 } from './types.js';
+
+/** Counts the operations of each profile in a classified unit. */
+export function tallyProfiles(nir: NormalizedInterfaceRepresentation): ProfileTally {
+  const tally: { D: number; W: number; L: number } = { D: 0, W: 0, L: 0 };
+
+  for (const operation of nir.operations) {
+    tally[operation.profile ?? 'D'] += 1;
+  }
+
+  return tally;
+}
+
+/** The name and profile of every operation in a classified unit. */
+function cachedOperations(nir: NormalizedInterfaceRepresentation): CachedOperation[] {
+  return nir.operations.map((operation) => ({ name: operation.name, profile: operation.profile ?? 'D' }));
+}
 
 /** Domain separation for unit keys, so a key is never confused with another hash. */
 const UNIT_KEY_DOMAIN = 'brud.wrap.unit-key.v1';
@@ -42,6 +60,13 @@ function isMetadata(value: unknown): value is UnitCacheEntry['generation'] {
     && typeof value.compilerFingerprint === 'string';
 }
 
+function isCachedOperations(value: unknown): value is readonly CachedOperation[] {
+  return Array.isArray(value)
+    && value.every((entry) => isRecord(entry)
+      && typeof entry.name === 'string'
+      && (entry.profile === 'D' || entry.profile === 'W' || entry.profile === 'L'));
+}
+
 function readEntry(text: string): UnitCacheEntry | undefined {
   let parsed: unknown;
 
@@ -55,7 +80,7 @@ function readEntry(text: string): UnitCacheEntry | undefined {
     return undefined;
   }
 
-  const { unitKey, path, artifactPath, contentDigest, artifactDigest, generation, content } = parsed;
+  const { unitKey, path, artifactPath, contentDigest, artifactDigest, generation, content, operations } = parsed;
 
   if (
     typeof unitKey !== 'string'
@@ -77,6 +102,7 @@ function readEntry(text: string): UnitCacheEntry | undefined {
     artifactDigest,
     content,
     generation,
+    operations: isCachedOperations(operations) ? operations.map((entry) => ({ name: entry.name, profile: entry.profile })) : [],
   };
 }
 
@@ -232,6 +258,7 @@ export interface CompiledUnit {
   readonly content: string;
   readonly cached: boolean;
   readonly unitKey: string;
+  readonly operations: readonly CachedOperation[];
 }
 
 /** Counts and pruned paths for one compile run. */
@@ -299,7 +326,14 @@ export function compileUnits(request: CompileRequest): Generation {
       const entry = request.cache.get(key);
 
       if (isCacheHit(entry, unit, contentDigest)) {
-        units.push({ path: unit.path, artifactPath: entry.artifactPath, content: entry.content, cached: true, unitKey: key });
+        units.push({
+          path: unit.path,
+          artifactPath: entry.artifactPath,
+          content: entry.content,
+          cached: true,
+          unitKey: key,
+          operations: entry.operations,
+        });
         hits += 1;
         continue;
       }
@@ -315,6 +349,7 @@ export function compileUnits(request: CompileRequest): Generation {
     const classified = applyProfiles(scanned, request.profileConfig ?? {});
     const artifact = deps.emit(classified, emitOptions);
     const artifactDigest = sha256(artifact.content);
+    const operations = cachedOperations(classified);
 
     request.cache.set({
       unitKey: key,
@@ -324,9 +359,10 @@ export function compileUnits(request: CompileRequest): Generation {
       artifactDigest,
       generation: classified.generation,
       content: artifact.content,
+      operations,
     });
 
-    units.push({ path: unit.path, artifactPath: artifact.path, content: artifact.content, cached: false, unitKey: key });
+    units.push({ path: unit.path, artifactPath: artifact.path, content: artifact.content, cached: false, unitKey: key, operations });
     compiled += 1;
   }
 

@@ -364,7 +364,59 @@ Wrote dist/participant.wasm (sha256 abc123…)
 Wrote dist/brud.participant.json
 ```
 
-## Build Seal: `brud seal`
+## Wrapping an Existing Codebase: `brud wrap`
+
+Point `brud wrap` at a TypeScript/JavaScript source directory and it writes mirrored BrudOS participants plus a composition, without editing your code.
+
+```bash
+brud wrap ./src
+```
+
+```text
+Wrapped 12 unit(s) from /path/to/project/src
+  cache: 0 hit(s), 12 compiled, 0 omitted
+  profiles: 9 direct, 3 web, 0 lifecycle
+  output: brudos
+  composition: brud.config.json
+  pruned 0 orphan(s)
+  184 ms
+```
+
+Each source unit becomes one participant under `./brudos`, in the same native extension and the same relative path, so a reader who knows where a function lives in the project knows where it lives in the surface. A direct function becomes a callable operation, an Express or Fastify controller is wrapped with a request/reply shim, and a lifecycle operation runs behind an initialization guard.
+
+### Write the MCP Config Too
+
+```bash
+brud wrap ./src --mcp
+```
+
+This also writes `brud.mcp.json` with safe risk defaults: read-like operations are `allow`, mutations and web controllers are `ask`, and delete/remove operations are `block`.
+
+```json
+{
+  "risk": {
+    "invoice.listOpen": "allow",
+    "invoice.create": "ask",
+    "invoice.delete": "block"
+  },
+  "defaultRisk": "ask"
+}
+```
+
+### Reconcile the Composition
+
+`--config` names the composition to create or reconcile (default `brud.config.json`). The kernel's hardcore modules are listed first, then one entry per generated participant. A source unit you delete is pruned from the next composition and its generated file is removed.
+
+### Preview and Rebuild
+
+```bash
+brud wrap ./src --dry-run   # report what would be written, change nothing
+brud wrap ./src --force     # ignore the cache and recompile every unit
+```
+
+Re-running after no changes reports all cache hits and finishes in a few milliseconds.
+
+
 
 ```bash
 brud seal --out ./brud.seal.json

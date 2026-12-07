@@ -49,15 +49,17 @@ The CLI **loads these packages from your project**, never from a private copy. T
 
 The CLI uses **only public APIs** of `@brud/kernel`, `@brud/sdk`, and `@brud/daemon`. It has no privileged access, no internal imports, and no special permissions. Any builder could write their own tool using the same public packages.
 
-## Never Marks Participants Official
+## Never Marks an Installed Package Official
 
-The CLI **never** sets `"official": true` in `brud.config.json`.
+The CLI **never** sets `"official": true` for a participant it installs from a package.
 
 - `brud add --write` adds a **not-official** entry **only** for caged packages that do not require official.
 - For packages that require official, `brud add` prints the exact line to add; the builder decides.
 - `brud doctor` and `brud check` print the exact line when a participant needs official.
 
-**Rationale**: Official status grants full kernel trust. It is a human decision, not a tool decision.
+**Rationale**: Official status grants full kernel trust, and trusting third-party code is a human decision, not a tool decision.
+
+`brud wrap` is the one exception, and it is not trusting third-party code: it declares the **project's own source** official, the same way `brud init` declares a project's own participant. The kernel runs native modules only when they are declared official, so a generated participant that wraps the operator's own code is listed that way. This is why wrap writes a composition and never edits an installed package's entry.
 
 ## Daemon Isolation
 
@@ -82,22 +84,19 @@ The CLI **never** sets `"official": true` in `brud.config.json`.
 
 `brud trust` (print the config line and content hash for a package) is **planned but not implemented**.
 
-## `brud wrap` Is Planned
+## `brud wrap` Is Stable, With Documented Boundaries
 
-`brud wrap` — the interface exposure compiler — is **planned but not implemented** as a subcommand.
+`brud wrap <target-path>` reads a TypeScript/JavaScript tree without modifying it and writes mirrored BrudOS participants plus a composition. It is **stable**, with these boundaries:
 
-The foundation now in `packages/cli/src/commands/wrap/` provides the Normalized Interface Representation (NIR) contracts, the topology mapper, the AST extraction engine, the operational profile classifier, and the mirrored participant emitter:
-
-- The NIR types record, per source unit, its relative path, format family, exported operation signatures, skipped operations, parse status, and diagnostics.
-- The topology mapper `mirrorPath` maps a unit path to its mirrored adapter path under the same directory, preserving `.ts`, `.js`, `.mjs`, and `.cjs` and refusing stem collisions (`WRAP_COLLISION_STEM`), case-folding collisions (`WRAP_COLLISION_CASE`), and path escapes (`WRAP_PATH_ESCAPE`).
-- The AST extraction engine `scanUnit` parses a unit with the official TypeScript parser (`typescript`) and discovers its exported interfaces: functions, arrow and function expressions, public class methods, named export lists, and CommonJS exports. It preserves `required`, `optional`, `defaulted`, and `variadic` bindings, maps local types to JSON Schema draft-07, maps unresolved imported types to a permissive opaque object schema, unifies compatible overloads, and records dynamic or cross-unit exports with diagnostics.
-- The profile classifier `applyProfiles` gives every operation exactly one profile and records the evidence: **D** (direct) by default, **W** (web context) for an Express `(req, res)` / `(req, res, next)` or Fastify `(request, reply)` pair, and **L** (lifecycle guarded) only through explicit configuration or a declared setup hook. A lone `req` or `request` argument is never treated as a web handler; an ambiguous request/response shape is reported with `WRAP_AMBIGUOUS_WEB_CONTRACT` and classified direct.
-- The emitter `emitParticipant` writes one participant source file per unit in the unit's native extension. It imports the host unit through a relative path, declares the participant with `defineParticipant` and a version 2 policy, projects each operation's input schema into a kind, and dispatches by profile: direct operations call the host export, web operations run through an in-memory `callController` request/reply shim with `status`, `json` and `send`, and lifecycle operations call an `ensureInit` guard first. `composeManifest` produces the composition configuration that registers every generated participant.
-- The cache and publisher `compileAndPublish` reuse unchanged units and publish atomically. A unit key hashes the normalized path, the content digest, and a compiler fingerprint, so identical content at different paths is not shared. A cached artifact is reused only when its stored bytes match the recorded digest; corrupted bytes are recompiled. A forced run ignores cache reads. Results are staged in an isolated directory, validated (each planned artifact present, the composition manifest reconciles), then promoted by replacing an active pointer in one rename; a failure leaves the previous generation untouched. Deleted units are dropped from the new generation and its manifest.
-
-The publisher writes generations and their cache under a caller-supplied root, but nothing calls it yet because there is no `brud wrap` subcommand. `typescript` is a runtime dependency of the extraction engine, so `@brud/cli` now installs it.
-
-There is **no `brud wrap` subcommand** yet: the CLI does not yet invoke the compiler. Running `brud wrap` reports an unknown command.
+- **The host is never rewritten.** Generated files go under `--out`; host source is only read.
+- **Static discovery only.** Wrap wraps exported functions, arrow and function expressions, public class methods, named export lists, and CommonJS exports. Dynamic forms (computed keys, spreads, `export *`, `Object.assign(exports, …)`) are recorded as diagnostics, never guessed. Cross-unit re-exports are not followed.
+- **Names starting with `_` or tagged `@internal`/`@private` are skipped** and recorded.
+- **Unresolved imported types become an opaque object schema** (`additionalProperties: true`), not a fabricated restrictive one.
+- **Profiles come from structure or configuration, never from names.** An Express `(req, res)` / `(req, res, next)` or Fastify `(request, reply)` pair selects the web profile; a lone `req` or `request` argument stays direct; ambiguous request/response shapes are reported with `WRAP_AMBIGUOUS_WEB_CONTRACT`.
+- **Generated participants are declared `official: true`** in the composition, like a project's own `brud init` participant, because the kernel runs native modules only when they are declared official. They wrap the operator's own source, not a third-party package.
+- **The generated `--out` tree is a stable mirror.** Wrap writes a fresh generation to a staging directory and swaps it into place, so the relative imports stay valid and a failed run leaves the previous output.
+- **Cache and MCP files are local.** The cache lives under `.brud/wrap-cache/`, and `brud.mcp.json` is written only when `--mcp` is given.
+- **Requires `@brud/kernel` and `@brud/sdk`** in the project to write a bootable composition; without them the composition lists only the generated participants.
 
 ## No Remote or Cloud Operations
 

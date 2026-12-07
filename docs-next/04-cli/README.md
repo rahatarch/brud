@@ -29,6 +29,7 @@ The central copy of these docs lives in [`docs-next/04-cli/`](../../docs-next/04
 | `brud inspect [config]` | List participants, kinds, package exposures, requirements, and resolver capability probes |
 | `brud add <package>` | Add a Brud participant package (inspected before install; `--dry-run`, `--write`, `--allow-scripts`) |
 | `brud pack [dir]` | Build a caged participant package (experimental; AssemblyScript, JavaScript/TypeScript, Rust, or prebuilt `.wasm`) |
+| `brud wrap <target-path>` | Generate mirrored participants and a composition from an existing codebase; `--out`, `--config`, `--mcp`, `--force`, `--dry-run` |
 | `brud seal [config]` | Generate the build seal for a composition (builder runs once per release) |
 | `brud mcp` | Start the `@brud/mcp` stdio bridge for AI clients; `--url` for stdio-to-HTTP relay, `--rotate-token` for token rotation |
 | `brud connect <client>` | Configure an AI client (claude, claude-code, cursor, windsurf, antigravity, kilo, hermes, zed, dsh, cline) for BrudOS MCP; `--global`, `--force`, `--home`, `--url`, `--token-file`, `--name` |
@@ -49,7 +50,7 @@ The central copy of these docs lives in [`docs-next/04-cli/`](../../docs-next/04
 
 ## What It Cannot Do Yet
 
-- It never marks a participant `official` and never edits `official` flags or pins.
+- It never marks an installed participant package `official` and never edits `official` flags or pins; `brud wrap` lists the project's own generated participants as official, the same way `brud init` does.
 - Read-only commands (`doctor`, `check`, `inspect`, `kinds`) write only inside throw-away scratch folders.
 - `run` and `call --daemon` use the daemon's own token files and handshake; a separate `brud` process cannot attach to a daemon started by another process.
 - `brud pack` is experimental and may change.

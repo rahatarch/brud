@@ -17,6 +17,23 @@ Precise instructions for AI coding assistants working with the Brud CLI.
 
 ## Ordered Workflows
 
+### 0. Wrap an Existing Codebase (Fastest Onboarding)
+
+The fastest way to make an existing TypeScript/JavaScript codebase reachable through BrudOS is one command. It reads the source tree, writes mirrored participants and a composition, and changes none of the host code.
+
+```bash
+cd your-project
+brud wrap ./src --mcp
+```
+
+**Expected**: A summary naming units scanned, cache hits vs compiled, profile counts, and elapsed milliseconds. Generated participants appear under `./brudos`, a composition at `./brud.config.json`, and an MCP config at `./brud.mcp.json`.
+
+**Then**: `brud check` boots the generated composition and reports problems with a cause and a fix. Re-run `brud wrap ./src` after code changes; unchanged units are cache hits.
+
+**On `brud wrap` naming no units**: confirm the target holds `.ts`, `.js`, `.mjs`, or `.cjs` files with exported functions; tests, specs, declaration files, and `node_modules` are skipped.
+
+**On a composition that fails `brud check`**: install `@brud/kernel` and `@brud/sdk` in the project so wrap can list the kernel's hardcore services, then re-run `brud wrap`.
+
 ### 1. Scaffold a New Project
 
 ```bash
