@@ -120,6 +120,7 @@ export const WRAP_ERROR_CODES = [
   'WRAP_INTERNAL_SYMBOL',
   'WRAP_NON_CALLABLE_SYMBOL',
   'WRAP_AMBIGUOUS_WEB_CONTRACT',
+  'WRAP_PUBLICATION_FAILED',
 ] as const;
 
 /** A formal wrap compiler error code. */
@@ -203,4 +204,20 @@ export interface CompositionServiceEntry {
 /** A composition configuration that registers the generated participants. */
 export interface CompositionManifest {
   readonly services: readonly CompositionServiceEntry[];
+}
+
+/**
+ * One cached unit result. The key identifies the exact path, content and
+ * compiler configuration; the digests let a hit be verified before its bytes
+ * are reused.
+ */
+export interface UnitCacheEntry {
+  readonly unitKey: string;
+  readonly path: string;
+  readonly artifactPath: string;
+  readonly contentDigest: string;
+  readonly artifactDigest: string;
+  readonly generation: GenerationMetadata;
+  /** The emitted bytes, kept so a hit can be verified and materialized without recompiling. */
+  readonly content: string;
 }
