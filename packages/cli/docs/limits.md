@@ -84,14 +84,17 @@ The CLI **never** sets `"official": true` in `brud.config.json`.
 
 ## `brud wrap` Is Planned
 
-`brud wrap` — the interface exposure compiler described in RFC-0001 — is **planned but not implemented**.
+`brud wrap` — the interface exposure compiler described in RFC-0001 — is **planned but not implemented** as a subcommand.
 
-The foundation now in `packages/cli/src/commands/wrap/` provides the Normalized Interface Representation (NIR) contracts and the topology mapper only:
+The foundation now in `packages/cli/src/commands/wrap/` provides the Normalized Interface Representation (NIR) contracts, the topology mapper, and the AST extraction engine:
 
 - The NIR types record, per source unit, its relative path, format family, exported operation signatures, skipped operations, parse status, and diagnostics.
 - The topology mapper `mirrorPath` maps a unit path to its mirrored adapter path under the same directory, preserving `.ts`, `.js`, `.mjs`, and `.cjs` and refusing stem collisions (`WRAP_COLLISION_STEM`), case-folding collisions (`WRAP_COLLISION_CASE`), and path escapes (`WRAP_PATH_ESCAPE`).
+- The AST extraction engine `scanUnit` parses a unit with the official TypeScript parser (`typescript`) and discovers its exported interfaces: functions, arrow and function expressions, public class methods, named export lists, and CommonJS exports. It preserves `required`, `optional`, `defaulted`, and `variadic` bindings, maps local types to JSON Schema draft-07, maps unresolved imported types to a permissive opaque object schema, unifies compatible overloads, and records dynamic or cross-unit exports with diagnostics.
 
-There is **no `brud wrap` subcommand** yet: parsing, signature extraction, adapter synthesis, the manifest fragment, and generation publication are not implemented. Running `brud wrap` reports an unknown command.
+`typescript` is a runtime dependency of the extraction engine, so `@brud/cli` now installs it.
+
+There is **no `brud wrap` subcommand** yet: adapter synthesis, the manifest fragment, and generation publication are not implemented. Running `brud wrap` reports an unknown command.
 
 ## No Remote or Cloud Operations
 

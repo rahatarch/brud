@@ -32,7 +32,8 @@
     "test": "node --import tsx --test \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "@brud/mcp": "0.0.1"
+    "@brud/mcp": "0.0.1",
+    "typescript": "^5.9.3"
   },
   "peerDependencies": {
     "@brud/daemon": "^0.1.2",

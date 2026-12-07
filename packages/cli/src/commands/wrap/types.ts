@@ -1,16 +1,38 @@
-/** How an operation accepts an argument binding (RFC-0001 §3.2). */
+/** How an operation accepts an argument binding. */
 export type ParameterPresence = 'required' | 'optional' | 'defaulted' | 'variadic';
 
-/** Whether a declared type resolved locally, was opaque, or was not declared (RFC-0001 §3.2). */
+/** Whether a declared type resolved locally, was opaque, or was not declared. */
 export type TypeResolution = 'resolved' | 'opaque' | 'absent';
 
 /**
- * A declared type as written by the host. `text` is the declared type notation;
+ * A declared type as written in the source. `text` is the type notation;
  * `resolution` records whether the frontend could resolve it locally.
  */
 export interface TypeRepresentation {
   readonly text: string;
   readonly resolution: TypeResolution;
+}
+
+/** A JSON Schema draft-07 primitive type name. */
+export type JsonSchemaType = 'string' | 'number' | 'integer' | 'boolean' | 'object' | 'array' | 'null';
+
+/**
+ * A JSON Schema draft-07 fragment holding the keywords this compiler emits.
+ * An imported type that cannot be resolved locally becomes an opaque object
+ * schema with `additionalProperties: true`.
+ */
+export interface JsonSchema {
+  readonly type?: JsonSchemaType | readonly JsonSchemaType[];
+  readonly description?: string;
+  readonly properties?: Readonly<Record<string, JsonSchema>>;
+  readonly required?: readonly string[];
+  readonly additionalProperties?: boolean | JsonSchema;
+  readonly items?: JsonSchema;
+  readonly enum?: readonly (string | number | boolean | null)[];
+  readonly const?: string | number | boolean | null;
+  readonly anyOf?: readonly JsonSchema[];
+  readonly allOf?: readonly JsonSchema[];
+  readonly format?: string;
 }
 
 /** The form of a parameter's default value expression. */
@@ -22,7 +44,7 @@ export interface DefaultValue {
   readonly kind: DefaultValueKind;
 }
 
-/** Documentation that constrains an operation, tagged with its origin (RFC-0001 §6.3). */
+/** Documentation attached to an operation, tagged with where it came from. */
 export interface DocumentationProvenance {
   readonly source: 'host-documentation';
   readonly text: string;
@@ -36,6 +58,7 @@ export interface BindingParameter {
   readonly type: TypeRepresentation;
   readonly defaultValue?: DefaultValue;
   readonly documentation?: DocumentationProvenance;
+  readonly schema?: JsonSchema;
 }
 
 /** Where a symbol is declared in its source unit. */
@@ -52,15 +75,16 @@ export interface OperationSignature {
   readonly returnType: TypeRepresentation;
   readonly location: SourceLocation;
   readonly documentation?: DocumentationProvenance;
+  readonly inputSchema?: JsonSchema;
 }
 
-/** The shape of delegation assigned to an operation (RFC-0001 §3.3). */
+/** The shape of delegation assigned to an operation. */
 export type AdapterProfile = 'D' | 'W' | 'L';
 
 /** Every adapter profile, in classification order. */
 export const ADAPTER_PROFILES = ['D', 'W', 'L'] as const;
 
-/** The native format family of a source unit and its mirrored adapter (RFC-0001 §2.3). */
+/** The native format family of a source unit and its mirrored adapter. */
 export type FormatFamily = 'typescript' | 'javascript' | 'esm' | 'commonjs';
 
 /** Formal compiler diagnostics; the wire value a refusal records. */
@@ -70,15 +94,20 @@ export const WRAP_ERROR_CODES = [
   'WRAP_PATH_ESCAPE',
   'WRAP_UNSUPPORTED_FORMAT',
   'WRAP_UNSUPPORTED_DYNAMIC_EXPORT',
+  'WRAP_CROSS_UNIT_EXPORT',
   'WRAP_INVALID_SYNTAX',
   'WRAP_DUPLICATE_OPERATION',
   'WRAP_OVERLOAD_UNREPRESENTABLE',
+  'WRAP_UNNAMEABLE_OPERATION',
+  'WRAP_EMPTY_CLASS',
+  'WRAP_INTERNAL_SYMBOL',
+  'WRAP_NON_CALLABLE_SYMBOL',
 ] as const;
 
 /** A formal wrap compiler error code. */
 export type WrapErrorCode = (typeof WRAP_ERROR_CODES)[number];
 
-/** A recorded refusal or omission, naming the units it concerns (RFC-0001 §2.5 I6). */
+/** A recorded refusal or omission, naming the paths it concerns. */
 export interface WrapDiagnostic {
   readonly code: WrapErrorCode;
   readonly message: string;
@@ -105,23 +134,23 @@ export interface SkippedOperation {
   readonly detail?: string;
 }
 
-/** Whether a unit's interface was fully discovered (RFC-0001 §3.1, §3.5). */
+/** Whether a unit's interface was fully discovered. */
 export type UnitParseStatus = 'parsed' | 'unparseable';
 
-/** The NIR contract version this module implements (RFC-0001 Appendix B). */
+/** The normalized-interface contract version this compiler implements. */
 export const NIR_VERSION = '1' as const;
 
-/** The NIR contract version type. */
+/** The normalized-interface contract version type. */
 export type NirVersion = typeof NIR_VERSION;
 
-/** Deterministic provenance of one NIR record; never reads a clock (RFC-0001 §2.5 I5). */
+/** Deterministic provenance of one unit record; never reads a clock or ambient state. */
 export interface GenerationMetadata {
   readonly nirVersion: NirVersion;
   readonly frontend: string;
   readonly compilerFingerprint: string;
 }
 
-/** The normalized interface representation of one source unit (RFC-0001 Appendix B). */
+/** The normalized interface representation of one source unit. */
 export interface NormalizedInterfaceRepresentation {
   readonly unitId: string;
   readonly path: string;
@@ -131,4 +160,11 @@ export interface NormalizedInterfaceRepresentation {
   readonly parseStatus: UnitParseStatus;
   readonly diagnostics: readonly WrapDiagnostic[];
   readonly generation: GenerationMetadata;
+}
+
+/** The source text and provenance of one unit handed to the scanner. */
+export interface UnitSource {
+  readonly path: string;
+  readonly text: string;
+  readonly formatFamily: FormatFamily;
 }
