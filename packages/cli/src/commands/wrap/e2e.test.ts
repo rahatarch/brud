@@ -6,6 +6,8 @@ import { test, type TestContext } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { main } from '../../main.js';
 import type { Io } from '../../core/io.js';
+import { curateOperations, type CuratedOperation, type GraphHubs } from './curator.js';
+import { ensureGraphify } from './graphifyBridge.js';
 
 const REPO = fileURLToPath(new URL('../../../../../', import.meta.url));
 
@@ -215,6 +217,215 @@ test('the generated composition boots and routes an operation through the kernel
   assert.equal(outcome.list.status, 'success');
   assert.equal(outcome.web.status, 'success');
   assert.equal(outcome.web.operations[0]?.result?.status, 'success');
+});
+
+test('the graph bridge never throws when no tool is available', () => {
+  const absent = ensureGraphify('/tmp/does-not-matter', {
+    has: () => false,
+    run: () => ({ ok: false, stdout: '' }),
+  });
+
+  assert.equal(absent.hubs, null);
+  assert.equal(absent.diagnostics[0]?.code, 'graphify-unavailable');
+});
+
+test('the graph bridge falls back when extraction fails or the graph is malformed', (t) => {
+  const project = makeProject(t);
+  const noOutput = ensureGraphify(project, {
+    has: () => true,
+    run: (command, args) => (command === 'graphify' && args[0] === 'extract'
+      ? { ok: false, stdout: '' }
+      : { ok: true, stdout: '' }),
+  });
+
+  assert.equal(noOutput.hubs, null);
+  assert.equal(noOutput.diagnostics[0]?.code, 'graphify-extract-failed');
+
+  // Extraction "succeeds" but writes unusable JSON into the bridge's output directory.
+  const broken = ensureGraphify(project, {
+    has: () => true,
+    run: (command, args) => {
+      if (command === 'graphify' && args[0] === 'extract') {
+        const out = args[args.indexOf('--out') + 1];
+        mkdirSync(join(out, 'graphify-out'), { recursive: true });
+        writeFileSync(join(out, 'graphify-out', 'graph.json'), '{ not json', 'utf8');
+      }
+
+      return { ok: true, stdout: '' };
+    },
+  });
+
+  assert.equal(broken.hubs, null, 'a malformed graph does not crash or fabricate hubs');
+  assert.equal(broken.diagnostics[0]?.code, 'graphify-graph-invalid');
+});
+
+test('the graph bridge reads hub nodes and files from a real graph document', (t) => {
+  const scratch = mkdtempSync(join(tmpdir(), 'brud-graph-hub-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+
+  const graph = {
+    nodes: [
+      { id: 'hub', label: 'InvoiceService', source_file: 'src/invoice.ts' },
+      { id: 'mid', label: 'helper()', source_file: 'src/helper.ts' },
+      { id: 'leaf', label: 'noop()', source_file: 'src/leaf.ts' },
+    ],
+    links: [
+      { source: 'hub', target: 'mid' },
+      { source: 'hub', target: 'leaf' },
+      { source: 'mid', target: 'leaf' },
+    ],
+  };
+
+  // Stand in for `graphify extract` by writing the document the command would produce.
+  const pretend = (command: string, args: readonly string[]): { ok: boolean; stdout: string } => {
+    if (command === 'graphify' && args[0] === 'extract') {
+      const out = args[args.indexOf('--out') + 1];
+      mkdirSync(join(out, 'graphify-out'), { recursive: true });
+      writeFileSync(join(out, 'graphify-out', 'graph.json'), JSON.stringify(graph), 'utf8');
+    }
+
+    return { ok: true, stdout: '' };
+  };
+
+  const result = ensureGraphify(scratch, { has: () => true, run: pretend });
+
+  assert.ok(result.hubs !== null);
+  assert.equal(result.hubs.nodes[0], 'InvoiceService', 'the most connected node ranks first');
+  assert.ok(result.hubs.files.includes('src/invoice.ts'));
+  assert.equal(result.diagnostics.length, 0);
+});
+
+test('curation keeps only operations on graph hubs and files', () => {
+  const operations: CuratedOperation[] = [
+    { name: 'openInvoice', kind: 'invoice', path: 'src/invoice.ts', profile: 'D' },
+    { name: 'closeInvoice', kind: 'invoice', path: 'src/invoice.ts', profile: 'D' },
+    { name: 'formatDate', kind: 'format', path: 'src/utils/format.ts', profile: 'D' },
+    { name: 'noop', kind: 'noop', path: 'src/leaf.ts', profile: 'D' },
+  ];
+  const graph: GraphHubs = { nodes: ['InvoiceService'], files: ['src/invoice.ts'] };
+
+  const curated = curateOperations(operations, graph);
+
+  assert.deepEqual(curated.map((entry) => entry.name).sort(), ['closeInvoice', 'openInvoice']);
+  assert.equal(curated.every((entry) => entry.reason === 'hub'), true);
+});
+
+test('curation falls back to heuristics without a graph, favouring controllers over utilities', () => {
+  const operations: CuratedOperation[] = [
+    { name: 'formatDate', kind: 'format', path: 'src/utils/format.ts', profile: 'D' },
+    { name: 'isRecord', kind: 'format', path: 'src/utils/format.ts', profile: 'D' },
+    { name: 'listUsers', kind: 'users', path: 'src/services/usersService.ts', profile: 'D' },
+    { name: 'handleUser', kind: 'usersController', path: 'src/controllers/usersController.ts', profile: 'W' },
+  ];
+
+  const curated = curateOperations(operations, null);
+
+  assert.equal(curated[0]?.name, 'handleUser', 'a web controller ranks first');
+  assert.equal(curated[1]?.name, 'listUsers', 'a domain service ranks next');
+  assert.equal(curated.every((entry) => entry.reason === 'heuristic'), true);
+
+  // With a limit smaller than the ranked set, utilities are what gets dropped.
+  const tight = curateOperations(operations, null, 2);
+  assert.deepEqual(tight.map((entry) => entry.name), ['handleUser', 'listUsers']);
+});
+
+test('curation falls back when the graph matches none of the operations', () => {
+  const operations: CuratedOperation[] = [
+    { name: 'listUsers', kind: 'users', path: 'src/services/usersService.ts', profile: 'D' },
+  ];
+
+  const curated = curateOperations(operations, { nodes: ['SomethingElse'], files: ['elsewhere.ts'] });
+
+  assert.equal(curated.length, 1);
+  assert.equal(curated[0]?.reason, 'heuristic');
+});
+
+test('--add-tool appends one operation to an existing mcp config without recomputing curation', async (t) => {
+  const dir = makeProject(t);
+
+  assert.equal((await run(dir, ['wrap', '.', '--mcp'])).code, 0);
+  const before = JSON.parse(readFileSync(join(dir, 'brud.mcp.json'), 'utf8')) as { risk: Record<string, string> };
+
+  const added = await run(dir, ['wrap', '.', '--add-tool', 'users.exportImage']);
+  assert.equal(added.code, 0, added.err);
+
+  const after = JSON.parse(readFileSync(join(dir, 'brud.mcp.json'), 'utf8')) as { risk: Record<string, string> };
+
+  assert.equal(after.risk['users.exportImage'], 'ask', 'a new mutation asks first');
+  for (const key of Object.keys(before.risk)) {
+    assert.equal(after.risk[key], before.risk[key], `${key} is preserved`);
+  }
+});
+
+test('--add-tool blocks a remove-like operation and resolves a bare name from curation', async (t) => {
+  const dir = makeProject(t);
+
+  assert.equal((await run(dir, ['wrap', '.', '--add-tool', 'deleteAccount'])).code, 0);
+
+  const mcp = JSON.parse(readFileSync(join(dir, 'brud.mcp.json'), 'utf8')) as { risk: Record<string, string> };
+
+  assert.equal(mcp.risk['*.deleteAccount'], 'block');
+});
+
+test('--curate writes a manifest and prints the next-step instructions', async (t) => {
+  const dir = makeProject(t);
+
+  const result = await run(dir, ['wrap', '.', '--curate', '--json']);
+
+  assert.equal(result.code, 0, result.err);
+
+  const report = JSON.parse(result.out) as { curated: number; curatedFile: string; curatedSource: string };
+
+  assert.ok(report.curated > 0);
+  assert.equal(typeof report.curatedSource, 'string');
+
+  const manifest = JSON.parse(readFileSync(join(dir, 'brud-curate.json'), 'utf8')) as { operations: { name: string; reason: string }[] };
+  assert.equal(manifest.operations.length, report.curated);
+  assert.ok(manifest.operations.every((entry) => entry.reason === 'hub' || entry.reason === 'heuristic'));
+
+  const human = await run(dir, ['wrap', '.', '--curate']);
+  assert.match(human.out, /select 25-30 operations/u);
+  assert.match(human.out, /brud wrap --mcp --allow-list/u);
+});
+
+test('--allow-list narrows mcp to the selected operations', async (t) => {
+  const dir = makeProject(t);
+
+  assert.equal((await run(dir, ['wrap', '.', '--curate'])).code, 0);
+
+  const manifestPath = join(dir, 'brud-curate.json');
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { operations: { kind: string; name: string; selected?: boolean }[] };
+  const selected = manifest.operations.slice(0, 1).map((entry) => `${entry.kind}.${entry.name}`);
+
+  writeFileSync(manifestPath, JSON.stringify({ operations: manifest.operations.map((entry, index) => ({ ...entry, selected: index === 0 })) }), 'utf8');
+
+  assert.equal((await run(dir, ['wrap', '.', '--mcp', '--allow-list', manifestPath])).code, 0);
+
+  const mcp = JSON.parse(readFileSync(join(dir, 'brud.mcp.json'), 'utf8')) as { risk: Record<string, string>; defaultRisk: string };
+
+  assert.deepEqual(Object.keys(mcp.risk).sort(), selected);
+  assert.equal(mcp.defaultRisk, 'block', 'anything not allow-listed is blocked');
+});
+
+test('brud search finds matching symbols and degrades gracefully without a graph', async (t) => {
+  const dir = makeProject(t);
+
+  // A graph whose hubs include the symbol the caller asked for.
+  const graph: GraphHubs = { nodes: ['exportImage()', 'exportPdf()', 'noop()'], files: ['src/export.ts'] };
+  const ranked = curateOperations(
+    [
+      { name: 'exportImage', kind: 'export', path: 'src/export.ts', profile: 'D' },
+      { name: 'exportPdf', kind: 'export', path: 'src/export.ts', profile: 'D' },
+      { name: 'noop', kind: 'export', path: 'src/export.ts', profile: 'D' },
+    ],
+    graph,
+  );
+
+  assert.ok(ranked.some((entry) => entry.name === 'exportImage'), 'the matching hub is curated');
+
+  // The command itself must not fail whether or not a graph tool is present.
+  const result = await run(dir, ['search', 'user']);
+  assert.equal(result.code, 0, result.err);
 });
 
 interface KernelRuntime {

@@ -297,7 +297,7 @@ brud pack ./guest-demo --out ./dist --verify
 
 ---
 
-### `brud wrap <target-path> [--out dir] [--config path] [--mcp] [--force] [--dry-run]`
+### `brud wrap <target-path> [--out dir] [--config path] [--mcp] [--force] [--dry-run] [--curate] [--add-tool op] [--allow-list file]`
 
 Generate mirrored BrudOS participants and a composition from an existing TypeScript/JavaScript tree. The host source is only read; generated files go under `--out`.
 
@@ -310,6 +310,9 @@ Generate mirrored BrudOS participants and a composition from an existing TypeScr
 | `--mcp` | boolean | Also write `brud.mcp.json` with safe risk defaults (`allow` read-like, `ask` mutations and web controllers, `block` delete/remove) |
 | `--force` | boolean | Ignore the cache and recompile every unit |
 | `--dry-run` | boolean | Report what would be written; change nothing on disk |
+| `--curate` | boolean | Write `brud-curate.json`, a 50–100 entry shortlist of the codebase’s hub operations, and print the agent next steps |
+| `--allow-list <file>` | value | With `--mcp`, write only the operations selected in a curation manifest (or a JSON array of `kind.operation` keys); everything else is blocked |
+| `--add-tool <op>` | value | Append one operation to the existing `brud.mcp.json` with its safe risk level, without recompiling |
 
 **Positional**:
 
@@ -318,6 +321,8 @@ Generate mirrored BrudOS participants and a composition from an existing TypeScr
 | `target-path` | no | Source directory to wrap (default: cwd) |
 
 **Behavior**: recursively discovers `.ts`, `.js`, `.mjs`, and `.cjs` source units, skipping tests, specs, declaration files, and `node_modules`; classifies each operation as direct, web, or lifecycle; reuses an incremental cache under `.brud/wrap-cache/`; and writes a fresh generation to a staging directory before swapping it into place. The summary lists units scanned, cache hits vs compiled, profile counts, and elapsed milliseconds.
+
+**Curation**: `--curate` narrows thousands of operations to the architectural hubs. When a structural graph of the project can be built it selects the most connected operations; when it cannot, it falls back to heuristic ranking (web controllers and services before utilities). The graph tooling is optional and silent — curation never fails because of it.
 
 **Exit codes**: `0` on success, `1` when the run fails (for example an unreadable target), `2` for a bad command line.
 
@@ -329,6 +334,26 @@ brud wrap ./src --mcp
 brud wrap ./src --out generated --config ./config/brud.config.json
 brud wrap ./src --dry-run
 brud wrap ./src --force
+brud wrap ./src --curate
+brud wrap --mcp --allow-list brud-curate.json
+brud wrap --add-tool exportImage
+```
+
+---
+
+### `brud search <query> [--target dir]`
+
+Find operation names that match a capability, using the project's code graph. It is a lookup helper for agents: it writes nothing and reports clearly when no graph is available.
+
+| Flag | Type | Description |
+|---|---|---|
+| `--target <dir>` | value | Directory to search the code graph for (default: cwd) |
+
+**Examples**:
+
+```bash
+brud search "Image Export"
+brud search invoice --target ./src
 ```
 
 ---

@@ -16,6 +16,7 @@ import { RUN_FLAGS, runRun } from './commands/run/index.js';
 import { MCP_FLAGS, runMcp } from './commands/mcp/index.js';
 import { CONNECT_FLAGS, runConnect } from './commands/connect/index.js';
 import { WRAP_FLAGS, runWrap } from './commands/wrap/index.js';
+import { SEARCH_FLAGS, runSearch } from './commands/wrap/search.js';
 
 interface Command {
   readonly summary: string;
@@ -34,7 +35,8 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   inspect: { summary: 'List participants, kinds, exposures, requirements and who can resolve each', usage: 'brud inspect [config] [--cap c]', flags: INSPECT_FLAGS, run: (io, style, args) => runInspect(io, style, args, 'all') },
   add: { summary: 'Add a Brud participant package (inspected before it is installed)', usage: 'brud add <name[@version] | ./file.tgz | ./folder> [--dry-run] [--write] [--allow-scripts] [--config path]', flags: ADD_FLAGS, run: runAdd },
   pack: { summary: 'Build a caged participant package (experimental)', usage: 'brud pack [dir] [--out dir] [--verify]', flags: PACK_FLAGS, run: runPack },
-  wrap: { summary: 'Generate BrudOS participants and a composition from an existing codebase', usage: 'brud wrap <target-path> [--out dir] [--config path] [--mcp] [--force] [--dry-run]', flags: WRAP_FLAGS, run: runWrap },
+  wrap: { summary: 'Generate BrudOS participants and a composition from an existing codebase', usage: 'brud wrap <target-path> [--out dir] [--config path] [--mcp] [--force] [--dry-run] [--curate] [--add-tool op] [--allow-list file]', flags: WRAP_FLAGS, run: runWrap },
+  search: { summary: 'Find operation names that match a capability you want to expose', usage: 'brud search <query> [--target dir]', flags: SEARCH_FLAGS, run: runSearch },
   seal: { summary: 'Generate the build seal for a composition (a builder runs it once per release)', usage: 'brud seal [config] [--out file]', flags: SEAL_FLAGS, run: runSeal },
   mcp: { summary: 'Start the @brud/mcp stdio bridge for AI clients', usage: 'brud mcp [--config path] [--home dir] [--client name]', flags: MCP_FLAGS, run: runMcp },
   connect: { summary: 'Configure Claude, Claude Code, Cursor, Windsurf, Antigravity, Kilo Code, Hermes Agent, Zed, DeepSeek Harness, or Cline for BrudOS MCP', usage: 'brud connect <claude|claude-code|cursor|windsurf|antigravity|kilo|hermes|zed|dsh|cline> [--global] [--force] [--home dir] [--url http://127.0.0.1:port/mcp] [--token-file path] [--name server]', flags: CONNECT_FLAGS, run: runConnect },

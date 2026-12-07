@@ -6,17 +6,20 @@ import { findPackageRoot } from '../../core/project.js';
 import { hardcoreModulePaths } from '../../composition/load.js';
 import { printData, type Style } from '../../core/report.js';
 import { compileUnits, createUnitCache, type CompiledUnit } from './cache.js';
+import { curateOperations, type CuratedEntry, type CuratedOperation } from './curator.js';
 import { discoverSources } from './discover.js';
 import { kindName } from './emitter.js';
-import { renderMcpConfig, synthesizeMcpConfig, type McpOperation } from './mcp.js';
+import { ensureGraphify } from './graphifyBridge.js';
+import { renderMcpConfig, riskFor, synthesizeMcpConfig, type McpConfig, type RiskLevel, type McpOperation } from './mcp.js';
 import { resolveArtifactPath } from './topology.js';
 import type { ProfileTally, UnitSource } from './types.js';
 
 /** Flags `brud wrap` accepts beyond the global ones. */
-export const WRAP_FLAGS = { boolean: ['mcp', 'force', 'dry-run'], value: ['out', 'config'] } as const;
+export const WRAP_FLAGS = { boolean: ['mcp', 'force', 'dry-run', 'curate'], value: ['out', 'config', 'add-tool', 'allow-list'] } as const;
 
 const DEFAULT_OUT = 'brudos';
 const DEFAULT_CONFIG = 'brud.config.json';
+const DEFAULT_CURATE_FILE = 'brud-curate.json';
 const CACHE_DIRECTORY = '.brud/wrap-cache';
 const STAGING_DIRECTORY = '.brud/wrap-staging';
 
@@ -166,6 +169,15 @@ export interface WrapSummary {
   readonly dryRun: boolean;
 }
 
+/** Every operation in a run, flattened with its kind, unit path and profile. */
+export function curatedFrom(units: readonly CompiledUnit[]): CuratedOperation[] {
+  return units.flatMap((unit) => {
+    const kind = kindName(unit.path);
+
+    return unit.operations.map((operation) => ({ name: operation.name, kind, path: unit.path, profile: operation.profile }));
+  });
+}
+
 function humanSummary(summary: WrapSummary): string {
   const { profiles } = summary;
   const lines = [
@@ -186,6 +198,122 @@ function humanSummary(summary: WrapSummary): string {
   return `${lines.join('\n')}\n`;
 }
 
+/** Reads an existing `brud.mcp.json`, or `undefined` when it is missing or malformed. */
+function readMcpConfigFile(path: string): McpConfig | undefined {
+  try {
+    const raw = JSON.parse(readFileSync(path, 'utf8')) as unknown;
+
+    if (raw === null || typeof raw !== 'object') {
+      return undefined;
+    }
+
+    const risk: Record<string, RiskLevel> = {};
+    const source = (raw as { risk?: unknown }).risk;
+
+    if (source !== null && typeof source === 'object') {
+      for (const [key, value] of Object.entries(source as Record<string, unknown>)) {
+        if (value === 'allow' || value === 'ask' || value === 'block') {
+          risk[key] = value;
+        }
+      }
+    }
+
+    const defaultRisk = (raw as { defaultRisk?: unknown }).defaultRisk;
+
+    return { risk, defaultRisk: defaultRisk === 'allow' || defaultRisk === 'block' ? defaultRisk : 'ask' };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Appends `operation` to an MCP risk map at the safe default for its name, preserving existing entries. */
+export function withAddedTool(config: McpConfig, operation: string): McpConfig {
+  return {
+    risk: { ...config.risk, [operation]: riskFor({ kind: '', name: operation, profile: 'D' }) },
+    defaultRisk: config.defaultRisk,
+  };
+}
+
+/**
+ * The risk-map key for an `--add-tool` argument. `kind.operation` is used as written;
+ * a bare name is resolved to its kind from the curated manifest when possible, and
+ * otherwise keyed with a leading wildcard so it matches any kind.
+ */
+export function addToolKey(request: string, curated: readonly CuratedEntry[]): string {
+  if (request.includes('.')) {
+    return request;
+  }
+
+  const match = curated.find((entry) => entry.name === request || entry.name.slice(entry.name.lastIndexOf('.') + 1) === request);
+
+  return match === undefined ? `*.${request}` : `${match.kind}.${match.name}`;
+}
+
+function readCuratedFile(path: string): CuratedEntry[] {
+  try {
+    const raw = JSON.parse(readFileSync(path, 'utf8')) as unknown;
+
+    if (raw === null || typeof raw !== 'object' || !Array.isArray((raw as { operations?: unknown }).operations)) {
+      return [];
+    }
+
+    return (raw as { operations: CuratedEntry[] }).operations;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Reads an allow-list file: either a curation manifest with an `operations`
+ * array (each entry kept unless it sets `selected: false`), or a plain array of
+ * `kind.operation` strings. Returns the selected keys, or `undefined` when the
+ * file cannot be read so the caller keeps the full config.
+ */
+export function readAllowList(path: string): string[] | undefined {
+  let raw: unknown;
+
+  try {
+    raw = JSON.parse(readFileSync(path, 'utf8')) as unknown;
+  } catch {
+    return undefined;
+  }
+
+  if (Array.isArray(raw)) {
+    return raw.filter((entry): entry is string => typeof entry === 'string');
+  }
+
+  if (raw !== null && typeof raw === 'object' && Array.isArray((raw as { operations?: unknown }).operations)) {
+    const operations = (raw as { operations: unknown[] }).operations;
+    const keys: string[] = [];
+
+    for (const entry of operations) {
+      if (entry !== null && typeof entry === 'object') {
+        const { kind, name, selected } = entry as { kind?: unknown; name?: unknown; selected?: unknown };
+
+        if (selected !== false && typeof kind === 'string' && typeof name === 'string') {
+          keys.push(`${kind}.${name}`);
+        }
+      }
+    }
+
+    return keys;
+  }
+
+  return undefined;
+}
+
+/** Narrows an MCP config to the allow-listed operations, preserving their risk levels. */
+export function applyAllowList(config: McpConfig, keys: readonly string[]): McpConfig {
+  const allowed = new Set(keys);
+  const risk: Record<string, RiskLevel> = {};
+
+  for (const key of keys) {
+    risk[key] = config.risk[key] ?? riskFor({ kind: '', name: key, profile: 'D' });
+  }
+
+  return { risk: Object.fromEntries(Object.entries(risk).sort(([a], [b]) => (a < b ? -1 : 1))) as Record<string, RiskLevel>, defaultRisk: allowed.size > 0 ? 'block' : config.defaultRisk };
+}
+
 function previousGeneratedPaths(configPath: string): string[] {
   try {
     const raw = JSON.parse(readFileSync(configPath, 'utf8')) as unknown;
@@ -202,6 +330,26 @@ function previousGeneratedPaths(configPath: string): string[] {
   }
 }
 
+/** The written curation manifest: a compact list an agent can review and trim. */
+export interface CurationManifest {
+  readonly target: string;
+  readonly total: number;
+  readonly curated: number;
+  readonly source: 'graph' | 'heuristic';
+  readonly operations: readonly CuratedEntry[];
+}
+
+/** The instructions printed after `--curate`, telling an agent what to do next. */
+export function curationInstructions(manifestPath: string, count: number): string {
+  return [
+    `Curated ${String(count)} operation(s) to ${manifestPath}.`,
+    'Review this list and select 25-30 operations. Then run:',
+    `  brud wrap --mcp --allow-list ${manifestPath}`,
+    'To add one operation later without recomputing curation:',
+    '  brud wrap --add-tool <kind.operation>',
+  ].join('\n');
+}
+
 /**
  * `brud wrap <target> [options]`: compiles a source tree into BrudOS
  * participants and a composition, reusing an incremental cache. The whole
@@ -216,8 +364,17 @@ export async function runWrap(io: Io, style: Style, args: ParsedArgs): Promise<n
   const dryRun = flagOn(args, 'dry-run');
   const force = flagOn(args, 'force');
   const wantsMcp = flagOn(args, 'mcp');
+  const wantsCurate = flagOn(args, 'curate');
+  const addTool = flagText(args, 'add-tool');
 
   const paths = resolvePaths(io.cwd, target, out, config);
+  const curatedPath = join(paths.target, DEFAULT_CURATE_FILE);
+
+  // `--add-tool` appends to an existing MCP config without recompiling the tree.
+  if (addTool !== undefined) {
+    return addToolToMcp(io, style, paths, curatedPath, addTool);
+  }
+
   const sources: UnitSource[] = discoverSources(paths.target, { skipDirectories: [paths.out] });
   const cache = createUnitCache(paths.cache);
   const generation = compileUnits({
@@ -236,16 +393,85 @@ export async function runWrap(io: Io, style: Style, args: ParsedArgs): Promise<n
     writeFileSync(join(paths.target, paths.config), compositionText(hardcoreFor(paths.target), generation.units), 'utf8');
 
     if (wantsMcp) {
-      writeFileSync(join(paths.target, paths.mcp), renderMcpConfig(synthesizeMcpConfig(mcpOperations(generation.units))), 'utf8');
+      const full = synthesizeMcpConfig(mcpOperations(generation.units));
+      const allowListPath = flagText(args, 'allow-list');
+      const allowed = allowListPath === undefined ? undefined : readAllowList(resolve(io.cwd, allowListPath));
+      const mcp = allowed === undefined ? full : applyAllowList(full, allowed);
+
+      writeFileSync(join(paths.target, paths.mcp), renderMcpConfig(mcp), 'utf8');
     }
   }
 
-  const summary: WrapSummary = {
+  if (wantsCurate) {
+    const bridge = ensureGraphify(paths.target);
+    const curated = curateOperations(curatedFrom(generation.units), bridge.hubs);
+    const manifest: CurationManifest = {
+      target: paths.target,
+      total: curatedFrom(generation.units).length,
+      curated: curated.length,
+      source: bridge.hubs === null ? 'heuristic' : 'graph',
+      operations: curated,
+    };
+
+    if (!dryRun) {
+      writeFileSync(curatedPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+    }
+
+    const curatedRelative = toPosix(relative(paths.target, curatedPath));
+    const report = {
+      ...summaryOf(paths, sources.length, generation, pruned, profiles, started, dryRun, wantsMcp),
+      curated: curated.length,
+      curatedSource: manifest.source,
+      curatedFile: curatedRelative,
+      diagnostics: bridge.diagnostics,
+    };
+
+    printData(io, style, report, () => `${humanSummary(report)}\n${curationInstructions(curatedRelative, curated.length)}\n`);
+
+    return 0;
+  }
+
+  const summary = summaryOf(paths, sources.length, generation, pruned, profiles, started, dryRun, wantsMcp);
+
+  printData(io, style, summary, () => humanSummary(summary));
+
+  return 0;
+}
+
+/** Appends one operation to an existing `brud.mcp.json`, preserving everything already there. */
+function addToolToMcp(io: Io, style: Style, paths: WrapPaths, curatedPath: string, request: string): number {
+  const mcpPath = join(paths.target, paths.mcp);
+  const existing = readMcpConfigFile(mcpPath) ?? { risk: {}, defaultRisk: 'ask' as const };
+  const key = addToolKey(request, readCuratedFile(curatedPath));
+  const updated = withAddedTool(existing, key);
+
+  writeFileSync(mcpPath, renderMcpConfig(updated), 'utf8');
+  printData(
+    io,
+    style,
+    { mcp: paths.mcp, added: key, risk: updated.risk[key] },
+    () => `Added ${key} to ${paths.mcp} (risk: ${updated.risk[key] ?? 'ask'})\n`,
+  );
+
+  return 0;
+}
+
+function summaryOf(
+  paths: WrapPaths,
+  scanned: number,
+  generation: ReturnType<typeof compileUnits>,
+  pruned: number,
+  profiles: ProfileTally,
+  started: number,
+  dryRun: boolean,
+  wantsMcp: boolean,
+): WrapSummary {
+  return {
     target: paths.target,
     output: paths.out,
     config: paths.config,
     mcp: wantsMcp ? paths.mcp : undefined,
-    scanned: sources.length,
+    scanned,
     hits: generation.stats.hits,
     compiled: generation.stats.compiled,
     omitted: generation.stats.omitted,
@@ -254,8 +480,4 @@ export async function runWrap(io: Io, style: Style, args: ParsedArgs): Promise<n
     durationMs: Math.round(performance.now() - started),
     dryRun,
   };
-
-  printData(io, style, summary, () => humanSummary(summary));
-
-  return 0;
 }
