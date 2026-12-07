@@ -1,7 +1,7 @@
 import { isAbsolute, relative, resolve } from 'node:path';
 import { WrapCompileError, type FormatFamily, type WrapDiagnostic } from './types.js';
 
-/** Per-family adapter suffix; epsilon in RFC-0001 §2.2. Total and injective over the recognized families. */
+/** The adapter suffix for each recognized format family; one suffix per family. */
 const ADAPTER_SUFFIX: Readonly<Record<string, { readonly family: FormatFamily; readonly suffix: string }>> = {
   '.ts': { family: 'typescript', suffix: '.participant.ts' },
   '.js': { family: 'javascript', suffix: '.participant.js' },
@@ -37,7 +37,7 @@ function escape(paths: readonly string[], message: string): WrapCompileError {
   return new WrapCompileError('WRAP_PATH_ESCAPE', message, paths);
 }
 
-/** Normalizes a unit path to the RFC's `/`-separated relative form, refusing any escape. */
+/** Normalizes a unit path to a `/`-separated relative form, refusing any escape. */
 function normalizeUnitPath(input: string): string {
   if (input.trim() === '') {
     throw escape([input], 'unit path is empty');
@@ -99,7 +99,7 @@ function joinPath(directory: string, file: string): string {
   return directory === '' ? file : `${directory}/${file}`;
 }
 
-/** Mirrors one normalized unit path to its adapter path (RFC-0001 §2.2, `mu`). */
+/** Mirrors one normalized unit path to its adapter path in the same directory. */
 function mirrorNormalized(normalized: string): MirroredUnit {
   const parsed = parseUnitPath(normalized);
   const adapter = adapterFor(parsed.extension);
