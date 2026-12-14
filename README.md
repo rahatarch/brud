@@ -1,237 +1,252 @@
-<div align="center">
-
-<h1>
+ <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/brudos-lockup-white.svg" />
     <source media="(prefers-color-scheme: light)" srcset="assets/brand/brudos-lockup.svg" />
     <img src="assets/brand/brudos-lockup.svg" height="56" alt="BrudOS" />
   </picture>
-</h1>
-
-### Turn your app into an AI agent in 5 minutes.
-
-**Connect Claude, Cursor, or any AI to your existing app features—with zero rewrites and built-in rules that keep your app under your control.**
-
-[![GitHub release](https://img.shields.io/github/v/release/rahatarch/brud?style=flat-square&label=release)](https://github.com/rahatarch/brud/releases)
-[![npm version](https://img.shields.io/npm/v/@brud/kernel?style=flat-square&logo=npm&label=%40brud%2Fkernel)](https://www.npmjs.com/package/@brud/kernel)
-[![crates.io](https://img.shields.io/crates/v/brud-sdk?style=flat-square&logo=rust&label=brud-sdk)](https://crates.io/crates/brud-sdk)
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-f4c430?style=flat-square)](LICENSE)
-[![Node.js](https://img.shields.io/badge/node-%3E%3D22-brightgreen?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
-[![Supported platforms: Linux, macOS, and Windows](https://img.shields.io/badge/Linux%20%7C%20macOS%20%7C%20Windows-4493F8?style=flat-square)](#packages)
-[![Status: beta](https://img.shields.io/badge/status-beta-orange?style=flat-square)](https://github.com/rahatarch/brud/releases)
-
-[Quick start](#quick-start) · [How it works](#your-app-already-knows-how-to-do-things-let-ai-do-them) · [Why BrudOS](#why-brudos) · [See it in action](#see-it-in-action) · [Ready-made features](#ready-made-features) · [Where it's going](#where-brudos-is-going) · [Discord](#builders-discord) · [FAQ](#faq) · [Docs](#documentation)
-
-<code>npm install -g @brud/cli</code> · <code>npm install @brud/kernel @brud/sdk @brud/mcp</code>
-
 </div>
+
+# BrudOS
+
+**An embeddable runtime for building agent-native software.**
+
+BrudOS gives applications a kernel for composing independent software components called **participants**. Embed it in your Node.js application or run it as a local daemon, then build agent systems from reusable participants instead of implementing every capability from scratch.
+
+Think of BrudOS as a runtime in the spirit of Node.js, with an ecosystem in the spirit of npm: **BrudOS provides the foundation; participants provide the capabilities.**
+
+Build an agent engine in hours, not weeks or months.
+
+[Documentation](docs-next/) · [Getting Started](docs-next/) · [Contributing](CONTRIBUTING.md)
 
 ---
 
-## Your app already knows how to do things. Let AI do them.
+## Why BrudOS?
 
-You already wrote the functions that power your app—creating an invoice, updating a record, searching customers, exporting a report.
+Building an AI agent is not just about connecting a model to a collection of tools. You also need an execution environment, reusable capabilities, clear ownership, and rules governing how components interact.
 
-Connecting an AI directly to those functions is risky: one bad prompt can delete records, leak secrets, or run an action you never approved. Building your own permission rules, argument checks, confirmation prompts, and audit log takes weeks.
+Without a shared foundation, every agent project ends up rebuilding much of the same infrastructure.
 
-**BrudOS gives you that control layer out of the box.** Your existing code stays as it is. You decide what the AI can run freely, what requires your confirmation in chat, and what is strictly blocked.
+BrudOS approaches this as a software composition problem.
 
-```text
-  You: "Create a ৳5,000 invoice for Rahim"
-            │
-            ▼
-  Claude / Cursor / Any AI ── calls your BrudOS MCP tool
-            │
-            ▼
-  BrudOS ── checks brud.mcp.json rules on every request
-            ├── allow ──▶ runs YOUR read/safe function immediately
-            ├── ask   ──▶ pauses and asks you to confirm in chat
-            │              └── approved ──▶ runs YOUR function & logs it
-            └── block ──▶ refused, hidden from AI, and logged
+Instead of building one large agent application, you compose independent participants into a system. Each participant has an identity, owns its APIs, and defines who may call them. The BrudOS kernel coordinates those interactions and enforces the rules.
+
+This gives developers a common foundation for building applications that are designed to work with AI agents.
+
+## What can you build?
+
+BrudOS is infrastructure, not a single finished agent. You decide what to compose on top of it.
+
+### Coding-agent engines
+
+Compose participants such as:
+
+- **FileSystem** — file and directory operations.
+- **TerminalService** — command execution and terminal interaction.
+- **CodeIndexer** — codebase indexing and discovery.
+- **Workspace** — project context and workspace configuration.
+- **History** — operation history and recovery workflows.
+
+Together, these capabilities can form the foundation of a coding-agent engine. Instead of implementing every service yourself, you can assemble an agent runtime from reusable building blocks.
+
+### AI-native applications
+
+Expose application capabilities through participants and compose them into systems that AI agents can interact with.
+
+### Extensible software
+
+Build applications from independent services, tools, and extensions without making every component depend directly on another component's implementation.
+
+> **These are only examples, not limitations.** BrudOS is designed to let developers build beyond the use cases mentioned here. The architecture is intentionally general-purpose: what you build depends on the participants you create and compose.
+
+## Core architecture
+
+BrudOS is organized around three ideas:
+
+| Layer | Responsibility |
+|---|---|
+| **BrudOS Kernel** | Boots participants, assigns identities, routes calls, and enforces interaction rules. |
+| **Participants** | Independent components that provide APIs, own operation kinds, emit events, and interact through declared interfaces. |
+| **Applications** | Compositions of participants that implement a complete application or agent system. |
+
+### The kernel
+
+The kernel is deliberately small in responsibility.
+
+It does not provide application capabilities such as file access, networking, or command execution itself. Instead, it coordinates participants and enforces the rules governing their interactions.
+
+### Participants
+
+A participant is an independent unit of software in a BrudOS composition.
+
+A participant can:
+
+- Expose APIs for other participants to use.
+- Own operation kinds that define its supported operations.
+- Emit events.
+- Intercept calls where the applicable rules permit it.
+- Call other participants through declared APIs.
+
+Participants do not need to share implementation internals. They interact through interfaces managed by the kernel.
+
+### Composition
+
+A BrudOS application is assembled from a composition that declares the participants it needs.
+
+The kernel boots that composition, establishes participant identities, validates the configuration, and routes interactions while enforcing the applicable rules.
+
+## The participant ecosystem
+
+The relationship is intentionally familiar to Node.js developers:
+
+- Node.js provides the runtime.
+- npm provides a package ecosystem.
+- BrudOS provides the kernel and composition model.
+- Participants provide reusable application and agent capabilities.
+
+A participant can be developed independently and reused in different compositions. This means capabilities do not have to be tied to one particular agent or application.
+
+The long-term direction is an ecosystem where developers can assemble agent systems from existing building blocks, then focus their own engineering effort on the parts that make their application different.
+
+## Running BrudOS
+
+BrudOS supports two integration modes.
+
+### 1. Embedded kernel
+
+Embed BrudOS directly inside your Node.js application.
+
+Your application boots the kernel and uses it within its own process. This is useful when the application itself owns the runtime and its composition.
+
+Install:
+
+```bash
+npm install @brud/kernel @brud/sdk
 ```
 
-1. **Keep your code.** Wrap your existing functions without rewriting your app.
-2. **Set simple rules.** Mark each action `allow`, `ask`, or `block` in `brud.mcp.json`.
-3. **Connect any AI client.** Works with Claude Desktop, Claude Code, Cursor, Windsurf, or any MCP-compatible client—plus any model via API key.
+Requires Node.js 22 or newer.
 
-## Why BrudOS
+Start with the [Getting Started documentation](docs-next/).
 
-- **Zero rewrites.** Reuse your existing functions as they are.
-- **Allow, Ask, or Block.** Read operations run smoothly, mutations ask for your approval in chat, and dangerous actions stay hidden and blocked.
-- **Works with any AI.** Use Claude, Cursor, Windsurf, or bring your own model via API key.
-- **Built-in guardrails.** Rejects malformed inputs, blocks prompt-injection tokens, and redacts secrets from logs automatically.
-- **WebAssembly sandboxes.** Third-party plugins run in isolated WebAssembly sandboxes with no access to your files, network, or environment unless you explicitly grant it.
-- **Local-first.** Runs on your machine—no cloud proxy and no telemetry sent anywhere.
+### 2. Standalone daemon
 
-## Quick start
+Run BrudOS as a local background process.
 
-You don't have to wire everything by hand. Paste one prompt into your AI coding assistant (Claude Code, Cursor, or Windsurf) and replace the part in brackets.
+The daemon hosts kernels and allows other programs—such as editors, AI agents, and scripts—to connect through an authenticated local connection.
 
-### Option A: Add AI to an app you already have
-
-```text
-Download and extract https://github.com/rahatarch/brud/releases/download/docs-latest/brud-docs.zip
-into a temporary folder. Read docs-next/10-mcp/for-agents.md and follow its guide.
-Install @brud/kernel, @brud/sdk, and @brud/mcp in the project, and install @brud/cli globally (`npm install -g @brud/cli`) if `brud` is not already available machine-wide.
-Make [my feature, e.g. "creating ৳5,000 invoices and managing orders"] usable by an AI through BrudOS.
-Reuse my existing code—do not copy or rewrite it.
-Configure brud.mcp.json with safe risk rules (reads: allow, mutations: ask, deletes: block).
-Connect my client with `brud connect claude` (or `cursor`, `windsurf`, `claude-code`, `antigravity`, `kilo`, `hermes`, `zed`, `dsh`, `cline`; use `npx @brud/cli connect <client>` as a zero-install fallback).
-Then tell me in plain, everyday words:
-1. What the AI can now do freely.
-2. What will ask for my confirmation in chat.
-3. What is strictly blocked.
-4. The exact prompt I should send to Claude right now to test it live!
-```
-
-### Option B: Build a new AI-powered app
-
-```text
-Download and extract https://github.com/rahatarch/brud/releases/download/docs-latest/brud-docs.zip
-into a temporary folder. Read AI-AGENT-GUIDE.md and docs-next/10-mcp/for-agents.md and follow their guides.
-Create a new Node.js 22+ project with @brud/kernel, @brud/sdk, and @brud/mcp (and install @brud/cli globally with `npm install -g @brud/cli` if `brud` is not already available machine-wide) and build
-[my idea, e.g. "a local invoice manager where Claude can list customers, create ৳5,000 invoices with my approval, and never delete records"].
-Configure brud.mcp.json with safe risk rules (reads: allow, mutations: ask, deletes: block)
-and connect Claude or Cursor via `brud connect claude` (or `cursor`, `windsurf`, `claude-code`, `antigravity`, `kilo`, `hermes`, `zed`, `dsh`, `cline`; use `npx @brud/cli connect <client>` as a zero-install fallback).
-Show a live activity feed of every action the AI tried, marked allowed, pending, or blocked.
-Test it end to end, start the app, and give me the exact prompt to try it live.
-```
-
-Prefer to follow a tutorial by hand? Start with the [step-by-step guides](docs-next/02-getting-started/README.md).
-
-## See it in action
-
-- **[Cresco](docs/built-with-brudos.md#cresco)** — A full finance and project app (accounts, invoices, projects, savings, BDT & USD). Built as a normal web app first, then connected to AI via BrudOS within strict owner-set rules. Built by [Rahat Hasan](https://github.com/rahatarch) · [Try the live demo →](https://cresco.akkharlabs.com/) · [Full story →](docs/built-with-brudos.md)
-- **[Finance](docs/community-builds.md#finance)** — A local personal finance app with a browser UI, Claude access, and Telegram recaps. Built by [@twaseenmustafa](https://github.com/twaseenmustafa) · [Code →](https://github.com/twaseenmustafa/Finance) · [Full story →](docs/community-builds.md)
-
-[More apps built with BrudOS →](docs/built-with-brudos.md) · [More community builds →](docs/community-builds.md)
-
-## Ready-made features
-
-Drop-in packages you can install instead of building from scratch.
-
-| Package | What it does | Docs |
-|:--|:--|:--|
-| [`@brud/mcp`](packages/mcp/README.md) | Connects your app to Claude, Cursor, and Windsurf with `allow`/`ask`/`block` rules and in-chat approvals | [`@brud/mcp` docs](packages/mcp/docs/README.md) |
-| [`@brud/db`](packages/participants/db/README.md) | Isolated persistent storage and AES-256-GCM encrypted secrets (Memory, File, or SQLite) | [`@brud/db` docs](packages/participants/db/docs/README.md) |
-| [`@brud/workspace`](packages/participants/workspace/README.md) | Zero-dependency workspace root and path boundary authority | [`@brud/workspace` docs](packages/participants/workspace/docs/README.md) |
-
-After installing one, paste this into your AI coding assistant:
-
-```text
-Read the docs inside node_modules/@brud/ for the package I just installed,
-connect it to my app, and test that it works end to end.
-```
-
-## Builders Discord
-
-A small, active Discord (~50 builders) for people building apps, plugins, or contributing to BrudOS. Working builds shared in `#showcase` get featured in [Community builds](docs/community-builds.md).
-
-To join, message [**`rahatarch`**](https://discord.com/users/1198275131152285698) on Discord (or [open an issue](https://github.com/rahatarch/brud/issues)) with a short note on what you're building.
-
-## For developers
-
-### Run BrudOS in the background
-
-Run the daemon when you want editors, AI tools, and background scripts to talk to your app over an encrypted local connection with separate human and AI permission tiers:
+Install:
 
 ```bash
 npm install @brud/daemon
+```
+
+Run:
+
+```bash
 npx brud-daemon --home ~/.brud --foreground
 ```
 
-Setup: [Run the background service](docs-next/05-daemon/run-the-daemon.md) · [Connect to it](docs-next/05-daemon/connect-a-client.md)
+See the [daemon documentation](docs-next/).
 
-### Supported languages
+## Supported languages
 
-| Language | What you can build | Packages | Guide |
-|:--|:--|:--|:--|
-| **TypeScript / JavaScript** | Apps, trusted add-ons, and WebAssembly sandboxes | `@brud/kernel`, `@brud/sdk`, `@brud/mcp`, `@brud/daemon`, `@brud/cli` | [Getting started](docs-next/02-getting-started/README.md) |
-| **Rust** | Apps, trusted add-ons, and WebAssembly sandboxes | `brud-sdk`, `brud-daemon-client` | [Build with Rust](docs-next/08-rust/README.md) |
-| **AssemblyScript** | WebAssembly sandboxes (experimental) | `npx brud init --guest --lang assemblyscript` | [CLI docs](packages/cli/README.md) |
+BrudOS supports development across multiple languages and JavaScript module formats.
 
-### Packages
+| Language / Format | Support |
+|---|---|
+| **TypeScript** | Supported |
+| **JavaScript** | Supported |
+| **JavaScript ESM (`.mjs`)** | Supported |
+| **JavaScript CommonJS (`.cjs`)** | Supported |
+| **Rust** | Supported |
+| **AssemblyScript** | Supported |
 
-**npm (`@brud/*`)**
+Use the language and tooling that best fit the application or participant you're building.
 
-| Package | What it does |
-|:--|:--|
-| [`@brud/kernel`](https://www.npmjs.com/package/@brud/kernel) | The core: runs your features and checks the rules on every request |
-| [`@brud/sdk`](https://www.npmjs.com/package/@brud/sdk) | Helps you connect and test your existing features |
-| [`@brud/mcp`](https://www.npmjs.com/package/@brud/mcp) | MCP bridge exposing BrudOS features to AI clients with risk rules and in-chat confirmations |
-| [`@brud/cli`](https://www.npmjs.com/package/@brud/cli) | Creates projects, connects MCP clients, checks setup, and packages features |
-| [`@brud/daemon`](https://www.npmjs.com/package/@brud/daemon) | Runs BrudOS in the background for AI tools and editors |
-| [`@brud/protocol`](https://www.npmjs.com/package/@brud/protocol) | Shared message formats for talking to the background service |
+See the [documentation](docs-next/) for language-specific guides and integration details.
 
-**crates.io (Rust)**
+## Interaction and trust model
 
-| Crate | What it does |
-|:--|:--|
-| [`brud-sdk`](https://crates.io/crates/brud-sdk) | Rust toolkit for WebAssembly sandboxes and trusted add-ons, with zero extra dependencies |
-| [`brud-daemon-client`](https://crates.io/crates/brud-daemon-client) | Lets Rust apps talk to the background service over an encrypted local connection |
+BrudOS treats component identity and authority as separate concerns.
 
-Prebuilt WebAssembly sandbox runtimes are included for Linux (x64, arm64), macOS (x64, arm64), and Windows (x64).
+- **Kernel-issued identity:** participants receive their identity from the kernel.
+- **API ownership:** the participant exposing an API decides who may use it.
+- **Declared interfaces:** participants interact through exposed APIs rather than importing each other's internals.
+- **Enforced rules:** the kernel checks interactions instead of relying on participants to enforce one another's policies.
+- **Composition boundaries:** participants are declared as part of the composition, and the kernel validates the composition before running it.
 
-## Where BrudOS is going
+A participant's identity does not automatically grant it authority. What it can do depends on the rules and capabilities governing the interaction.
 
-Letting AI use your app safely is where BrudOS starts, not where it ends.
+## Security and WASM Cage
 
-Under the hood, BrudOS is a small foundation for building software out of pieces that don't have to trust each other. Every piece proves who it is, follows its owner's rules, and can't reach what it wasn't given.
+BrudOS has two participant trust tiers:
 
-- **Today:** connect Claude, Cursor, or any AI to your app with `allow`, `ask`, and `block` rules.
-- **Next:** a growing set of ready-made features (files, terminal, search, memory) so you can assemble an AI agent in hours instead of months.
-- **Long term:** a trusted runtime for software composed from multiple authors, where untrusted add-ons run in WebAssembly sandboxes and nothing gets power unless you grant it.
+- **Official:** Runs directly as native Node.js code. You must trust the participant not to misuse its access or intentionally harm the host environment.
+- **Unofficial:** Runs inside the **WASM Cage** rather than as native code. It has no direct access to host resources and can interact with other components only through APIs explicitly made available to it.
 
-Want to help build it? [Join the Builders Discord](#builders-discord).
+The cage enforces execution limits, including bounded memory and fuel, and rejects violations. It does not automatically grant filesystem, network, or process access.
 
-## FAQ
+**The kernel enforces isolation; API-owning participants control capabilities.** If a participant exposes sensitive data or functionality to an unofficial guest, the cage cannot prevent misuse of what that API provides. Security therefore also depends on the APIs participants expose and the permissions their owners grant.
 
-<details>
-<summary><strong>Do I have to rebuild my app around AI?</strong></summary>
+The WASM Cage is a verified isolation primitive in the current beta, not a finished plugin-management system.
 
-No. Your features stay as they are. You only choose which ones the AI may use and set `allow`, `ask`, or `block` rules.
+For more details, see the [Security Model](docs-next/06-security/security-model.md) and [WASM Cage reference](docs/kernel-api/reference/services/WasmCage.md).
 
-</details>
+## Local-first architecture
 
-<details>
-<summary><strong>Which AI clients and models work with it?</strong></summary>
+BrudOS is designed to run locally.
 
-Claude Desktop, Claude Code, Cursor, Windsurf, and any MCP client—plus any model you can reach with an API key, including local models.
+- No telemetry.
+- No required cloud account.
+- No cloud proxy between an application and its users.
+- The application builder remains responsible for the application's UX, privacy, and trust decisions.
 
-</details>
+BrudOS provides the runtime foundation; it does not take ownership of the application built on top of it.
 
-<details>
-<summary><strong>Do I need to be a security expert?</strong></summary>
+## Packages
 
-No. BrudOS checks caller identity, enforces your risk rules, blocks injection tokens, redacts secrets, and runs untrusted plugins inside WebAssembly sandboxes.
+| Package | Purpose |
+|---|---|
+| [`@brud/kernel`](https://www.npmjs.com/package/@brud/kernel) | Embed the kernel and run participants. |
+| [`@brud/sdk`](https://www.npmjs.com/package/@brud/sdk) | Develop and test participants. |
+| [`@brud/daemon`](https://www.npmjs.com/package/@brud/daemon) | Host kernels as a local background process. |
+| [`@brud/protocol`](https://www.npmjs.com/package/@brud/protocol) | Shared message types for daemon clients. |
 
-</details>
-
-<details>
-<summary><strong>Does BrudOS send my code or data anywhere?</strong></summary>
-
-No. BrudOS runs locally on your machine. Your AI provider only sees what your app sends it. See [PRIVACY.md](PRIVACY.md).
-
-</details>
-
-<details>
-<summary><strong>What do I need to run it?</strong></summary>
-
-Node.js 22 or newer on Linux (x64, arm64), macOS (x64, arm64), or Windows (x64).
-
-</details>
+The repository and documentation describe the broader architecture and its evolving ecosystem.
 
 ## Documentation
 
-- [Full documentation](docs-next): introduction, tutorials, guides, MCP bridge, background service, security, and reference
-- [What is BrudOS?](docs-next/01-introduction/what-is-brudos.md) and [Core ideas](docs-next/01-introduction/core-ideas.md)
-- [MCP bridge for AI agents](docs-next/10-mcp/for-agents.md)
-- [How BrudOS keeps you safe](docs-next/06-security/security-model.md)
-- [ARCHITECTURE.md](ARCHITECTURE.md): how the pieces fit together
-- [PRIVACY.md](PRIVACY.md): what stays on your machine
-- [CONTRIBUTING.md](CONTRIBUTING.md): how to help
-- [Releases](https://github.com/rahatarch/brud/releases) and the [changelog](CHANGELOG.md)
+The documentation is organized around understanding, building, and operating BrudOS.
+
+| Topic | Start here |
+|---|---|
+| Introduction | [What is BrudOS?](docs-next/01-introduction/what-is-brudos.md) |
+| Core concepts | [Core Ideas](docs-next/01-introduction/core-ideas.md) |
+| Tutorials and guides | [Documentation](docs-next/) |
+| Architecture and implementation | Repository documentation |
+| Contribution workflow | [CONTRIBUTING.md](CONTRIBUTING.md) |
+
+For package-specific documentation, start with the documentation shipped alongside the relevant package.
+
+## Contributing
+
+BrudOS is an open-source engineering project. Contributions to the kernel, SDKs, daemon, participants, documentation, and examples are welcome.
+
+Before contributing:
+
+1. Read [CONTRIBUTING.md](CONTRIBUTING.md).
+2. Open an issue before proposing code or workflow changes.
+3. Work on a dedicated branch.
+4. Add or update tests where appropriate.
+5. Submit a pull request referencing the issue.
+
+Please keep contributions focused, maintainable, and consistent with the project's architecture and conventions.
+
+For security-sensitive reports, follow the private reporting process described in the repository.
+
+## Project status
+
+**Beta** — BrudOS is currently in beta. Its APIs are largely stable and extensively documented, and the project is more mature than the typical beta label might suggest. However, some APIs and interfaces may still change as development continues. While breaking changes are possible, the current foundation is already suitable for serious development and experimentation.
 
 ## License
 
-[Apache License 2.0](LICENSE)
+BrudOS is licensed under the [Apache License 2.0](LICENSE).
