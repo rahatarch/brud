@@ -275,7 +275,7 @@ brud inspect --json
 
 ## Running & Calling: `brud run` / `brud call`
 
-### Interactive Run (stdin documents)
+### Run (one document on stdin)
 
 ```bash
 brud run
@@ -284,10 +284,10 @@ brud run
 ```text
 brud run brud.config.json
 kinds: note
-send Brud text on stdin, ending each document with [/BRUD]; Ctrl+C to stop
+send one Brud document on stdin, then end input (Ctrl+D); Ctrl+C to stop
 ```
 
-Type a Brud document, end with `[/BRUD]`, get JSON route result.
+Type one Brud document, end input with Ctrl+D, and get the JSON route result. Each invocation routes one document; run the command again for another.
 
 ### Single Call
 

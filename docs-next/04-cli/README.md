@@ -23,7 +23,7 @@ The central copy of these docs lives in [`docs-next/04-cli/`](../../docs-next/04
 | `brud doctor [config]` | Read-only check of Node.js, installed packages, WASM cage binary, hardcore services, composition, and daemon home |
 | `brud init [name]` | Scaffold a project that passes `doctor` and `npm test`; `--kind` for a kind-owning participant, `--guest` for a sandboxed guest |
 | `brud check [config]` | Boot the composition in a scratch state and report every problem; exit 1 on any failure |
-| `brud run [config]` | Boot a kernel (or the daemon with `--daemon`) and route Brud documents from stdin |
+| `brud run [config]` | Boot a kernel (or the daemon with `--daemon`), read one Brud document from stdin to end of input, and route it |
 | `brud call <text>` | Boot, send one Brud document, print the route result, and exit; `--file` for file input, `-` for stdin |
 | `brud kinds [config]` | List the kinds and operations the composition owns |
 | `brud inspect [config]` | List participants, kinds, package exposures, requirements, and resolver capability probes |
