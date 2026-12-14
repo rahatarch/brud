@@ -249,6 +249,30 @@ describe('Protected parameters through the Router', () => {
   });
 });
 
+describe('G5: a kind without any mark behaves as before', () => {
+  it('accepts both forms for an operation whose schema marks nothing', async (t) => {
+    const kernel = await boot(t, [{
+      kind: 'doc',
+      exposure: 'acme.writer.dispatch',
+      permission: OPEN,
+      operations: {
+        write: { input: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } } } },
+      },
+    }]);
+
+    const block = await route(kernel, brud('[CALL doc write]', '{content}', 'body', '{/content}', '[END]'));
+    const inline = await route(kernel, brud('[CALL doc write]', 'content: body', '[END]'));
+
+    assert.equal(block.status, 'success', 'G5: without a mark a brace region must stay opaque');
+    assert.equal(inline.status, 'success', 'G5: without a mark a one-line value must stay accepted');
+    assert.deepEqual(
+      calls().map((call) => call.parameters.content),
+      ['body', 'body'],
+      'G5: both forms must deliver the same value',
+    );
+  });
+});
+
 describe('Protected parameters: no resolver leak', () => {
   it('keeps the route result free of schema text', async (t) => {
     const kernel = await boot(t);

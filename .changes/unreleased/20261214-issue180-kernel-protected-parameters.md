@@ -19,3 +19,4 @@ A kind can now mark a parameter in its operation input schema with `protected: t
 - `@brud/sdk` leaves a protected parameter as the literal string it received, instead of casting it by its declared type.
 - `@brud/mcp` serializes a protected parameter as a `{name}` block and returns its body undecoded; newlines and Brud-like tokens are allowed in the body, and only the block's own closing tag is refused.
 - The JSON Schema validator is unchanged: it still accepts `protected` as a non-validating annotation.
+- Tests cover the reader and both admission refusals, the per-operation form rules on the real parser, the Router's per-(kind, operation) map on a real registration, the SDK cast path, the MCP serializer and decoder with a serializer-to-parser round trip, documented examples, and the bounds that keep the annotation walk and the operation count finite.
