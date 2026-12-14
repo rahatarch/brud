@@ -6,118 +6,176 @@
   </picture>
 </div>
 
-# BrudOS
+<h3 align="center">An embeddable runtime for building agent-native software.</h3>
 
-**An embeddable runtime for building agent-native software.**
+<p align="center">
+  <strong>Build an agent engine in hours, not weeks or months.</strong>
+</p>
 
-BrudOS gives applications a kernel for composing independent software components called **participants**. Embed it in your Node.js application or run it as a local daemon, then build agent systems from reusable participants instead of implementing every capability from scratch.
-
-Think of BrudOS as a runtime in the spirit of Node.js, with an ecosystem in the spirit of npm: **BrudOS provides the foundation; participants provide the capabilities.**
-
-Build an agent engine in hours, not weeks or months.
-
-[Documentation](docs-next/) · [Getting Started](docs-next/) · [Contributing](CONTRIBUTING.md)
+<p align="center">
+  <a href="docs-next/">Documentation</a> ·
+  <a href="docs-next/">Getting Started</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
 ---
 
-## Why BrudOS?
+## ⚡ What is BrudOS?
 
-Building an AI agent is not just about connecting a model to a collection of tools. You also need an execution environment, reusable capabilities, clear ownership, and rules governing how components interact.
+BrudOS gives your application a kernel for composing independent software components called **Participants**.
 
-Without a shared foundation, every agent project ends up rebuilding much of the same infrastructure.
+Embed it directly into your Node.js application or run it as a local daemon. Then assemble agent systems from reusable capabilities instead of building every service and tool-calling mechanism yourself.
 
-BrudOS approaches this as a software composition problem.
+Think of it like this:
 
-Instead of building one large agent application, you compose independent participants into a system. Each participant has an identity, owns its APIs, and defines who may call them. The BrudOS kernel coordinates those interactions and enforces the rules.
-
-This gives developers a common foundation for building applications that are designed to work with AI agents.
-
-## What can you build?
-
-BrudOS is infrastructure, not a single finished agent. You decide what to compose on top of it.
-
-### Coding-agent engines
-
-Compose participants such as:
-
-- **FileSystem** — file and directory operations.
-- **TerminalService** — command execution and terminal interaction.
-- **CodeIndexer** — codebase indexing and discovery.
-- **Workspace** — project context and workspace configuration.
-- **History** — operation history and recovery workflows.
-
-Together, these capabilities can form the foundation of a coding-agent engine. Instead of implementing every service yourself, you can assemble an agent runtime from reusable building blocks.
-
-### AI-native applications
-
-Expose application capabilities through participants and compose them into systems that AI agents can interact with.
-
-### Extensible software
-
-Build applications from independent services, tools, and extensions without making every component depend directly on another component's implementation.
-
-> **These are only examples, not limitations.** BrudOS is designed to let developers build beyond the use cases mentioned here. The architecture is intentionally general-purpose: what you build depends on the participants you create and compose.
-
-## Core architecture
-
-BrudOS is organized around three ideas:
-
-| Layer | Responsibility |
+| Ecosystem | What it provides |
 |---|---|
-| **BrudOS Kernel** | Boots participants, assigns identities, routes calls, and enforces interaction rules. |
-| **Participants** | Independent components that provide APIs, own operation kinds, emit events, and interact through declared interfaces. |
-| **Applications** | Compositions of participants that implement a complete application or agent system. |
+| Node.js | Runtime |
+| npm | Package ecosystem |
+| **BrudOS** | **Kernel and composition runtime** |
+| Participants | Reusable capabilities |
 
-### The kernel
+**BrudOS provides the foundation. Participants provide the capabilities.**
 
-The kernel is deliberately small in responsibility.
+## 🚀 What can you build?
 
-It does not provide application capabilities such as file access, networking, or command execution itself. Instead, it coordinates participants and enforces the rules governing their interactions.
+BrudOS is infrastructure, not a finished agent. You decide what to build on top of it.
 
-### Participants
+**Coding-agent engines**
+- 📁 FileSystem — file and directory operations.
+- 💻 TerminalService — command execution.
+- 🔎 CodeIndexer — codebase discovery.
+- 🗂️ Workspace — project context.
+- 📜 History — operation history and recovery.
 
-A participant is an independent unit of software in a BrudOS composition.
+**AI-native applications**
 
-A participant can:
+Expose your existing application capabilities through Participants, allowing AI agents to interact with functionality your application already provides.
 
-- Expose APIs for other participants to use.
-- Own operation kinds that define its supported operations.
-- Emit events.
-- Intercept calls where the applicable rules permit it.
-- Call other participants through declared APIs.
+**Extensible software**
 
-Participants do not need to share implementation internals. They interact through interfaces managed by the kernel.
+Compose independent services and extensions without coupling every component to another component's implementation.
 
-### Composition
+> These are examples, not limitations. BrudOS is designed as a general-purpose runtime.
 
-A BrudOS application is assembled from a composition that declares the participants it needs.
+---
 
-The kernel boots that composition, establishes participant identities, validates the configuration, and routes interactions while enforcing the applicable rules.
+## 🧩 How does it work?
 
-## The participant ecosystem
+BrudOS is built around a kernel, Participants, and Compositions.
 
-The relationship is intentionally familiar to Node.js developers:
+### 1. Participants
 
-- Node.js provides the runtime.
-- npm provides a package ecosystem.
-- BrudOS provides the kernel and composition model.
-- Participants provide reusable application and agent capabilities.
+A Participant is an independent unit of software hosted by BrudOS.
 
-A participant can be developed independently and reused in different compositions. This means capabilities do not have to be tied to one particular agent or application.
+It can provide APIs, own operations, emit events, admit interceptors, and communicate with other Participants.
 
-The long-term direction is an ecosystem where developers can assemble agent systems from existing building blocks, then focus their own engineering effort on the parts that make their application different.
+Imagine a coding agent composed of FileSystem, TerminalService, CodeIndexer, and History. Each service has its own responsibility, but they work together as one application.
 
-## Running BrudOS
+### 2. Givers & Exposures — Internal communication
 
-BrudOS supports two integration modes.
+A **Giver** is a Participant that provides an API. That API is called an **Exposure**.
 
-### 1. Embedded kernel
+Participants communicate through these kernel-managed APIs instead of directly accessing each other's internals.
 
-Embed BrudOS directly inside your Node.js application.
+**Example:** A coding agent requests a file-reading API from FileSystem. The kernel resolves the API and enforces the applicable access rules before the operation is handled.
 
-Your application boots the kernel and uses it within its own process. This is useful when the application itself owns the runtime and its composition.
+The API owner controls access. The kernel manages the interaction boundaries.
 
-Install:
+### 3. Kinds & Brud Syntax — Built-in tool calling
+
+**Kinds** define the operations Participants provide. **Brud syntax** gives AI models a readable and writable way to express those operations.
+
+Think of it as a ready-made tool-calling engine.
+
+**Example:** An AI model wants to create a file. It expresses the operation using Brud syntax. The kernel parses the request, routes it to the FileSystem Participant, and the Participant executes the operation subject to its access rules.
+
+You don't have to build your own parser and operation-routing infrastructure from scratch.
+
+### 4. Events — React to what happens
+
+Participants can declare events that other Participants are allowed to subscribe to.
+
+This is similar to event hooks in systems like WordPress.
+
+**Example:** FileSystem creates a file and emits an event. History subscribes to that event, retrieves the notification, and records the operation. FileSystem doesn't need to know that History exists.
+
+Events use pull-based delivery.
+
+### 5. Interception — Extend existing interactions
+
+A Participant can open designated interception points in its own APIs and admit other Participants as interceptors.
+
+**Example:** A logging Participant intercepts an allowed file-reading interaction and appends metadata to the result without replacing the original result.
+
+The original API owner remains in control of which interception points are available and who can use them.
+
+### 6. Identity & Call Chains — Know who's calling
+
+The kernel issues identities to Participants and maintains call-chain context.
+
+**Example:** If a coding agent calls FileSystem, which then calls another Participant, the receiving Participant can evaluate the actual caller and the origin of the request.
+
+An identity does not automatically grant authority.
+
+### 7. Compositions & Lifecycle — Bring everything together
+
+A Composition declares the Participants that make up an application.
+
+BrudOS has three participant layers:
+
+| Layer | Purpose |
+|---|---|
+| **Hardcore** | Mandatory services compiled into the kernel. |
+| **Composed** | The application builder's declared and sealed Participants. |
+| **Loaded** | End-user additions running inside the WASM Cage. |
+
+The kernel validates the composition, initializes Participants in dependency order, and manages their lifecycle.
+
+---
+
+## ⚙️ The seven hardcore services
+
+Every BrudOS kernel includes seven mandatory foundational services. They are compiled into the Kernel release and pinned by content hash.
+
+| Service | What it does |
+|---|---|
+| `identityRegistry` | Manages Participant identities. |
+| `exposedApiRegistry` | Registers and resolves APIs. |
+| `parser` | Parses Brud syntax. |
+| `router` | Routes operations to their owners. |
+| `wasmCage` | Isolates unofficial Participants. |
+| `events` | Coordinates event subscriptions and delivery. |
+| `interception` | Evaluates permitted interception. |
+
+These aren't optional plugins. Composition owners cannot remove, replace, or re-pin them. If a required hardcore service fails, the kernel refuses to boot.
+
+## 🔐 Security & WASM Cage
+
+BrudOS distinguishes between two trust levels:
+
+- **Official:** Runs directly as native Node.js code. The composition owner explicitly trusts this Participant.
+- **Unofficial:** Runs inside the **WASM Cage**, rather than as native code.
+
+The cage provides execution isolation and enforces limits such as bounded memory and fuel. Unofficial Participants cannot directly access host resources; they interact through APIs made available to them.
+
+**The kernel enforces isolation. API owners control capabilities.**
+
+The cage cannot prevent misuse of functionality that another Participant explicitly exposes. Security also depends on the APIs and permissions application builders provide.
+
+The WASM Cage is a verified isolation primitive in the current beta, not a finished plugin-management system.
+
+→ [Security Model](docs-next/06-security/security-model.md)
+
+---
+
+## 🖥️ Running BrudOS
+
+Two integration modes are available.
+
+### Embedded Kernel
+
+Run BrudOS inside your own Node.js application.
 
 ```bash
 npm install @brud/kernel @brud/sdk
@@ -125,132 +183,91 @@ npm install @brud/kernel @brud/sdk
 
 Requires Node.js 22 or newer.
 
-Start with the [Getting Started documentation](docs-next/).
+### Standalone Daemon
 
-### 2. Standalone daemon
-
-Run BrudOS as a local background process.
-
-The daemon hosts kernels and allows other programs—such as editors, AI agents, and scripts—to connect through an authenticated local connection.
-
-Install:
+Run BrudOS as a local background process and connect other applications through an authenticated local connection.
 
 ```bash
 npm install @brud/daemon
 ```
 
-Run:
-
 ```bash
 npx brud-daemon --home ~/.brud --foreground
 ```
 
-See the [daemon documentation](docs-next/).
+→ [Getting Started](docs-next/)
 
-## Supported languages
+## 🌐 Local-first doesn't mean offline
 
-BrudOS supports development across multiple languages and JavaScript module formats.
+**Local-first describes where BrudOS runs, not what it can reach.**
 
-| Language / Format | Support |
-|---|---|
-| **TypeScript** | Supported |
-| **JavaScript** | Supported |
-| **JavaScript ESM (`.mjs`)** | Supported |
-| **JavaScript CommonJS (`.cjs`)** | Supported |
-| **Rust** | Supported |
-| **AssemblyScript** | Supported |
+The agent engine built with BrudOS is shipped with each copy of your product and runs independently on the machine where it is installed.
 
-Use the language and tooling that best fit the application or participant you're building.
+It can still:
+- Access the internet.
+- Call external APIs.
+- Communicate with remote services.
+- Connect to hosted AI models.
 
-See the [documentation](docs-next/) for language-specific guides and integration details.
+The difference is that execution doesn't depend on a single centrally hosted agent engine.
 
-## Interaction and trust model
-
-BrudOS treats component identity and authority as separate concerns.
-
-- **Kernel-issued identity:** participants receive their identity from the kernel.
-- **API ownership:** the participant exposing an API decides who may use it.
-- **Declared interfaces:** participants interact through exposed APIs rather than importing each other's internals.
-- **Enforced rules:** the kernel checks interactions instead of relying on participants to enforce one another's policies.
-- **Composition boundaries:** participants are declared as part of the composition, and the kernel validates the composition before running it.
-
-A participant's identity does not automatically grant it authority. What it can do depends on the rules and capabilities governing the interaction.
-
-## Security and WASM Cage
-
-BrudOS has two participant trust tiers:
-
-- **Official:** Runs directly as native Node.js code. You must trust the participant not to misuse its access or intentionally harm the host environment.
-- **Unofficial:** Runs inside the **WASM Cage** rather than as native code. It has no direct access to host resources and can interact with other components only through APIs explicitly made available to it.
-
-The cage enforces execution limits, including bounded memory and fuel, and rejects violations. It does not automatically grant filesystem, network, or process access.
-
-**The kernel enforces isolation; API-owning participants control capabilities.** If a participant exposes sensitive data or functionality to an unofficial guest, the cage cannot prevent misuse of what that API provides. Security therefore also depends on the APIs participants expose and the permissions their owners grant.
-
-The WASM Cage is a verified isolation primitive in the current beta, not a finished plugin-management system.
-
-For more details, see the [Security Model](docs-next/06-security/security-model.md) and [WASM Cage reference](docs/kernel-api/reference/services/WasmCage.md).
-
-## Local-first architecture
-
-**Local-first describes where BrudOS runs, not what it can reach.** The agent engine you build with BrudOS is shipped with each copy of your product and runs independently on the machine where it is installed. It does not need a BrudOS-operated service to work.
-
-Local does not mean offline. A local engine can use the network like any other application: it can call external APIs, reach remote services, and talk to hosted models.
-
-This is different from centrally hosted execution, where the engine runs on the vendor's servers and your product is a thin client. A hosted mode is planned for BrudOS v0.2. Local execution is the default today.
+A centrally hosted deployment mode is planned for **BrudOS v0.2**. Local execution is the default today.
 
 - No telemetry.
 - No required cloud account.
 - No cloud proxy between an application and its users.
-- The application builder remains responsible for the application's UX, privacy, and trust decisions.
 
-BrudOS provides the runtime foundation; it does not take ownership of the application built on top of it.
+You own the runtime. You choose its connectivity.
 
-## Packages
+## 🌍 Supported languages
+
+| Language / Format | Support |
+|---|---|
+| TypeScript | ✅ |
+| JavaScript | ✅ |
+| JavaScript ESM (`.mjs`) | ✅ |
+| JavaScript CommonJS (`.cjs`) | ✅ |
+| Rust | ✅ |
+| AssemblyScript | ✅ |
+
+## 📦 Packages
 
 | Package | Purpose |
 |---|---|
-| [`@brud/kernel`](https://www.npmjs.com/package/@brud/kernel) | Embed the kernel and run participants. |
-| [`@brud/sdk`](https://www.npmjs.com/package/@brud/sdk) | Develop and test participants. |
-| [`@brud/daemon`](https://www.npmjs.com/package/@brud/daemon) | Host kernels as a local background process. |
-| [`@brud/protocol`](https://www.npmjs.com/package/@brud/protocol) | Shared message types for daemon clients. |
+| [`@brud/kernel`](https://www.npmjs.com/package/@brud/kernel) | Embed and run the kernel. |
+| [`@brud/sdk`](https://www.npmjs.com/package/@brud/sdk) | Develop and test Participants. |
+| [`@brud/daemon`](https://www.npmjs.com/package/@brud/daemon) | Host kernels as a local daemon. |
+| [`@brud/protocol`](https://www.npmjs.com/package/@brud/protocol) | Shared daemon message types. |
 
-The repository and documentation describe the broader architecture and its evolving ecosystem.
+## 📚 Documentation
 
-## Documentation
-
-The documentation is organized around understanding, building, and operating BrudOS.
-
-| Topic | Start here |
+| Topic | Resource |
 |---|---|
 | Introduction | [What is BrudOS?](docs-next/01-introduction/what-is-brudos.md) |
 | Core concepts | [Core Ideas](docs-next/01-introduction/core-ideas.md) |
-| Tutorials and guides | [Documentation](docs-next/) |
-| Architecture and implementation | Repository documentation |
-| Contribution workflow | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Tutorials | [Documentation](docs-next/) |
+| Contributions | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
-For package-specific documentation, start with the documentation shipped alongside the relevant package.
+For package-specific documentation, see the documentation shipped alongside the relevant package.
 
-## Contributing
+## 🛠️ Contributing
 
-BrudOS is an open-source engineering project. Contributions to the kernel, SDKs, daemon, participants, documentation, and examples are welcome.
-
-Before contributing:
+BrudOS is an open-source engineering project. Contributions to the kernel, SDK, daemon, Participants, documentation, and examples are welcome.
 
 1. Read [CONTRIBUTING.md](CONTRIBUTING.md).
-2. Open an issue before proposing code or workflow changes.
+2. Open an issue before proposing changes.
 3. Work on a dedicated branch.
 4. Add or update tests where appropriate.
 5. Submit a pull request referencing the issue.
 
-Please keep contributions focused, maintainable, and consistent with the project's architecture and conventions.
-
 For security-sensitive reports, follow the private reporting process described in the repository.
 
-## Project status
+## 📍 Project status
 
-**Beta** — BrudOS is currently in beta. Its APIs are largely stable and extensively documented, and the project is more mature than the typical beta label might suggest. However, some APIs and interfaces may still change as development continues. While breaking changes are possible, the current foundation is already suitable for serious development and experimentation.
+<sub>**Beta**</sub>
 
-## License
+BrudOS is currently in beta. Its APIs are largely stable and extensively documented. The current foundation is suitable for serious development and experimentation, although some APIs and interfaces may still change as development continues.
+
+## 📄 License
 
 BrudOS is licensed under the [Apache License 2.0](LICENSE).
