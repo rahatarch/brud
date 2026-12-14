@@ -129,7 +129,7 @@ brud check --json
 
 ### `brud run [config] [--daemon] [--state dir] [--cap c] [--tier ui|ai] [--option key=value]`
 
-Boot a kernel (or the daemon with `--daemon`) and route Brud documents from stdin. Each document ends at a `[/BRUD]` line.
+Boot a kernel (or the daemon with `--daemon`), read one Brud document from stdin to end of input, and route it. Each invocation routes one document; run the command again for another.
 
 **Flags** (beyond global):
 
@@ -147,9 +147,9 @@ Boot a kernel (or the daemon with `--daemon`) and route Brud documents from stdi
 |---|---|---|
 | `config` | no | Path to `brud.config.json` (default: `brud.config.json` in cwd) |
 
-**Input**: Brud documents on stdin, each terminated by `[/BRUD]`.
+**Input**: One Brud document on stdin, read to end of input. The document must carry one `[BRUD]` … `[/BRUD]` wrapper; text after that wrapper is ignored.
 
-**Output**: JSON route result per document on stdout.
+**Output**: JSON route result on stdout.
 
 **Examples**:
 

@@ -112,7 +112,7 @@ brud connect claude-code --url http://127.0.0.1:3456/mcp --token-file ~/.brud/mc
 ### 4. Run / Call Brud Text
 
 ```bash
-# Interactive: send multiple documents
+# One document per invocation, read from stdin to end of input
 brud run
 
 # Single call (exits after one document)
@@ -264,7 +264,7 @@ function runBrudText(text, opts={}):
 ## JSON Output Contract
 
 When `--json` is used:
-- **stdout**: Single JSON object per command (or per document for `run`).
+- **stdout**: Single JSON object per command (`run` routes one document).
 - **stderr**: Human-readable diagnostics, warnings, brand (never JSON).
 - **Exit code**: 0/1/2 as documented.
 
@@ -278,7 +278,7 @@ When `--json` is used:
 }
 ```
 
-**`call` / `run` `--json` output** (per document):
+**`call` / `run` `--json` output**:
 
 ```json
 {
