@@ -36,9 +36,9 @@ const EXPOSED_API_REGISTRY_BUILT_HASH =
 
 /** Pinned digests of the parser package. */
 const PARSER_SOURCE_HASH =
-  '57403abbbf205bd7adc4c92fc337c4cbf34a79173c7fe53f0ef8018f7bd94779';
+  '98cd47316f4e6a3b9c5ec54ce8975c74aa36e3f1fbc72acf85e17fbd53e162e2';
 const PARSER_BUILT_HASH =
-  'f57babcc03f57f9a0cd4e54fe321a1b53b48af05684517cbac2d3ac0d17b4d21';
+  'd6aeb5f10b4b15919c49169b5f070e135db5839ff0995c7e57f6dea484e777a6';
 
 /** Pinned digests of the router package. */
 const ROUTER_SOURCE_HASH =
