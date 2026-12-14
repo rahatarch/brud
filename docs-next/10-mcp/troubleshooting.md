@@ -29,8 +29,13 @@ source: src/index.ts
 
 ## `MCP_INJECTION_REJECTED` (`InjectionGuardError`)
 
-- **Cause:** Tool `kind`/`operation` failed `/^[a-z][a-z0-9_.-]*$/`, or an argument key/value contained raw newlines (`\r`/`\n`), `[END]`, `[/BRUD]`, `[BRUD]`, `[CALL`, or a `{/...}` closing tag.
-- **Fix:** Strip newlines and control tokens from string inputs, or serialize structured data properly.
+- **Cause:** Tool `kind`/`operation` failed `/^[a-z][a-z0-9_.-]*$/`, or a one-line argument key/value contained raw newlines (`\r`/`\n`), `[END]`, `[/BRUD]`, `[BRUD]`, `[CALL`, or a `{/...}` closing tag. A parameter marked `protected: true` has looser rules: newlines and those tokens are allowed, and only its own closing tag (`{/<name>}`) is refused.
+- **Fix:** Strip newlines and control tokens from one-line string inputs, or serialize structured data properly. For a protected parameter, remove only a `{/<name>}` sequence from the value; let the serializer add the block.
+
+## `BRUD_PARSE_ERROR` on a call to a protected parameter
+
+- **Cause:** The operation schema marks a parameter `protected: true`, so the kernel requires the `{name}` … `{/name}` form, but the document sent it as `name: value`. The reverse also fails: an unmarked parameter sent as a brace block is refused once any parameter of that operation is marked.
+- **Fix:** Let `serializeBrudCall` build the document; it writes marked parameters as blocks and the rest one line. If you build text yourself, check which parameters carry the mark in `tools/list`.
 
 ## `MCP_SCHEMA_INVALID` (`SchemaValidationError`)
 

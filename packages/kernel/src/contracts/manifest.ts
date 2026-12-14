@@ -7,6 +7,10 @@
  * participant's factory, and the participant's code cannot add, change, or
  * remove an exposure afterwards.
  */
+import {
+  inspectProtectedAnnotation,
+  type ProtectedAnnotationProblem,
+} from './protectedParameters.js';
 
 /** What a participant requests. A request is not a grant; the giver decides. */
 export interface ParticipantRequests {
@@ -122,7 +126,13 @@ export interface InterceptionPointDeclaration {
 /** Public description of one operation of a kind. */
 export interface KindOperationDescription {
   readonly description?: string;
-  /** JSON Schema of the operation's input (plain JSON). */
+  /**
+   * JSON Schema of the operation's input (plain JSON).
+   *
+   * A top-level property marked `protected: true` accepts the
+   * `{param}` … `{/param}` form and refuses the `key: value` form; every other
+   * parameter of that operation stays one-line.
+   */
   readonly input?: Readonly<Record<string, unknown>>;
   /**
    * Who may call this operation: a Layer 1 policy object, in the same
@@ -495,6 +505,29 @@ function admitInterceptions(value: unknown, participant: string): readonly Inter
 }
 
 /**
+ * Renders a refused `protected` annotation for a manifest diagnostic.
+ *
+ * @param problem - The shape refusal from {@link inspectProtectedAnnotation}.
+ * @param at - Manifest path of the operation, e.g. `manifest.kinds[0].operations.x`.
+ */
+function describeProtectedProblem(
+  problem: ProtectedAnnotationProblem,
+  at: string,
+): string {
+  const where = `${at}.input${problem.path}`;
+
+  if (problem.code === 'PROTECTED_ROOT') {
+    return `${at}.input must not be marked protected: mark the parameters that accept the {param} ... {/param} form, for example ${at}.input.properties.content`;
+  }
+
+  if (problem.code === 'PROTECTED_NOT_BOOLEAN') {
+    return `${where}: "protected" must be true or false`;
+  }
+
+  return `${at}.input is too large to admit: more than 1000 schema nodes or deeper than 32 levels (at ${where})`;
+}
+
+/**
  * Admits `manifest.kinds`. Each kind names one of the participant's own
  * declared exposures, lists every operation it serves, and gives each
  * operation a permission (its own, or the kind's); a kind may be claimed once
@@ -590,6 +623,14 @@ function admitKinds(
 
       if (operation.input !== undefined && !isPlainObject(operation.input)) {
         throw new ParticipantManifestError(participant, `${at}.input must be a JSON Schema object`);
+      }
+
+      if (operation.input !== undefined) {
+        const protectedProblem = inspectProtectedAnnotation(operation.input);
+
+        if (protectedProblem !== null) {
+          throw new ParticipantManifestError(participant, describeProtectedProblem(protectedProblem, at));
+        }
       }
 
       if (operation.permission !== undefined && !isPlainObject(operation.permission)) {

@@ -4,6 +4,7 @@ export type {
   BrudParseFailure,
   BrudParseOptions,
   BrudParseResult,
+  ProtectedParameterResolver,
 } from './types.js';
 export type { ParserErrorCode } from './errors.js';
 export {

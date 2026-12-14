@@ -5,6 +5,7 @@ import {
   parseExposedApiPolicy,
   type ExposedApiPolicy,
 } from '../../ExposedApiRegistry/contracts/policy.js';
+import { readProtectedParameterNames } from '../../../src/contracts/protectedParameters.js';
 import { isValidRouterKind } from '../contracts/kind.js';
 import type { OperationResult } from '../../../src/contracts/handler.js';
 import type { IServiceLifecycle } from '../../../src/contracts/lifecycle.js';
@@ -61,6 +62,13 @@ export class RouterService implements IRouterService, IServiceLifecycle {
   /** The one permission of every kind whose owner defines its operation names. */
   private readonly openKinds = new Map<string, ExposedApiPolicy>();
 
+  /**
+   * Protected parameter names per kind and operation, from each operation's
+   * input schema. A kind or operation that is absent has no declared schema, so
+   * the parser treats every brace region as opaque for it.
+   */
+  private readonly protectedNames = new Map<string, ReadonlyMap<string, readonly string[]>>();
+
   private authority: KernelCallAuthority | undefined;
 
   private readonly dependencies: RouterDependencies;
@@ -115,6 +123,7 @@ export class RouterService implements IRouterService, IServiceLifecycle {
     this.disposed = true;
     this.closed = true;
     this.registrations.clear();
+    this.protectedNames.clear();
   }
 
   /** Whether {@link dispose} has run. */
@@ -169,6 +178,8 @@ export class RouterService implements IRouterService, IServiceLifecycle {
     }
 
     const compiled = this.compilePermissions(registration);
+
+    this.protectedNames.set(registration.kind, this.compileProtectedNames(registration));
 
     this.registrations.set(registration.kind, Object.freeze({ ...registration, ...(owner === undefined ? {} : { owner }) }));
 
@@ -235,6 +246,35 @@ export class RouterService implements IRouterService, IServiceLifecycle {
     return compiled;
   }
 
+  /**
+   * Reads the protected parameter names of every declared operation.
+   *
+   * An open kind has no schemas, so it declares no protected parameter and its
+   * brace regions stay opaque. Registry admission already refused a root-level
+   * mark and a non-boolean mark, so a name read here is trustworthy.
+   */
+  private compileProtectedNames(
+    registration: BrudRouteRegistration,
+  ): ReadonlyMap<string, readonly string[]> {
+    const operations = registration.operations;
+
+    if (operations === 'open') {
+      return Object.freeze(new Map());
+    }
+
+    const names = new Map<string, readonly string[]>();
+
+    for (const [name, operation] of Object.entries(operations)) {
+      const protectedNames = readProtectedParameterNames(operation.input);
+
+      if (protectedNames !== undefined) {
+        names.set(name, protectedNames);
+      }
+    }
+
+    return Object.freeze(names) as ReadonlyMap<string, readonly string[]>;
+  }
+
   closeRegistration(): void {
     this.closed = true;
   }
@@ -275,12 +315,10 @@ export class RouterService implements IRouterService, IServiceLifecycle {
       return this.failureResult(new RouterDisposedError());
     }
 
-    const parsed = this.resolveParser().parse(
-      rawInput,
-      options.maxOperations === undefined
-        ? {}
-        : { maxOperations: options.maxOperations },
-    );
+    const parsed = this.resolveParser().parse(rawInput, {
+      ...(options.maxOperations === undefined ? {} : { maxOperations: options.maxOperations }),
+      resolveProtected: (kind, name) => this.protectedNames.get(kind)?.get(name),
+    });
 
     if (!parsed.ok) {
       return {

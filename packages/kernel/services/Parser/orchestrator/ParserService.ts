@@ -60,10 +60,10 @@ export class ParserService implements IBrudParserService, IServiceLifecycle {
     }
 
     try {
-      // The Parser is schema-agnostic: every brace region is opaque. The
-      // resolver is still passed so the scanner's protected-region semantics
-      // remain one implementation.
-      const calls = scanBrudDocument(rawInput, () => undefined);
+      // The Parser is schema-agnostic: it never reads a schema. A caller that
+      // owns kind schemas supplies the resolver; without one every brace
+      // region is opaque.
+      const calls = scanBrudDocument(rawInput, options.resolveProtected ?? (() => undefined));
 
       if (calls.length > maxOperations) {
         return {

@@ -30,6 +30,15 @@ const KINDS: readonly KindDeclaration[] = [
           },
         },
       },
+      write: {
+        input: {
+          type: 'object',
+          properties: {
+            content: { type: 'object', protected: true },
+            plain: { type: 'object' },
+          },
+        },
+      },
       ping: { description: 'No input schema' },
     },
   },
@@ -123,6 +132,20 @@ describe('defineParticipant schema parameter auto-casting', () => {
       () => castOperationParameters({ kind: 'item', name: 'create', parameters: { tags: '{bad json' } }, kindsByName),
       (err: unknown) => err instanceof SdkError && err.code === 'SDK_PARAMETER_INVALID' && /tags/.test(err.message),
     );
+  });
+
+  it('leaves a protected parameter as the literal string it received', () => {
+    const cast = castOperationParameters(
+      {
+        kind: 'item',
+        name: 'write',
+        parameters: { content: '{"tier":"pro"}', plain: '{"tier":"pro"}' },
+      },
+      kindsByName,
+    );
+
+    assert.equal(cast.parameters.content, '{"tier":"pro"}');
+    assert.deepEqual(cast.parameters.plain, { tier: 'pro' });
   });
 
   it('passes through open kinds and operations without schemas unchanged', () => {

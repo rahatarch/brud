@@ -42,6 +42,39 @@ function assertNoInjectionTokens(text: string, context: string): void {
   }
 }
 
+/** Whether a property schema selects the `{param}` … `{/param}` form. */
+function isProtectedProperty(schema: unknown): boolean {
+  return typeof schema === 'object'
+    && schema !== null
+    && !Array.isArray(schema)
+    && (schema as Record<string, unknown>).protected === true;
+}
+
+/** The declared properties of an operation input schema, when present. */
+function schemaProperties(inputSchema?: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const properties = inputSchema?.properties;
+  return typeof properties === 'object' && properties !== null && !Array.isArray(properties)
+    ? properties as Record<string, unknown>
+    : {};
+}
+
+/**
+ * Encodes the body of a protected parameter.
+ *
+ * The body is literal text, so newlines and the tokens that are inert inside a
+ * brace region are allowed. The block's own closing tag is not: it would end
+ * the region early, and nothing after it can be made safe.
+ */
+function encodeProtectedValue(value: unknown, key: string): string {
+  if (typeof value !== 'string') {
+    throw new SchemaValidationError(`Protected argument "${key}" must be a string`);
+  }
+  if (value.includes(`{/${key}}`)) {
+    throw new InjectionGuardError(`Rejected protected argument "${key}": the body contains its own closing tag`);
+  }
+  return value;
+}
+
 function validateKeysAgainstSchema(
   args: Record<string, unknown>,
   inputSchema?: Readonly<Record<string, unknown>>,
@@ -100,6 +133,10 @@ function encodeParamValue(value: unknown, key: string): string {
 /**
  * Serializes a single MCP tool call into a Brud `[BRUD]` document (`maxOperations: 1`).
  * Rejects control tokens, raw newlines, prototype-pollution keys, and undeclared schema keys.
+ *
+ * A parameter marked `protected: true` in `inputSchema` is written as a
+ * `{param}` … `{/param}` block, because the kernel refuses that parameter in
+ * the one-line form. Every other parameter stays one line.
  */
 export function serializeBrudCall(
   kind: string,
@@ -113,8 +150,14 @@ export function serializeBrudCall(
   validateKeysAgainstSchema(args, inputSchema);
 
   const merged: Record<string, unknown> = { ...args, ...(injectedParams ?? {}) };
+  const properties = schemaProperties(inputSchema);
   const lines: string[] = ['[BRUD]', `[CALL ${kind} ${operation}]`];
   for (const key of Object.keys(merged).sort()) {
+    if (isProtectedProperty(properties[key])) {
+      const body = encodeProtectedValue(merged[key], key);
+      lines.push(`{${key}}`, body, `{/${key}}`);
+      continue;
+    }
     const encoded = encodeParamValue(merged[key], key);
     lines.push(`${key}: ${encoded}`);
   }
@@ -148,6 +191,10 @@ export function decodeBrudParams(
 
   const decoded: Record<string, unknown> = {};
   for (const [key, raw] of Object.entries(rawParams)) {
+    if (isProtectedProperty(properties[key])) {
+      decoded[key] = raw;
+      continue;
+    }
     const expected = expectedTypeOf(properties[key]);
     if (expected === 'string') {
       decoded[key] = raw;

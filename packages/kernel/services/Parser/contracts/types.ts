@@ -36,10 +36,28 @@ export interface BrudParseFailure {
   readonly line?: number;
 }
 
+/**
+ * Resolves the protected parameter names for one operation.
+ *
+ * `undefined` means the caller knows no schema for the operation, so every
+ * brace region is opaque. The Parser itself never reads a schema; a caller that
+ * has one supplies this callback.
+ */
+export type ProtectedParameterResolver = (
+  kind: BrudOperationKind,
+  name: string,
+) => readonly string[] | undefined;
+
 /** Bounds accepted by {@link IBrudParserService.parse}. */
 export interface BrudParseOptions {
   /** Upper bound on parsed operations. Default 1_000. */
   readonly maxOperations?: number;
+
+  /**
+   * Protected parameter names per operation. Omitted means no schema is known,
+   * so every `{param}` … `{/param}` region stays opaque, as before.
+   */
+  readonly resolveProtected?: ProtectedParameterResolver;
 }
 
 /** Result of a pure scan/parse. */

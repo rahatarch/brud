@@ -22,6 +22,7 @@ Definitions of the terms used across the BrudOS documentation.
 | **Hardcore** | One of the seven core services, pinned by content hash |
 | **Official** | The owner's declaration of trust in a participant |
 | **Kind** | An operation category in Brud syntax, owned by one participant |
+| **Protected parameter** | A parameter marked `protected: true` in an operation's input schema. It accepts only the `{name}` … `{/name}` form, and its body is kept literally |
 | **Pruning** | Leaving out a participant whose required startup fields are missing |
 | **Cage** | The WASM isolation primitive |
 | **Daemon** | A process hosting kernels over a local, authenticated protocol |

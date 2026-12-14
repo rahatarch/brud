@@ -2,6 +2,7 @@ import {
   isValidBrudKind,
   type BrudOperationKind,
 } from '../../../src/contracts/brudOperation.js';
+import type { ProtectedParameterResolver } from '../contracts/types.js';
 import { parseParameters } from './parameters.js';
 import { BRACE_PATTERN, BrudParseError, CALL_PATTERN } from './syntax.js';
 
@@ -25,14 +26,11 @@ export interface ScannedCall {
 /**
  * Resolves the protected parameter names for an operation.
  *
- * The Parser is schema-agnostic and passes `undefined`, which makes every
- * brace region opaque. The hook stays injectable so a future syntax-only
- * profile can narrow the protected set without changing the scanner.
+ * This layer is schema-agnostic: it forwards the callback it is given, and
+ * `undefined` makes every brace region opaque. The type lives in the contracts
+ * module so a layer that has kind schemas can supply it.
  */
-export type ProtectedParameterResolver = (
-  kind: BrudOperationKind,
-  name: string,
-) => readonly string[] | undefined;
+export type { ProtectedParameterResolver };
 
 const WRAPPER_OPEN = '[BRUD]';
 const WRAPPER_CLOSE = '[/BRUD]';

@@ -50,8 +50,8 @@ Binary entry point: `dist/cli.js` (`bin.brud-mcp`).
 - `mapKindsToMcpTools(kinds, config): readonly MappedMcpTool[]`: Maps `kernel.kinds` metadata to sorted MCP tool definitions (`<kind>_<operation>`, or `<kind>_call` with `{ operation, params }` for open kinds without declared operations). Tools with risk `ask` carry the `ASK_CONFIRMATION_PREFIX` description prefix and `{ readOnlyHint: false, destructiveHint: true }`; `allow` tools carry `{ readOnlyHint: true, destructiveHint: false }`.
 
 ### Serialization & Validation
-- `serializeBrudCall(kind, operation, args?, inputSchema?, injectedParams?): string`: Serializes one call into a `[BRUD]` / `[CALL kind op]` / `[END]` / `[/BRUD]` document.
-- `decodeBrudParams(rawParams, inputSchema?): Record<string, unknown>`: Decodes string parameters back into typed JSON values.
+- `serializeBrudCall(kind, operation, args?, inputSchema?, injectedParams?): string`: Serializes one call into a `[BRUD]` / `[CALL kind op]` / `[END]` / `[/BRUD]` document. A parameter whose `inputSchema.properties.<name>` carries `protected: true` is written as a `{name}` … `{/name}` block, because the kernel refuses that parameter in the one-line form; every other parameter stays one line. A protected value must be a string and must not contain its own closing tag.
+- `decodeBrudParams(rawParams, inputSchema?): Record<string, unknown>`: Decodes string parameters back into typed JSON values. A parameter marked `protected: true` is returned as the literal string, whatever its declared type, because the kernel delivers its body unchanged.
 
 ### Daemon Bridge, Logging, Panel & HTTP Security
 - `createDaemonExecutor(options)` / `createEmbeddedKernelExecutor(kernel, capabilities?)` / `interpretRouteResult(routed)`
@@ -63,6 +63,6 @@ Binary entry point: `dist/cli.js` (`bin.brud-mcp`).
 
 | Error Class | `code` | Thrown When |
 |:--|:--|:--|
-| `InjectionGuardError` | `MCP_INJECTION_REJECTED` | Invalid `kind`/`operation` identifier, raw `\r`/`\n`, forbidden tokens (`[END]`, `[/BRUD]`, `[BRUD]`, `[CALL`), or `{/...}` closing tags. |
+| `InjectionGuardError` | `MCP_INJECTION_REJECTED` | Invalid `kind`/`operation` identifier, raw `\r`/`\n` in a one-line value, forbidden tokens (`[END]`, `[/BRUD]`, `[BRUD]`, `[CALL`), `{/...}` closing tags in a one-line value, or a protected body that contains its own closing tag. Newlines and control tokens are allowed inside a protected body. |
 | `SchemaValidationError` | `MCP_SCHEMA_INVALID` | Forbidden keys (`__proto__`, `constructor`, `prototype`), undeclared keys, missing required keys, `undefined`, or non-finite numbers. |
 | `DaemonConnectionSetupError` | `MCP_DAEMON_SETUP_ERROR` | Non-`'ai'` tier passed to `assertAiTier`, missing `daemon.json`, or daemon startup failure. |

@@ -78,8 +78,13 @@ function castParameterValue(key: string, value: unknown, schemaType: string): un
 
 /**
  * Casts `operation.parameters` according to the matching kind operation's
- * declared `input.properties` JSON Schema, leaving open kinds and undeclared
- * or `string` fields unchanged.
+ * declared `input.properties` JSON Schema, leaving open kinds, undeclared
+ * fields, `string` fields, and protected fields unchanged.
+ *
+ * A protected parameter arrives as the literal body of its
+ * `{param}` … `{/param}` region. Casting it would change text the writer asked
+ * to keep byte-for-byte, so it is passed through even when its schema names a
+ * structured type.
  */
 export function castOperationParameters<TOp extends DispatchOperation>(
   operation: TOp,
@@ -99,6 +104,12 @@ export function castOperationParameters<TOp extends DispatchOperation>(
   const castParams: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(operation.parameters ?? {})) {
     const propSchema = properties[key];
+
+    if (isPlainRecord(propSchema) && propSchema.protected === true) {
+      castParams[key] = value;
+      continue;
+    }
+
     const schemaType = isPlainRecord(propSchema) && typeof propSchema.type === 'string'
       ? propSchema.type
       : undefined;
