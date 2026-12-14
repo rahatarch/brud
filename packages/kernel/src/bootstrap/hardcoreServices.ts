@@ -24,27 +24,27 @@ import type { HardcoreBootContext, HardcoreService } from './hardcore.js';
 
 /** Pinned digests of the identity registry package. */
 const IDENTITY_REGISTRY_SOURCE_HASH =
-  '9b1b73ed6ad48cb910f5f584bf51984561455fe998f93790a06359fd69aa11c2';
+  '6f14d297aba97b4ad38fe965e08869a7fd4eec413d42701cfde0dc29661db68e';
 const IDENTITY_REGISTRY_BUILT_HASH =
   'd30ee7fecfca06ad1f661a9125bb0eafa1d7750467c369ea59bd553bfe107fa1';
 
 /** Pinned digests of the exposed API registry package. */
 const EXPOSED_API_REGISTRY_SOURCE_HASH =
-  '0ef0c9e5ce5797410db2b3dd44d7359fbb2e10b4e8dc82b2db6f026f2cacb1bf';
+  '9fb59815af484a838aa4d6bb10d9d0d1683e05c115b9d4260f4f6236d650535e';
 const EXPOSED_API_REGISTRY_BUILT_HASH =
   'd7561ceb5a0830088bfac9a859c5e215dc3322ff08d8db5cf9665a10e66be961';
 
 /** Pinned digests of the parser package. */
 const PARSER_SOURCE_HASH =
-  '0c7310dae93d06b08cfc34dfd275f09fb50a97a07338b635be52d8594e940431';
+  '57403abbbf205bd7adc4c92fc337c4cbf34a79173c7fe53f0ef8018f7bd94779';
 const PARSER_BUILT_HASH =
-  '2b2520552e7652a0992677bd8607cbe0d4b798e4e629963a4a27727a851e3c37';
+  'f57babcc03f57f9a0cd4e54fe321a1b53b48af05684517cbac2d3ac0d17b4d21';
 
 /** Pinned digests of the router package. */
 const ROUTER_SOURCE_HASH =
-  '32af5d7bb8cb4211a088fc1e33e0946a81d40377c40b5181b67f5ff36ddd7ee6';
+  '055f0bccceb2d2beba164d22f0806d273b172b1684572ba4468bb6e465515b9c';
 const ROUTER_BUILT_HASH =
-  '1235a251dfddcf3c336341b15e5016c6d46f560c98f0f65f3c64bd285db3fc84';
+  '02d4dec7e76f92898e9928695638fef7d746fd13de4716940445419a90189ab5';
 
 /**
  * Pinned digests of the WASM cage package.
@@ -56,9 +56,9 @@ const ROUTER_BUILT_HASH =
  * a kernel build replaces.
  */
 const WASM_CAGE_SOURCE_HASH =
-  '30e9483448bc6adfeb77b8fabbc6922dcbb839cea493ee44280861520729a511';
+  'ca97e5160cbd4d32065acedd5c24cc1096ff3f3bcf1c3dde626a30de364607e5';
 const WASM_CAGE_BUILT_HASH =
-  '8fc3f3afac78141236f62db4c8074f3a48a032e7966b4a505877c258c630f247';
+  '1e004cb525825fb395603ad08abdd8de8eed3d6ad03f4e14b0796e8e37b80678';
 
 /**
  * Pinned digests of the events hardcore package.
@@ -70,12 +70,12 @@ const WASM_CAGE_BUILT_HASH =
  */
 /** Pinned digests of the interception package (recomputed with computePackageContentHash). */
 const INTERCEPTION_SOURCE_HASH =
-  '000cdceb69078df0b99eda3af34e7e25b96c48fd8295b76397bb8a70f4916a38';
+  'a7f2bf2243819f51543dbaa375be920e55f4b0db4ad032d63a6b931417a8a763';
 const INTERCEPTION_BUILT_HASH =
   '1b50d79c2ff245a73dd01e6b834c690e5063271f072cecd9f91e2c0521729f36';
 
 const EVENTS_SOURCE_HASH =
-  'd6966a6682b886c732002142d9d2446d96da5e47a370e20648c0130118a6312d';
+  '924b5b7810c3a1fe1df241667d12ca46442f2b2c160b7d5bdc9e390bd0044b91';
 const EVENTS_BUILT_HASH =
   'b91fc7107e7c7ba65304262ffd6daf35dd7d5e2f64c6d8ec707db74348a41cfa';
 

@@ -32,6 +32,30 @@ line two: with a colon
 [END]
 ```
 
+A brace region works because this kind declares no schema for the operation, so
+the parser cannot know which parameters are protected and keeps every region
+opaque. Once a kind does declare an input schema, mark the parameters that must
+receive literal text:
+
+```js
+add: {
+  description: 'Add a note',
+  input: {
+    type: 'object',
+    properties: {
+      title: { type: 'string' },
+      text: { type: 'string', protected: true },
+    },
+  },
+}
+```
+
+With that schema, `text` must use `{text}` … `{/text}` and `title` must use
+`title: value`. A marked parameter sent as `text: ...` is refused, and an
+unmarked parameter sent as `{title}` is refused too. Use the mark when the value
+is long, multi-line, or must stay exactly as written; leave it off for short
+one-line values.
+
 ## The participant that owns `note`
 
 `defineParticipant` accepts a `kinds` list too. This example is written as a plain descriptor so every part is visible:

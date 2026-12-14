@@ -19,6 +19,66 @@ text: buy milk
 - `key: value` lines are parameters. Values arrive as strings.
 - `[END]` closes the operation.
 
+### One-line and protected parameters
+
+A `key: value` line carries one short value. When a parameter must receive long
+or literal text — a file body, a patch, code — the kind marks it in the
+operation's input schema with `protected: true`:
+
+```js
+operations: {
+  write: {
+    input: {
+      type: 'object',
+      properties: {
+        path: { type: 'string' },
+        content: { type: 'string', protected: true },
+      },
+    },
+  },
+}
+```
+
+A marked parameter must use a brace block instead of a one-line value:
+
+```text
+[BRUD]
+[CALL doc write]
+path: notes/today.md
+{content}
+# Today
+
+- ship the kernel change
+- call Sam at 14:00
+{/content}
+[END]
+[/BRUD]
+```
+
+The rules follow from the mark:
+
+- A marked parameter accepts only the `{name}` … `{/name}` form. Sending it as
+  `name: value` fails the parse.
+- An unmarked parameter of the same operation accepts only `name: value`.
+  Sending it as a brace block fails the parse. This holds for the whole
+  operation as soon as one parameter is marked.
+- The body is kept byte for byte: blank lines, colons, braces and Brud-like text
+  arrive as written.
+- A block ends at the first line that is exactly `{/name}`. A body cannot
+  contain its own closing tag; check for it before you write the block.
+- A kind that declares `operations: 'open'` has no schema, so it marks nothing
+  and its brace blocks stay opaque, as before.
+
+#### In practice
+
+A user asks for work in a chat: "add a short intro to `notes/today.md`". The AI
+writes a Brud document with the file body in a protected block, because the body
+is multi-line and contains punctuation that a one-line value cannot carry. The
+kernel parses the document, checks that `content` is declared protected, and
+passes the literal body to the participant that owns the `doc` kind. The
+participant writes the file and returns a result. Nothing in the body is
+interpreted as Brud syntax along the way.
+
 The parser is **fail-closed**: a malformed document yields a failure and no partial operation list. A document can also exceed an operation limit (`OPERATION_LIMIT_EXCEEDED`).
 
 Each parsed operation has `index`, `kind`, `name` and `parameters`, all read-only.

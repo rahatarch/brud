@@ -91,6 +91,12 @@ export {
   isValidBrudKind,
 } from './brudOperation.js';
 
+export type { ProtectedAnnotationProblem } from './protectedParameters.js';
+export {
+  inspectProtectedAnnotation,
+  readProtectedParameterNames,
+} from './protectedParameters.js';
+
 export type { MiddlewareNext, Middleware, IExecutionPipeline } from './pipeline.js';
 
 export type { IOperationRegistry } from './registry.js';

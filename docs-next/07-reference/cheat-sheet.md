@@ -54,8 +54,16 @@ await kernel.shutdown();
 [BRUD]
 [CALL kind name]
 key: value
+{protectedParam}
+literal text, newlines allowed
+{/protectedParam}
 [END]
 [/BRUD]
 ```
+
+`protected: true` on an operation's `input.properties.<name>` selects the brace
+form. Put `protected: true` on the long or literal parameters and leave the rest
+one-line. Once one parameter is marked, a brace block for any other parameter
+of that operation fails.
 
 More: [Glossary](glossary.md) · [Error codes](error-codes.md) · [Troubleshooting](troubleshooting.md)

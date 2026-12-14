@@ -55,7 +55,7 @@ export function parseParameters(
 
     if (brace !== null) {
       throw new BrudParseError(
-        `unprotected parameter "${braceName}" must not use brace form`,
+        `parameter "${braceName}" is not declared protected and must use the "key: value" form`,
         line,
       );
     }

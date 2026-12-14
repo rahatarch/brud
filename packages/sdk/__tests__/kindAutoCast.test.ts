@@ -30,6 +30,15 @@ const KINDS: readonly KindDeclaration[] = [
           },
         },
       },
+      write: {
+        input: {
+          type: 'object',
+          properties: {
+            content: { type: 'object', protected: true },
+            plain: { type: 'object' },
+          },
+        },
+      },
       ping: { description: 'No input schema' },
     },
   },
@@ -123,6 +132,57 @@ describe('defineParticipant schema parameter auto-casting', () => {
       () => castOperationParameters({ kind: 'item', name: 'create', parameters: { tags: '{bad json' } }, kindsByName),
       (err: unknown) => err instanceof SdkError && err.code === 'SDK_PARAMETER_INVALID' && /tags/.test(err.message),
     );
+  });
+
+  it('leaves a protected parameter as the literal string it received', () => {
+    const cast = castOperationParameters(
+      {
+        kind: 'item',
+        name: 'write',
+        parameters: { content: '{"tier":"pro"}', plain: '{"tier":"pro"}' },
+      },
+      kindsByName,
+    );
+
+    assert.equal(cast.parameters.content, '{"tier":"pro"}');
+    assert.deepEqual(cast.parameters.plain, { tier: 'pro' });
+  });
+
+  it('E1: a protected string is passed through unchanged', () => {
+    const cast = castOperationParameters(
+      { kind: 'item', name: 'write', parameters: { content: 'plain text' } },
+      kindsByName,
+    );
+
+    assert.equal(cast.parameters.content, 'plain text', 'E1: a protected value must not be cast or trimmed');
+  });
+
+  it('E2: a protected JSON-looking string is not parsed', () => {
+    const cast = castOperationParameters(
+      { kind: 'item', name: 'write', parameters: { content: '{"a":1}' } },
+      kindsByName,
+    );
+
+    assert.equal(cast.parameters.content, '{"a":1}', 'E2: JSON-looking protected text must stay a string');
+  });
+
+  it('E3: a protected value typed object stays a string, by design', () => {
+    const cast = castOperationParameters(
+      { kind: 'item', name: 'write', parameters: { content: '{"tier":"pro"}' } },
+      kindsByName,
+    );
+
+    assert.equal(typeof cast.parameters.content, 'string', 'E3: a protected body must arrive as the literal string, whatever its schema type');
+    assert.equal(cast.parameters.content, '{"tier":"pro"}', 'E3: the literal text must be unchanged');
+  });
+
+  it('E4: an unmarked parameter keeps the existing cast', () => {
+    const cast = castOperationParameters(
+      { kind: 'item', name: 'write', parameters: { plain: '{"tier":"pro"}' } },
+      kindsByName,
+    );
+
+    assert.deepEqual(cast.parameters.plain, { tier: 'pro' }, 'E4: an unmarked object parameter must still be parsed');
   });
 
   it('passes through open kinds and operations without schemas unchanged', () => {

@@ -7,8 +7,9 @@
 /**
  * Constraint keywords the validator enforces. Anything else is rejected.
  *
- * `protected` is an accepted annotation keyword: it never constrains a value,
- * it only marks a parameter the Brud Protocol v2 parser treats as protected.
+ * `protected` is an accepted annotation keyword: it never constrains a value.
+ * The Router reads it on an operation input's top-level properties to select
+ * the `{param}` … `{/param}` form for that parameter; the validator ignores it.
  */
 export type JsonSchemaKeyword =
   | 'type'
