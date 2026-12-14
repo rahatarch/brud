@@ -18,7 +18,7 @@ text: buy milk
 [/BRUD]
 ```
 
-- `[BRUD]` ... `[/BRUD]` is the wrapper. Text outside it is ignored, so you can paste model output with chatter around it.
+- `[BRUD]` ... `[/BRUD]` is the wrapper. Text outside it is ignored, so you can paste model output with chatter around it, provided that text does not contain `[/BRUD]`.
 - `[CALL <kind> <operation>]` ... `[END]` is one operation. You can put several in one wrapper.
 - Lines inside are `key: value` parameters. Values arrive as strings.
 - For multi-line or literal text, use a brace region. The content is kept exactly as written:

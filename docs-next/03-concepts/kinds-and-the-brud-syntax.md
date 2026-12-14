@@ -14,7 +14,7 @@ text: buy milk
 [/BRUD]
 ```
 
-- `[BRUD]` ... `[/BRUD]` wraps a document. Prose outside it is ignored.
+- `[BRUD]` ... `[/BRUD]` wraps a document. Prose outside it is ignored, unless it contains `[/BRUD]`.
 - `[CALL <kind> <name>]` starts an operation. `<kind>` selects the owner, `<name>` is the action.
 - `key: value` lines are parameters. Values arrive as strings.
 - `[END]` closes the operation.

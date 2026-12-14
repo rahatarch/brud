@@ -42,6 +42,15 @@ const END_MARKER = '[END]';
  * Text outside the wrapper is ignored. A missing, reversed or unterminated
  * wrapper is a parse error.
  *
+ * Divergence note (best-effort helper): this function still closes at the first
+ * `[/BRUD]` it finds, including one that sits inside a protected parameter
+ * body. The live parser (`scanBrudDocument`) does NOT use this helper; it runs
+ * a region-aware state machine that treats `[/BRUD]` as the wrapper close only
+ * when no protected region is open. Use `scanBrudDocument` whenever a document
+ * may carry a protected body that contains `[/BRUD]`. This helper is retained
+ * for backward compatibility and for callers that only need a quick first-close
+ * slice.
+ *
  * @param raw - Untrusted model output.
  * @returns The body between the markers and its first-line number.
  */
@@ -67,8 +76,12 @@ export function extractWrapper(raw: string): { readonly body: string; readonly l
 /**
  * Scans a full document into ordered operations.
  *
- * The wrapper is extracted first, then every `[CALL …]` is split at the first
- * `[END]` that is not inside a protected parameter.
+ * A single state-machine pass: the first `[BRUD]` opens the wrapper; each
+ * `[CALL kind name]` header resolves the protected names for `(kind, name)`
+ * before its body is read; while a declared-protected `{name}` region is open,
+ * `[END]`, `[CALL …]` and `[/BRUD]` are literal content and only an own-line
+ * `{/name}` closes the region; `[/BRUD]` closes the wrapper only when no
+ * protected region is open and the parser is between calls.
  *
  * Header form: `[CALL <kind> <name>]`, e.g. `[CALL action list_sessions]`.
  * A bare `[CALL <name>]` header names no kind and is refused.
@@ -81,13 +94,25 @@ export function scanBrudDocument(
   raw: string,
   resolveProtected: ProtectedParameterResolver,
 ): readonly ScannedCall[] {
-  const { body, line } = extractWrapper(raw);
-  const lines = body.split('\n');
+  const text = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+
+  const open = text.indexOf(WRAPPER_OPEN);
+
+  if (open < 0) {
+    throw new BrudParseError('missing [BRUD] wrapper', lineAt(text, 0));
+  }
+
+  const openLine = lineAt(text, open);
+  const bodyStart = open + WRAPPER_OPEN.length;
+  const baseLine = lineAt(text, bodyStart);
+  const lines = text.slice(bodyStart).split('\n');
+
   const calls: ScannedCall[] = [];
 
   let index = 0;
+  let wrapperClosed = false;
 
-  while (index < lines.length) {
+  outer: while (index < lines.length) {
     const candidate = lines[index] ?? '';
 
     if (candidate.trim() === '') {
@@ -95,13 +120,18 @@ export function scanBrudDocument(
       continue;
     }
 
-    const header = parseCallHeader(candidate.trim(), line + index);
-
-    if (header === undefined) {
-      throw new BrudParseError('expected [CALL <kind> <name>]', line + index);
+    if (candidate.trim() === WRAPPER_CLOSE) {
+      wrapperClosed = true;
+      break outer;
     }
 
-    const openingLine = line + index;
+    const header = parseCallHeader(candidate.trim(), baseLine + index);
+
+    if (header === undefined) {
+      throw new BrudParseError('expected [CALL <kind> <name>]', baseLine + index);
+    }
+
+    const openingLine = baseLine + index;
     const protectedNames = resolveProtected(header.kind, header.name);
     const bodyLines: string[] = [];
 
@@ -130,6 +160,10 @@ export function scanBrudDocument(
         break;
       }
 
+      if (trimmed === WRAPPER_CLOSE) {
+        throw new BrudParseError('missing [END] for [CALL]', openingLine);
+      }
+
       const brace = BRACE_PATTERN.exec(trimmed);
       const braceName = brace?.[1] ?? '';
 
@@ -142,7 +176,7 @@ export function scanBrudDocument(
       }
 
       if (CALL_PATTERN.test(trimmed)) {
-        throw new BrudParseError('nested [CALL] is not allowed', line + index);
+        throw new BrudParseError('nested [CALL] is not allowed', baseLine + index);
       }
 
       bodyLines.push(current);
@@ -161,8 +195,12 @@ export function scanBrudDocument(
     });
   }
 
+  if (!wrapperClosed) {
+    throw new BrudParseError('unterminated [BRUD] wrapper', openLine);
+  }
+
   if (calls.length === 0) {
-    throw new BrudParseError('wrapper contains no [CALL] block', line);
+    throw new BrudParseError('wrapper contains no [CALL] block', baseLine);
   }
 
   return calls;
