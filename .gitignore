@@ -34,3 +34,6 @@ Cargo.lock
 # Local brand assets and blueprint notes
 BrudOS MCP Blueprint & Magic Onboarding Plan.md
 assets/brand/brudos-icon-512.png
+
+# Local agent scratch (never committed)
+.commandcode/
