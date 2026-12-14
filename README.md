@@ -193,7 +193,11 @@ For more details, see the [Security Model](docs-next/06-security/security-model.
 
 ## Local-first architecture
 
-BrudOS is designed to run locally.
+**Local-first describes where BrudOS runs, not what it can reach.** The agent engine you build with BrudOS is shipped with each copy of your product and runs independently on the machine where it is installed. It does not need a BrudOS-operated service to work.
+
+Local does not mean offline. A local engine can use the network like any other application: it can call external APIs, reach remote services, and talk to hosted models.
+
+This is different from centrally hosted execution, where the engine runs on the vendor's servers and your product is a thin client. A hosted mode is planned for BrudOS v0.2. Local execution is the default today.
 
 - No telemetry.
 - No required cloud account.
