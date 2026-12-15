@@ -78,6 +78,32 @@ Group 1 not read. Read it or confirm the skip is intentional.
 
 When the gate passes, each judgment is keyed by `file` + `operation`, hashed from the file's current content, and written to `.brudos/judgments.json`. The result is `{ ok, saved, refused, judgmentsPath }`.
 
+## Expose the judgments
+
+### 1. Wrap
+
+```json
+{ "name": "brud_wrap", "arguments": { "path": "/work/demo" } }
+```
+
+`brud_wrap` reads `.brudos/judgments.json`, keeps the entries whose `decision` is `expose`, and turns each into a `kind.operation` key. The kind is derived from the file exactly as the wrap compiler does: the base name stem, lower-cased, hyphenated, then stripped of hyphens (`src/usersService.ts` with `listUsers` becomes `usersservice.listUsers`). The keys are written to `.brudos/wrap-allow-list.json` as a plain JSON array, then the agent runs:
+
+```bash
+brud wrap . --mcp --allow-list <project>/.brudos/wrap-allow-list.json --json
+```
+
+That writes `brud.config.json`, the `brudos/` output tree, and `brud.mcp.json`. The result is `{ ok, exposedCount, noOp, allowListPath, mcpConfigPath, cliSummary, cliExitCode, error? }`.
+
+If no judgment is marked `expose`, the tool is a clean no-op (`noOp: true`, no CLI run). A missing judgment file returns `NOT_JUDGED`; a failed wrap returns `WRAP_FAILED`.
+
+### 2. List what is exposed
+
+```json
+{ "name": "brud_list_exposed", "arguments": { "path": "/work/demo" } }
+```
+
+Read-only. Reads the written `brud.mcp.json` and `brud.config.json` and reports every risk entry: operation key, derived MCP tool name, risk level (`allow`/`ask`/`block`), whether it is exposed, the default risk, any `expose`/`hide` policy, and the composition services. Wildcard keys (for example `*.purge`) report `toolName: null` because they do not map to one tool.
+
 ## State
 
 ```text
@@ -85,6 +111,7 @@ When the gate passes, each judgment is keyed by `file` + `operation`, hashed fro
   manifest.json                     # project record from brud_init
   state.json                        # init phase and last result
   judgments.json                    # brud_judge_save output
+  wrap-allow-list.json              # brud_wrap translation for brud wrap
   graph/
     manifest.json                   # total, group size, per-group read/skipped status
     groups.json                     # the sliced compressed graph
@@ -92,5 +119,7 @@ When the gate passes, each judgment is keyed by `file` + `operation`, hashed fro
     graphify-out/graph.json         # Graphify's raw graph
   logs/
 ```
+
+`brud wrap` also writes `brud.config.json`, `brud.mcp.json`, and the `brudos/` output tree in the project root.
 
 `.brudos/` is separate from `.brud/` (the kernel and daemon runtime directory). The agent never creates or touches `.brud/`.

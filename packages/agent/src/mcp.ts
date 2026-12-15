@@ -12,6 +12,14 @@ import {
   type JudgeSaveInput,
   type JudgeSaveResult,
 } from './understand.js';
+import {
+  runBrudListExposed,
+  runBrudWrap,
+  type ListExposedInput,
+  type ListExposedResult,
+  type WrapInput,
+  type WrapResult,
+} from './expose.js';
 
 /** The agent's package version, reported in the MCP handshake. */
 export const AGENT_VERSION = '0.1.0';
@@ -147,8 +155,53 @@ export const BRUD_JUDGE_SAVE_TOOL = {
   },
 } as const;
 
+/** The MCP tool definition for `brud_wrap`. */
+export const BRUD_WRAP_TOOL = {
+  name: 'brud_wrap',
+  description:
+    'Translate the expose decisions in .brudos/judgments.json into a kind.operation allow-list and run `brud wrap --mcp --allow-list --json`, '
+    + 'writing brud.mcp.json. No expose decisions means no wrap run.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      path: {
+        type: 'string',
+        description: 'The project directory that was analyzed and judged.',
+      },
+    },
+    required: ['path'],
+    additionalProperties: false,
+  },
+} as const;
+
+/** The MCP tool definition for `brud_list_exposed`. */
+export const BRUD_LIST_EXPOSED_TOOL = {
+  name: 'brud_list_exposed',
+  description:
+    'Read the written brud.mcp.json and composition and report what is exposed: operation key, derived tool name, risk level, '
+    + 'hide/expose policy, and default risk. Read-only.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      path: {
+        type: 'string',
+        description: 'The project directory to inspect.',
+      },
+    },
+    required: ['path'],
+    additionalProperties: false,
+  },
+} as const;
+
 /** Every tool the server advertises. */
-export const BRUD_TOOLS = [BRUD_INIT_TOOL, BRUD_ANALYZE_TOOL, BRUD_GRAPH_READ_TOOL, BRUD_JUDGE_SAVE_TOOL] as const;
+export const BRUD_TOOLS = [
+  BRUD_INIT_TOOL,
+  BRUD_ANALYZE_TOOL,
+  BRUD_GRAPH_READ_TOOL,
+  BRUD_JUDGE_SAVE_TOOL,
+  BRUD_WRAP_TOOL,
+  BRUD_LIST_EXPOSED_TOOL,
+] as const;
 
 /** A JSON-RPC 2.0 request, response, or notification. */
 export interface JsonRpcMessage {
@@ -166,6 +219,8 @@ export interface AgentServerOptions {
   readonly runAnalyze?: (input: AnalyzeInput) => Promise<AnalyzeResult>;
   readonly runGraphRead?: (input: GraphReadInput) => Promise<GraphReadResult>;
   readonly runJudgeSave?: (input: JudgeSaveInput) => Promise<JudgeSaveResult>;
+  readonly runWrap?: (input: WrapInput) => Promise<WrapResult>;
+  readonly runListExposed?: (input: ListExposedInput) => Promise<ListExposedResult>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -268,6 +323,13 @@ function judgeSaveInput(args: Record<string, unknown>): JudgeSaveInput {
   return { path: args.path, judgments };
 }
 
+function pathInput(args: Record<string, unknown>): { readonly path: string } {
+  if (typeof args.path !== 'string' || args.path.length === 0) {
+    throw new Error('arguments.path must be a non-empty string');
+  }
+  return { path: args.path };
+}
+
 async function dispatchTool(name: string, args: Record<string, unknown>, options: AgentServerOptions): Promise<Record<string, unknown>> {
   switch (name) {
     case BRUD_INIT_TOOL.name:
@@ -278,6 +340,10 @@ async function dispatchTool(name: string, args: Record<string, unknown>, options
       return toolResult(await (options.runGraphRead ?? runBrudGraphRead)(graphReadInput(args)));
     case BRUD_JUDGE_SAVE_TOOL.name:
       return toolResult(await (options.runJudgeSave ?? runBrudJudgeSave)(judgeSaveInput(args)));
+    case BRUD_WRAP_TOOL.name:
+      return toolResult(await (options.runWrap ?? runBrudWrap)(pathInput(args)));
+    case BRUD_LIST_EXPOSED_TOOL.name:
+      return toolResult(await (options.runListExposed ?? runBrudListExposed)(pathInput(args)));
     default:
       return {
         content: [{ type: 'text', text: `Unknown tool: ${name}` }],

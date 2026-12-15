@@ -9,7 +9,7 @@ source: src/understand.ts
 
 ## MCP server
 
-`brud-agent` serves MCP over stdio (newline-delimited JSON-RPC 2.0). It advertises `tools/listChanged: false` and four tools: `brud_init`, `brud_analyze`, `brud_graph_read`, `brud_judge_save`.
+`brud-agent` serves MCP over stdio (newline-delimited JSON-RPC 2.0). It advertises `tools/listChanged: false` and six tools: `brud_init`, `brud_analyze`, `brud_graph_read`, `brud_judge_save`, `brud_wrap`, `brud_list_exposed`.
 
 Supported methods: `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`. Unknown methods return JSON-RPC `-32601`; malformed JSON returns `-32700`.
 
@@ -74,6 +74,30 @@ Each accepted judgment is keyed by `file` + `operation` and stored as `{ operati
 
 Result: `{ ok, saved, refused: [{ operation, file, reason }], judgmentsPath, error? }`.
 
+## Tool `brud_wrap`
+
+| Field | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `path` | string | yes | — | The project directory that was analyzed and judged. |
+
+Reads `.brudos/judgments.json`, keeps entries with `decision: "expose"`, and maps each to a `kind.operation` key. The kind is the file stem, lower-cased, hyphenated, then stripped of hyphens (`src/usersService.ts` → `usersservice`). Duplicates are removed and the keys sorted.
+
+The keys are written to `.brudos/wrap-allow-list.json` as a plain JSON array (the CLI accepts an array of `kind.operation` strings), then the tool runs `brud wrap . --mcp --allow-list <file> --json` with the project as cwd. The CLI writes `brud.config.json`, `brudos/`, and `brud.mcp.json`.
+
+No `expose` entries → `{ ok: true, noOp: true, exposedCount: 0 }` with no CLI run and no allow-list file.
+
+Result: `{ ok, target, exposedCount, noOp, allowListPath, mcpConfigPath, cliSummary?, cliExitCode?, error? }`.
+
+## Tool `brud_list_exposed`
+
+| Field | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `path` | string | yes | — | The project directory to inspect. |
+
+Read-only. Reads `brud.mcp.json` (root or nested under `mcp`) and `brud.config.json`. Reports `defaultRisk`, `expose`/`hide` policy arrays, the composition services, and one entry per risk key: `{ key, kind, operation, toolName, risk, exposed }`. A wildcard key reports `toolName: null`. `exposed` is false only for `risk: "block"`.
+
+Result: `{ ok, target, mcpConfigPath, compositionPath, defaultRisk, expose, hide, entries, composition, error? }`.
+
 ## State files
 
 | Path | Written by | Contents |
@@ -81,7 +105,9 @@ Result: `{ ok, saved, refused: [{ operation, file, reason }], judgmentsPath, err
 | `.brudos/graph/groups.json` | `brud_analyze` | `{ schemaVersion, target, groupSize, groups: [{ serial, nodes, edges }] }` |
 | `.brudos/graph/manifest.json` | `brud_analyze`, `brud_graph_read` | `{ schemaVersion, target, totalNodes, totalEdges, totalGroups, groupSize, createdAt, updatedAt, groups: [{ serial, status }] }` |
 | `.brudos/judgments.json` | `brud_judge_save` | `{ schemaVersion, target, updatedAt, judgments: [{ operation, file, decision, reason, hash }] }` |
+| `.brudos/wrap-allow-list.json` | `brud_wrap` | A plain JSON array of `kind.operation` keys |
 | `.brudos/cache/graphify-out/graph.json` | Graphify via `brud_analyze` | The raw, compressed-at-read graph |
+| `brud.mcp.json`, `brud.config.json`, `brudos/` | `brud wrap` via `brud_wrap` | The written MCP policy, composition, and generated participants |
 
 ## Error codes
 
@@ -107,7 +133,14 @@ Result: `{ ok, saved, refused: [{ operation, file, reason }], judgmentsPath, err
 | `FILE_NOT_READABLE` | judge | A judgment's file is missing, unreadable, or outside the project. |
 | `INVALID_DECISION` | judge | The decision is not `expose`, `internal`, or `skip`. |
 | `OPERATION_AND_FILE_REQUIRED` | judge | `operation` or `file` is empty. |
+| `NOT_JUDGED` | wrap | `.brudos/judgments.json` does not exist. |
+| `INVALID_JUDGMENTS` | wrap | The judgments file has no `judgments` array. |
+| `WRAP_FAILED` | wrap | `brud wrap` exited non-zero. |
+| `WRAP_OUTPUT_INVALID` | wrap | `brud wrap` did not print its JSON summary. |
+| `WRAP_NO_MCP_CONFIG` | wrap | `brud wrap` did not write `brud.mcp.json`. |
+| `NOT_WRAPPED` | list exposed | `brud.mcp.json` does not exist. |
+| `INVALID_MCP_CONFIG` | list exposed | `brud.mcp.json` is not a JSON object. |
 
 ## Programmatic API
 
-`runBrudInit(input, options?)`, `runBrudAnalyze(input, options?)`, `runBrudGraphRead(input, options?)`, and `runBrudJudgeSave(input, options?)`. `options.run` overrides the external command runner and `options.now` overrides the clock; both exist for tests.
+`runBrudInit(input, options?)`, `runBrudAnalyze(input, options?)`, `runBrudGraphRead(input, options?)`, `runBrudJudgeSave(input, options?)`, `runBrudWrap(input, options?)`, and `runBrudListExposed(input)`. `options.run` overrides the external command runner and `options.now` overrides the clock; both exist for tests.
