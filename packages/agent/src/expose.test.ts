@@ -3,8 +3,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import type { BrudCliRunner } from './brud-cli.js';
 import { allowListKey, kindFromFile, runBrudListExposed, runBrudWrap } from './expose.js';
+
+const CLI = fileURLToPath(new URL('../../cli/dist/cli.js', import.meta.url));
 
 function project(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), 'brud-agent-expose-'));
@@ -162,4 +165,42 @@ test('brud_list_exposed reports a missing brud.mcp.json', async (t) => {
 
   assert.equal(result.ok, false);
   assert.equal(result.error?.code, 'NOT_WRAPPED');
+});
+
+test('brud_wrap end-to-end matches the compiler kind name', { skip: !existsSync(CLI) && 'build @brud/cli first' }, async (t) => {
+  const dir = project(t);
+  mkdirSync(join(dir, 'src'), { recursive: true });
+  writeFileSync(join(dir, 'src', 'invoice.ts'), 'export function openInvoice(id: string): string { return id; }\n', 'utf8');
+  writeJudgments(dir, [
+    { operation: 'openInvoice', file: 'src/invoice.ts', decision: 'expose', reason: 'public API', hash: 'a'.repeat(64) },
+  ]);
+
+  const previous = process.env.BRUD_CLI_PATH;
+  process.env.BRUD_CLI_PATH = CLI;
+  t.after(() => {
+    if (previous === undefined) {
+      delete process.env.BRUD_CLI_PATH;
+    } else {
+      process.env.BRUD_CLI_PATH = previous;
+    }
+  });
+
+  const result = await runBrudWrap({ path: dir });
+
+  assert.equal(result.ok, true, result.error?.message);
+  assert.deepEqual(readJson(join(dir, '.brudos', 'wrap-allow-list.json')), ['invoice.openInvoice']);
+
+  const mcp = readJson(join(dir, 'brud.mcp.json')) as { risk: Record<string, string>; defaultRisk: string };
+  assert.deepEqual(Object.keys(mcp.risk), ['invoice.openInvoice']);
+  assert.equal(mcp.defaultRisk, 'block');
+
+  // The compiler's own generated participant is the ground truth for kind and operation.
+  const generated = readFileSync(join(dir, 'brudos', 'src', 'invoice.participant.ts'), 'utf8');
+  assert.match(generated, /kind: 'invoice'/u);
+  assert.match(generated, /'openInvoice':/u);
+
+  const listed = await runBrudListExposed({ path: dir });
+  assert.equal(listed.ok, true, listed.error?.message);
+  assert.deepEqual(listed.entries.map((entry) => entry.key), ['invoice.openInvoice']);
+  assert.equal(listed.entries[0]?.toolName, 'invoice_openInvoice');
 });
