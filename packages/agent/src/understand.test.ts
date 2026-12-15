@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import type { CommandRun, CommandRunner } from './graphify.js';
+import { graphifySearchPaths, type CommandRun, type CommandRunner } from './graphify.js';
 import { agentPaths, runBrudAnalyze, runBrudGraphRead, runBrudJudgeSave } from './understand.js';
 
 const GRAPH = {
@@ -242,6 +242,7 @@ function writeExtract(graph: unknown): (args: readonly string[]) => void {
 
 test('brud_analyze installs graphify through pipx when it is missing', async (t) => {
   const dir = project(t);
+  isolateHome(t);
   let installed = false;
   const extract = writeExtract(GRAPH);
 
@@ -273,6 +274,7 @@ test('brud_analyze installs graphify through pipx when it is missing', async (t)
 
 test('brud_analyze falls back to uv when pipx is unavailable', async (t) => {
   const dir = project(t);
+  isolateHome(t);
   let installed = false;
   const extract = writeExtract(GRAPH);
 
@@ -324,7 +326,7 @@ test('brud_analyze reports GRAPHIFY_UNAVAILABLE when both installers fail', asyn
     if (command === 'uv' && args[0] === 'tool') {
       return { code: 1, stdout: '', stderr: 'uv failed' };
     }
-    return { code: 1, stdout: '', stderr: '' };
+    return { code: 127, stdout: '', stderr: 'not found' };
   };
 
   const result = await runBrudAnalyze({ path: dir }, { run });
@@ -345,4 +347,99 @@ test('brud_analyze reports which installers were unavailable', async (t) => {
   assert.equal(result.error?.code, 'GRAPHIFY_UNAVAILABLE');
   assert.match(result.error?.message ?? '', /pipx: not available/u);
   assert.match(result.error?.message ?? '', /uv: not available/u);
+});
+
+function isolateHome(t: TestContext): string {
+  const home = mkdtempSync(join(tmpdir(), 'brud-home-'));
+  const keys = ['HOME', 'PIPX_BIN_DIR', 'UV_TOOL_BIN_DIR', 'XDG_BIN_HOME'] as const;
+  const saved: Record<string, string | undefined> = {};
+  for (const key of keys) {
+    saved[key] = process.env[key];
+  }
+
+  process.env.HOME = home;
+  delete process.env.PIPX_BIN_DIR;
+  delete process.env.UV_TOOL_BIN_DIR;
+  delete process.env.XDG_BIN_HOME;
+
+  t.after(() => {
+    rmSync(home, { recursive: true, force: true });
+    for (const key of keys) {
+      const value = saved[key];
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
+  });
+
+  return home;
+}
+
+test('brud_analyze resolves graphify from a known install dir after an install', async (t) => {
+  const dir = project(t);
+  const home = isolateHome(t);
+  const binDir = join(home, '.local', 'bin');
+  const binary = join(binDir, process.platform === 'win32' ? 'graphify.exe' : 'graphify');
+
+  const extract = writeExtract(GRAPH);
+  const run: CommandRunner = async (command, args): Promise<CommandRun> => {
+    if (command === 'graphify') {
+      return { code: 127, stdout: '', stderr: 'not on PATH' };
+    }
+    if (command === binary && args[0] === '--version') {
+      return { code: 0, stdout: 'graphify 0.9.108\n', stderr: '' };
+    }
+    if (command === 'pipx' && args[0] === '--version') {
+      return { code: 0, stdout: '', stderr: '' };
+    }
+    if (command === 'pipx' && args[0] === 'install') {
+      // The install puts the binary in a known directory but not on PATH.
+      mkdirSync(binDir, { recursive: true });
+      writeFileSync(binary, '', { mode: 0o755 });
+      return { code: 0, stdout: '', stderr: '' };
+    }
+    if (args[0] === 'extract') {
+      extract(args);
+      return { code: 0, stdout: '', stderr: '' };
+    }
+    return { code: 127, stdout: '', stderr: 'not found' };
+  };
+
+  const result = await runBrudAnalyze({ path: dir, groupSize: 2 }, { run });
+
+  assert.equal(result.ok, true, result.error?.message);
+  assert.equal(result.graphify?.installedNow, true);
+  assert.equal(result.graphify?.command, 'pipx install graphifyy');
+  assert.equal(result.graphify?.path, binary);
+  assert.equal(result.graphify?.version, 'graphify 0.9.108');
+});
+
+test('brud_analyze names the directories searched when graphify is still missing', async (t) => {
+  const dir = project(t);
+  isolateHome(t);
+
+  const run: CommandRunner = async (command, args): Promise<CommandRun> => {
+    if (command === 'graphify') {
+      return { code: 127, stdout: '', stderr: 'not on PATH' };
+    }
+    if (command === 'pipx' && args[0] === '--version') {
+      return { code: 0, stdout: '', stderr: '' };
+    }
+    if (command === 'pipx' && args[0] === 'install') {
+      return { code: 0, stdout: '', stderr: '' };
+    }
+    return { code: 127, stdout: '', stderr: 'not found' };
+  };
+
+  const result = await runBrudAnalyze({ path: dir }, { run });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.error?.code, 'GRAPHIFY_UNAVAILABLE');
+  const message = result.error?.message ?? '';
+  assert.match(message, /Searched:/u);
+  for (const candidate of graphifySearchPaths()) {
+    assert.ok(message.includes(candidate), `message names ${candidate}`);
+  }
 });

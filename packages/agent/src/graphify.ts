@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 /** The result of one external command. */
@@ -27,6 +28,8 @@ export interface GraphifyProvision {
   readonly command: string | null;
   /** The version Graphify reported after provisioning, when it could be read. */
   readonly version: string | null;
+  /** The command used for graphify: `graphify` when on PATH, or an absolute path. Null when no invocation happened (cached graph). */
+  readonly path: string | null;
 }
 
 /** A compressed graph node: what an AI needs to decide exposure. */
@@ -108,10 +111,73 @@ async function commandAvailable(run: CommandRunner, command: string, cwd: string
   }
 }
 
+function graphifyBinaryName(): string {
+  return process.platform === 'win32' ? 'graphify.exe' : 'graphify';
+}
+
+/**
+ * Candidate paths where pipx and uv install executables. Checked only when the
+ * PATH probe fails, so an install that is not yet on PATH is still usable.
+ */
+export function graphifySearchPaths(): string[] {
+  const home = homedir();
+  const bin = graphifyBinaryName();
+  const bases = [
+    process.env.PIPX_BIN_DIR,
+    process.env.UV_TOOL_BIN_DIR,
+    process.env.XDG_BIN_HOME,
+    join(home, '.local', 'bin'),
+    join(home, '.cargo', 'bin'),
+  ].filter((dir): dir is string => typeof dir === 'string' && dir.length > 0);
+
+  const candidates = bases.map((dir) => join(dir, bin));
+  const venvBin = process.platform === 'win32' ? 'Scripts' : 'bin';
+
+  for (const venv of [
+    join(home, '.local', 'pipx', 'venvs', 'graphifyy'),
+    join(home, '.local', 'share', 'uv', 'tools', 'graphifyy'),
+  ]) {
+    candidates.push(join(venv, venvBin, bin));
+  }
+
+  return [...new Set(candidates)];
+}
+
+/** The first known install path that holds a file, plus every path that was checked. */
+function findInstalledGraphify(): { readonly path: string | null; readonly searched: readonly string[] } {
+  const searched = graphifySearchPaths();
+
+  for (const candidate of searched) {
+    try {
+      if (statSync(candidate).isFile()) {
+        return { path: candidate, searched };
+      }
+    } catch {
+      // Not there; keep looking.
+    }
+  }
+
+  return { path: null, searched };
+}
+
+/** Finds a runnable graphify: on PATH first, then in the known install directories. */
+async function probeGraphify(run: CommandRunner, cwd: string): Promise<{ readonly command: string | null; readonly searched: readonly string[] }> {
+  if (await commandAvailable(run, 'graphify', cwd)) {
+    return { command: 'graphify', searched: [] };
+  }
+
+  const found = findInstalledGraphify();
+  if (found.path !== null && await commandAvailable(run, found.path, cwd)) {
+    return { command: found.path, searched: found.searched };
+  }
+
+  return { command: null, searched: found.searched };
+}
+
 /** The version Graphify reports, or null when it cannot be read. */
-async function graphifyVersion(run: CommandRunner, cwd: string): Promise<string | null> {
+async function graphifyVersion(run: CommandRunner, command: string, cwd: string): Promise<string | null> {
   try {
-    const probe = await run('graphify', ['--version'], cwd);
+    const probe = await run(command, ['--version'], cwd);
     if (probe.code !== 0) {
       return null;
     }
@@ -124,13 +190,27 @@ async function graphifyVersion(run: CommandRunner, cwd: string): Promise<string 
 /**
  * Makes Graphify available, installing `graphifyy` through pipx or uv when the
  * binary is missing. Mirrors the CLI bridge's order; it does not import it.
+ * After an install, a PATH miss falls back to the known install directories.
  */
-async function provisionGraphify(target: string, run: CommandRunner): Promise<GraphifyProvision> {
-  if (await commandAvailable(run, 'graphify', target)) {
-    return { installedNow: false, command: null, version: await graphifyVersion(run, target) };
+async function provisionGraphify(
+  target: string,
+  run: CommandRunner,
+): Promise<{ readonly command: string; readonly provision: GraphifyProvision }> {
+  const initial = await probeGraphify(run, target);
+  if (initial.command !== null) {
+    return {
+      command: initial.command,
+      provision: {
+        installedNow: false,
+        command: null,
+        version: await graphifyVersion(run, initial.command, target),
+        path: initial.command,
+      },
+    };
   }
 
   const attempts: string[] = [];
+  let searched: readonly string[] = initial.searched;
 
   for (const installer of GRAPHIFY_INSTALLERS) {
     if (!(await commandAvailable(run, installer.command, target))) {
@@ -149,14 +229,27 @@ async function provisionGraphify(target: string, run: CommandRunner): Promise<Gr
     const label = `${installer.command} ${installer.args.join(' ')}`;
     attempts.push(`${label}: exit ${String(result.code)}`);
 
-    if (result.code === 0 && await commandAvailable(run, 'graphify', target)) {
-      return { installedNow: true, command: label, version: await graphifyVersion(run, target) };
+    if (result.code === 0) {
+      const resolved = await probeGraphify(run, target);
+      searched = resolved.searched.length > 0 ? resolved.searched : searched;
+
+      if (resolved.command !== null) {
+        return {
+          command: resolved.command,
+          provision: {
+            installedNow: true,
+            command: label,
+            version: await graphifyVersion(run, resolved.command, target),
+            path: resolved.command,
+          },
+        };
+      }
     }
   }
 
   throw new GraphifyError(
     'GRAPHIFY_UNAVAILABLE',
-    `Graphify is not on PATH and could not be installed. Attempts: ${attempts.join('; ')}. Install "graphifyy" manually and retry.`,
+    `Graphify is not on PATH and could not be installed or found. Attempts: ${attempts.join('; ')}. Searched: ${searched.join(', ')}. Install "graphifyy" manually and retry.`,
   );
 }
 
@@ -166,7 +259,8 @@ async function provisionGraphify(target: string, run: CommandRunner): Promise<Gr
  *
  * Graphify is invoked with `--out <target>/.brudos/cache`, so its output lands
  * at `<target>/.brudos/cache/graphify-out/graph.json`. Nothing outside the
- * agent's `.brudos/` directory is written.
+ * agent's `.brudos/` directory is written. When Graphify is resolved from a
+ * known install directory, every subsequent invocation uses that absolute path.
  */
 export async function ensureGraph(
   target: string,
@@ -176,14 +270,14 @@ export async function ensureGraph(
   const path = graphCachePath(target);
 
   if (!options.refresh && existsSync(path)) {
-    return { path, provision: { installedNow: false, command: null, version: null } };
+    return { path, provision: { installedNow: false, command: null, version: null, path: null } };
   }
 
-  const provision = await provisionGraphify(target, run);
+  const { command, provision } = await provisionGraphify(target, run);
   const outDir = graphCacheDir(target);
   await mkdir(outDir, { recursive: true });
 
-  const extracted = await run('graphify', ['extract', target, '--code-only', '--no-viz', '--out', outDir], target);
+  const extracted = await run(command, ['extract', target, '--code-only', '--no-viz', '--out', outDir], target);
 
   if (extracted.code !== 0) {
     throw new GraphifyError('GRAPHIFY_EXTRACT_FAILED', `Graphify could not build a graph: ${(extracted.stderr.trim() || extracted.stdout.trim() || `exit ${String(extracted.code)}`).slice(0, 2000)}`);

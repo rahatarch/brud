@@ -39,6 +39,7 @@ export {
   GRAPHIFY_INSTALLERS,
   graphCacheDir,
   graphCachePath,
+  graphifySearchPaths,
   GraphifyError,
   readGraph,
 } from './graphify.js';

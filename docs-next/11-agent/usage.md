@@ -35,9 +35,9 @@ The understand phase is three steps: analyze, read or skip every group, then sav
 { "name": "brud_analyze", "arguments": { "path": "/work/demo", "groupSize": 500 } }
 ```
 
-Graphify builds a code graph under `.brudos/cache/`. When `graphify` is missing, the agent runs `pipx install graphifyy`, then `uv tool install graphifyy`, and re-checks the binary. The agent compresses the graph to nodes `{ label, file, degree }` and edges `{ from, to, relation }`, then slices the nodes into numbered groups of `groupSize` (default 500). The total is fixed at slice time.
+Graphify builds a code graph under `.brudos/cache/`. When `graphify` is missing, the agent runs `pipx install graphifyy`, then `uv tool install graphifyy`, and re-checks the binary. If the install succeeds but the new binary is not yet on `PATH`, the agent looks in the known install directories (pipx, uv, `~/.local/bin`, `~/.cargo/bin`, and their environment overrides) and uses the absolute path it finds. The agent compresses the graph to nodes `{ label, file, degree }` and edges `{ from, to, relation }`, then slices the nodes into numbered groups of `groupSize` (default 500). The total is fixed at slice time.
 
-Result: `{ ok, totalNodes, totalEdges, totalGroups, groupSize, graphPath, groupsPath, manifestPath, graphify }`, where `graphify` reports `{ installedNow, command, version }` so a caller can see whether this call installed the tool and which command ran.
+Result: `{ ok, totalNodes, totalEdges, totalGroups, groupSize, graphPath, groupsPath, manifestPath, graphify }`, where `graphify` reports `{ installedNow, command, version, path }` so a caller can see whether this call installed the tool, which command ran, and which graphify path was used.
 
 ### 2. Read or skip every group
 
