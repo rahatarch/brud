@@ -1,31 +1,30 @@
 ---
 package: "@brud/agent"
 version: "0.1.0"
-status: planned
+status: beta
 source: src/index.ts
 ---
 
 # `@brud/agent`
 
-`@brud/agent` is the end-user-facing BrudOS agent. Its job is to make BrudOS feel like magic to someone who never sees the kernel: install it, connect your AI client, and prompt.
+`@brud/agent` is the end-user-facing BrudOS agent. It exposes BrudOS workflows to an AI client over MCP. The first tool is `brud_init`, which scaffolds a project by wrapping the Brud CLI.
 
 The central copy of these docs lives in [`docs-next/11-agent/`](../../docs-next/11-agent/README.md).
 
 ## Status
 
-Planned. This package is a scaffold; the setup flow is not implemented yet.
+Partial. `brud_init` is implemented and served over a stdio MCP server. The rest of the setup flow is not: there is no daemon download, client registration, or skill installation yet.
 
-## Who It Is For
+## What works
 
-- **End users and builders** using BrudOS through their AI client.
-- **AI agents** helping a user install and connect.
+- `brud-agent` — a stdio MCP server that advertises and runs `brud_init`.
+- `brud_init` — scaffolds a project non-interactively (`brud init`), then creates the agent-owned `.brudos/` state directory.
 
-## What It Cannot Do Yet
+## What does not work yet
 
-- It does not have a setup command.
-- It does not register an MCP server.
 - It does not download a daemon.
-- It does not install skill files or connect to an AI client.
+- It does not register an MCP server in an AI client.
+- It does not install skill files.
 
 ## Documentation
 
