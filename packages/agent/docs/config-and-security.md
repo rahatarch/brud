@@ -24,7 +24,7 @@ source: src/brud-init.ts
 
 - `install` defaults to `false`. Nothing reaches the network unless the caller sets `install: true`, which runs `npm install`.
 - The tool spawns the Brud CLI with the project directory as its cwd. It does not spawn a daemon, a shell, or a package manager other than npm.
-- `brud_analyze` spawns `graphify` and passes `--out <project>/.brudos/cache`, so Graphify's output stays inside the agent's state. It never installs Graphify and never writes `.brud/`.
+- `brud_analyze` spawns `graphify` and passes `--out <project>/.brudos/cache`, so Graphify's output stays inside the agent's state. When `graphify` is missing, it runs `pipx install graphifyy` or `uv tool install graphifyy` first, then re-checks. It never writes `.brud/`.
 - `brud_judge_save` hashes each judgment's file (SHA-256) and refuses paths that escape the project.
 
 ## Injection surface

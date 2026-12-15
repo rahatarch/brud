@@ -36,6 +36,7 @@ export {
   compressGraph,
   defaultCommandRunner,
   ensureGraph,
+  GRAPHIFY_INSTALLERS,
   graphCacheDir,
   graphCachePath,
   GraphifyError,
@@ -47,6 +48,8 @@ export type {
   CompressedEdge,
   CompressedGraph,
   CompressedNode,
+  EnsureGraphResult,
+  GraphifyProvision,
 } from './graphify.js';
 export {
   AGENT_VERSION,

@@ -8,7 +8,7 @@ source: src/brud-init.ts
 # Limits
 
 - **Four tools.** `brud_init`, `brud_analyze`, `brud_graph_read`, and `brud_judge_save`. There is no daemon download, client registration, or skill installation yet.
-- **Graphify is required.** `brud_analyze` needs `graphify` on `PATH` (the `graphifyy` package). The agent never installs it and never writes `.brud/`; its graph output goes to `.brudos/cache/`.
+- **Graphify is provisioned.** `brud_analyze` installs `graphifyy` through pipx or uv when `graphify` is not on `PATH`. If neither installer is available or both fail, it returns `GRAPHIFY_UNAVAILABLE` with the attempts. The agent never writes `.brud/`; graph output goes to `.brudos/cache/`.
 - **npm only.** No pnpm, yarn, bun, or cargo. `packageManager` accepts only `npm`.
 - **No Rust guest.** `language` is `as`, `js`, or `ts`. Rust scaffolding is out of scope.
 - **No prompts.** The agent always passes an explicit `--install` or `--no-install` to `brud init`.

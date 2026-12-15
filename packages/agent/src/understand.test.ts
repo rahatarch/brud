@@ -231,3 +231,118 @@ test('brud_judge_save refuses to run before analysis', async (t) => {
   assert.equal(result.ok, false);
   assert.equal(result.error?.code, 'NOT_ANALYZED');
 });
+
+function writeExtract(graph: unknown): (args: readonly string[]) => void {
+  return (args) => {
+    const out = args[args.indexOf('--out') + 1]!;
+    mkdirSync(join(out, 'graphify-out'), { recursive: true });
+    writeFileSync(join(out, 'graphify-out', 'graph.json'), JSON.stringify(graph), 'utf8');
+  };
+}
+
+test('brud_analyze installs graphify through pipx when it is missing', async (t) => {
+  const dir = project(t);
+  let installed = false;
+  const extract = writeExtract(GRAPH);
+
+  const run: CommandRunner = async (command, args): Promise<CommandRun> => {
+    if (command === 'graphify' && args[0] === '--version') {
+      return { code: installed ? 0 : 127, stdout: installed ? 'graphify 0.9.108\n' : '', stderr: '' };
+    }
+    if (command === 'pipx' && args[0] === '--version') {
+      return { code: 0, stdout: '', stderr: '' };
+    }
+    if (command === 'pipx' && args[0] === 'install' && args[1] === 'graphifyy') {
+      installed = true;
+      return { code: 0, stdout: '', stderr: '' };
+    }
+    if (command === 'graphify' && args[0] === 'extract') {
+      extract(args);
+      return { code: 0, stdout: '', stderr: '' };
+    }
+    return { code: 1, stdout: '', stderr: '' };
+  };
+
+  const result = await runBrudAnalyze({ path: dir, groupSize: 2 }, { run });
+
+  assert.equal(result.ok, true, result.error?.message);
+  assert.equal(result.graphify?.installedNow, true);
+  assert.equal(result.graphify?.command, 'pipx install graphifyy');
+  assert.equal(result.graphify?.version, 'graphify 0.9.108');
+});
+
+test('brud_analyze falls back to uv when pipx is unavailable', async (t) => {
+  const dir = project(t);
+  let installed = false;
+  const extract = writeExtract(GRAPH);
+
+  const run: CommandRunner = async (command, args): Promise<CommandRun> => {
+    if (command === 'graphify' && args[0] === '--version') {
+      return { code: installed ? 0 : 127, stdout: installed ? 'graphify 0.9.108\n' : '', stderr: '' };
+    }
+    if (command === 'pipx') {
+      return { code: 127, stdout: '', stderr: 'no pipx' };
+    }
+    if (command === 'uv' && args[0] === '--version') {
+      return { code: 0, stdout: '', stderr: '' };
+    }
+    if (command === 'uv' && args[0] === 'tool' && args[1] === 'install' && args[2] === 'graphifyy') {
+      installed = true;
+      return { code: 0, stdout: '', stderr: '' };
+    }
+    if (command === 'graphify' && args[0] === 'extract') {
+      extract(args);
+      return { code: 0, stdout: '', stderr: '' };
+    }
+    return { code: 1, stdout: '', stderr: '' };
+  };
+
+  const result = await runBrudAnalyze({ path: dir, groupSize: 2 }, { run });
+
+  assert.equal(result.ok, true, result.error?.message);
+  assert.equal(result.graphify?.installedNow, true);
+  assert.equal(result.graphify?.command, 'uv tool install graphifyy');
+  assert.equal(result.graphify?.version, 'graphify 0.9.108');
+});
+
+test('brud_analyze reports GRAPHIFY_UNAVAILABLE when both installers fail', async (t) => {
+  const dir = project(t);
+
+  const run: CommandRunner = async (command, args): Promise<CommandRun> => {
+    if (command === 'graphify') {
+      return { code: 127, stdout: '', stderr: 'not found' };
+    }
+    if (command === 'pipx' && args[0] === '--version') {
+      return { code: 0, stdout: '', stderr: '' };
+    }
+    if (command === 'pipx' && args[0] === 'install') {
+      return { code: 1, stdout: '', stderr: 'pipx failed' };
+    }
+    if (command === 'uv' && args[0] === '--version') {
+      return { code: 0, stdout: '', stderr: '' };
+    }
+    if (command === 'uv' && args[0] === 'tool') {
+      return { code: 1, stdout: '', stderr: 'uv failed' };
+    }
+    return { code: 1, stdout: '', stderr: '' };
+  };
+
+  const result = await runBrudAnalyze({ path: dir }, { run });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.error?.code, 'GRAPHIFY_UNAVAILABLE');
+  assert.match(result.error?.message ?? '', /pipx install graphifyy: exit 1/u);
+  assert.match(result.error?.message ?? '', /uv tool install graphifyy: exit 1/u);
+});
+
+test('brud_analyze reports which installers were unavailable', async (t) => {
+  const dir = project(t);
+
+  const run: CommandRunner = async (): Promise<CommandRun> => ({ code: 127, stdout: '', stderr: 'not found' });
+  const result = await runBrudAnalyze({ path: dir }, { run });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.error?.code, 'GRAPHIFY_UNAVAILABLE');
+  assert.match(result.error?.message ?? '', /pipx: not available/u);
+  assert.match(result.error?.message ?? '', /uv: not available/u);
+});

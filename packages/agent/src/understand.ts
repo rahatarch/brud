@@ -10,6 +10,7 @@ import {
   type CompressedEdge,
   type CompressedNode,
   type GraphifyError,
+  type GraphifyProvision,
 } from './graphify.js';
 
 /** A structured error returned instead of throwing. */
@@ -157,6 +158,7 @@ export interface AnalyzeResult {
   readonly groupSize: number;
   readonly groupsPath: string;
   readonly manifestPath: string;
+  readonly graphify?: GraphifyProvision;
   readonly error?: AgentError;
 }
 
@@ -194,11 +196,12 @@ export async function runBrudAnalyze(input: AnalyzeInput, options: UnderstandOpt
 
   let graphPath = '';
   try {
-    graphPath = await ensureGraph(target, {
+    const ensured = await ensureGraph(target, {
       ...(options.run === undefined ? {} : { run: options.run }),
       ...(input.refresh === undefined ? {} : { refresh: input.refresh }),
     });
-    const compressed = compressGraph(await readGraph(graphPath));
+    graphPath = ensured.path;
+    const compressed = compressGraph(await readGraph(ensured.path));
     const groups = chunkNodes(compressed.nodes, compressed.edges, groupSize);
 
     await mkdir(paths.graphDir, { recursive: true });
@@ -233,6 +236,7 @@ export async function runBrudAnalyze(input: AnalyzeInput, options: UnderstandOpt
       groupSize,
       groupsPath: paths.groupsPath,
       manifestPath: paths.manifestPath,
+      graphify: ensured.provision,
     };
   } catch (error: unknown) {
     return {

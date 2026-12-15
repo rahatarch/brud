@@ -13,6 +13,22 @@ export interface CommandRun {
 /** Runs `command args...` in `cwd`. Injected by tests. */
 export type CommandRunner = (command: string, args: readonly string[], cwd: string) => Promise<CommandRun>;
 
+/** Installers tried in order when `graphify` is not on PATH, matching the CLI bridge. */
+export const GRAPHIFY_INSTALLERS: readonly { readonly command: string; readonly args: readonly string[] }[] = [
+  { command: 'pipx', args: ['install', 'graphifyy'] },
+  { command: 'uv', args: ['tool', 'install', 'graphifyy'] },
+];
+
+/** What provisioning did for one analyze call. */
+export interface GraphifyProvision {
+  /** True when this call installed Graphify. */
+  readonly installedNow: boolean;
+  /** The install command that ran, for example `pipx install graphifyy`. */
+  readonly command: string | null;
+  /** The version Graphify reported after provisioning, when it could be read. */
+  readonly version: string | null;
+}
+
 /** A compressed graph node: what an AI needs to decide exposure. */
 export interface CompressedNode {
   readonly label: string;
@@ -31,6 +47,12 @@ export interface CompressedEdge {
 export interface CompressedGraph {
   readonly nodes: readonly CompressedNode[];
   readonly edges: readonly CompressedEdge[];
+}
+
+/** The graph path and how it was provisioned. */
+export interface EnsureGraphResult {
+  readonly path: string;
+  readonly provision: GraphifyProvision;
 }
 
 /** The graph could not be produced. */
@@ -76,38 +98,88 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+/** Whether a command can run; `--version` exiting 0 or 1 means it is present (the CLI bridge rule). */
+async function commandAvailable(run: CommandRunner, command: string, cwd: string): Promise<boolean> {
+  try {
+    const probe = await run(command, ['--version'], cwd);
+    return probe.code === 0 || probe.code === 1;
+  } catch {
+    return false;
+  }
+}
+
+/** The version Graphify reports, or null when it cannot be read. */
+async function graphifyVersion(run: CommandRunner, cwd: string): Promise<string | null> {
+  try {
+    const probe = await run('graphify', ['--version'], cwd);
+    if (probe.code !== 0) {
+      return null;
+    }
+    return probe.stdout.trim().split('\n')[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Ensures a graph exists for `target`, building it with Graphify when absent.
+ * Makes Graphify available, installing `graphifyy` through pipx or uv when the
+ * binary is missing. Mirrors the CLI bridge's order; it does not import it.
+ */
+async function provisionGraphify(target: string, run: CommandRunner): Promise<GraphifyProvision> {
+  if (await commandAvailable(run, 'graphify', target)) {
+    return { installedNow: false, command: null, version: await graphifyVersion(run, target) };
+  }
+
+  const attempts: string[] = [];
+
+  for (const installer of GRAPHIFY_INSTALLERS) {
+    if (!(await commandAvailable(run, installer.command, target))) {
+      attempts.push(`${installer.command}: not available`);
+      continue;
+    }
+
+    let result: CommandRun;
+    try {
+      result = await run(installer.command, installer.args, target);
+    } catch (error: unknown) {
+      attempts.push(`${installer.command} ${installer.args.join(' ')}: ${error instanceof Error ? error.message : String(error)}`);
+      continue;
+    }
+
+    const label = `${installer.command} ${installer.args.join(' ')}`;
+    attempts.push(`${label}: exit ${String(result.code)}`);
+
+    if (result.code === 0 && await commandAvailable(run, 'graphify', target)) {
+      return { installedNow: true, command: label, version: await graphifyVersion(run, target) };
+    }
+  }
+
+  throw new GraphifyError(
+    'GRAPHIFY_UNAVAILABLE',
+    `Graphify is not on PATH and could not be installed. Attempts: ${attempts.join('; ')}. Install "graphifyy" manually and retry.`,
+  );
+}
+
+/**
+ * Ensures a graph exists for `target`, provisioning Graphify and building the
+ * graph when absent.
  *
  * Graphify is invoked with `--out <target>/.brudos/cache`, so its output lands
  * at `<target>/.brudos/cache/graphify-out/graph.json`. Nothing outside the
- * agent's `.brudos/` directory is written. The tool is never installed here.
+ * agent's `.brudos/` directory is written.
  */
 export async function ensureGraph(
   target: string,
   options: { readonly run?: CommandRunner; readonly refresh?: boolean } = {},
-): Promise<string> {
+): Promise<EnsureGraphResult> {
   const run = options.run ?? defaultCommandRunner;
   const path = graphCachePath(target);
 
   if (!options.refresh && existsSync(path)) {
-    return path;
+    return { path, provision: { installedNow: false, command: null, version: null } };
   }
 
-  let version: CommandRun;
-  try {
-    version = await run('graphify', ['--version'], target);
-  } catch (error: unknown) {
-    throw new GraphifyError(
-      'GRAPHIFY_UNAVAILABLE',
-      `The Graphify tool is not available (${error instanceof Error ? error.message : String(error)}). Install "graphifyy" and put "graphify" on PATH, then retry.`,
-    );
-  }
-
-  if (version.code !== 0) {
-    throw new GraphifyError('GRAPHIFY_UNAVAILABLE', 'The Graphify tool is not available. Install "graphifyy" and put "graphify" on PATH, then retry.');
-  }
-
+  const provision = await provisionGraphify(target, run);
   const outDir = graphCacheDir(target);
   await mkdir(outDir, { recursive: true });
 
@@ -121,7 +193,7 @@ export async function ensureGraph(
     throw new GraphifyError('GRAPHIFY_EXTRACT_FAILED', `Graphify did not write ${path}`);
   }
 
-  return path;
+  return { path, provision };
 }
 
 /** Reads and parses a graph document. */

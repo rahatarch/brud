@@ -36,11 +36,11 @@ Result: `{ ok, alreadyInitialized, projectPath, name, kind, guest, language, pac
 | `groupSize` | integer | no | `500` | Nodes per group. Must be positive. |
 | `refresh` | boolean | no | `false` | Rebuild the graph even when a cached one exists. |
 
-Graphify is invoked as `graphify extract <path> --code-only --no-viz --out <path>/.brudos/cache`, so the raw graph lands at `<path>/.brudos/cache/graphify-out/graph.json`. The agent never installs Graphify and never writes `.brud/`. If a cached graph exists, it is reused unless `refresh` is true.
+Graphify is invoked as `graphify extract <path> --code-only --no-viz --out <path>/.brudos/cache`, so the raw graph lands at `<path>/.brudos/cache/graphify-out/graph.json`. If `graphify` is not on `PATH`, the agent runs `pipx install graphifyy`, then `uv tool install graphifyy`, and re-checks; failure returns `GRAPHIFY_UNAVAILABLE` with the attempts. It never writes `.brud/`. If a cached graph exists, it is reused unless `refresh` is true.
 
 The graph is compressed to nodes `{ label, file, degree }` and edges `{ from, to, relation }`. Nodes are sorted by label then file; edges by from, to, relation. Metadata (`_origin`, `_ts_fields`, `norm_label`, community, confidence) is dropped.
 
-Result: `{ ok, target, graphPath, totalNodes, totalEdges, totalGroups, groupSize, groupsPath, manifestPath, error? }`. The total is fixed at slice time.
+Result: `{ ok, target, graphPath, totalNodes, totalEdges, totalGroups, groupSize, groupsPath, manifestPath, graphify?, error? }`. `graphify` is `{ installedNow, command, version }`. The total is fixed at slice time.
 
 ## Tool `brud_graph_read`
 

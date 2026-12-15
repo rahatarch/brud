@@ -13,7 +13,7 @@ source: src/understand.ts
 brud-agent
 ```
 
-`brud-agent` speaks newline-delimited JSON-RPC on stdin/stdout. Point an MCP client at it, or run it directly for debugging. `brud_init` needs the Brud CLI (`brud` on `PATH`, or `BRUD_CLI_PATH`); `brud_analyze` needs Graphify (`graphify` on `PATH`, from the `graphifyy` package).
+`brud-agent` speaks newline-delimited JSON-RPC on stdin/stdout. Point an MCP client at it, or run it directly for debugging. `brud_init` needs the Brud CLI (`brud` on `PATH`, or `BRUD_CLI_PATH`). `brud_analyze` needs Graphify; when `graphify` is not on `PATH`, it installs the `graphifyy` package itself through pipx, then uv.
 
 ## Initialize a project
 
@@ -35,9 +35,9 @@ The understand phase is three steps: analyze, read or skip every group, then sav
 { "name": "brud_analyze", "arguments": { "path": "/work/demo", "groupSize": 500 } }
 ```
 
-Graphify builds a code graph under `.brudos/cache/`. The agent compresses it to nodes `{ label, file, degree }` and edges `{ from, to, relation }`, then slices the nodes into numbered groups of `groupSize` (default 500). The total is fixed at slice time.
+Graphify builds a code graph under `.brudos/cache/`. When `graphify` is missing, the agent runs `pipx install graphifyy`, then `uv tool install graphifyy`, and re-checks the binary. The agent compresses the graph to nodes `{ label, file, degree }` and edges `{ from, to, relation }`, then slices the nodes into numbered groups of `groupSize` (default 500). The total is fixed at slice time.
 
-Result: `{ ok, totalNodes, totalEdges, totalGroups, groupSize, graphPath, groupsPath, manifestPath }`.
+Result: `{ ok, totalNodes, totalEdges, totalGroups, groupSize, graphPath, groupsPath, manifestPath, graphify }`, where `graphify` reports `{ installedNow, command, version }` so a caller can see whether this call installed the tool and which command ran.
 
 ### 2. Read or skip every group
 
