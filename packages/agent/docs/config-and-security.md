@@ -1,10 +1,28 @@
 ---
 package: "@brud/agent"
 version: "0.1.0"
-status: planned
-source: src/index.ts
+status: beta
+source: src/brud-init.ts
 ---
 
-# Configuration and Security
+# Configuration and security
 
-Not applicable: the package stores no settings or secrets yet. Where each setting and secret is stored will be documented here when the setup flow ships.
+## What the agent writes
+
+- The project files created by `brud init`.
+- `.brudos/` inside the project: `manifest.json`, `state.json`, `logs/`, `cache/`.
+- One line, `.brudos/`, in the project's `.gitignore`.
+
+## What the agent never touches
+
+- `.brud/` — the kernel and daemon runtime directory (state, identity, tokens, history). The agent does not create, read, or change it.
+- Existing files it did not create. A non-empty directory that is not a project made by `brud init` is refused with `PROJECT_NOT_EMPTY`.
+
+## Network and processes
+
+- `install` defaults to `false`. Nothing reaches the network unless the caller sets `install: true`, which runs `npm install`.
+- The tool spawns the Brud CLI with the project directory as its cwd. It does not spawn a daemon, a shell, or a package manager other than npm.
+
+## Injection surface
+
+`path` becomes a child-process cwd, and the participant name is derived from its base name. The name is normalized to `[a-z0-9-]`. The tool does not accept free-form CLI arguments; it builds the `brud init` argv from booleans and a fixed language enum.
