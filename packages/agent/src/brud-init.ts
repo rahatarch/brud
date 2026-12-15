@@ -90,6 +90,38 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+/**
+ * Parses the CLI's JSON result. `brud init --install` runs `npm install` with
+ * inherited stdio, so npm's output lands on stdout before the JSON document;
+ * find the last top-level `{` line and parse from there.
+ */
+function parseCliJson(text: string): unknown | undefined {
+  const trimmed = text.trim();
+  if (trimmed === '') {
+    return undefined;
+  }
+
+  try {
+    return JSON.parse(trimmed) as unknown;
+  } catch {
+    // Fall through to the trailing-object search.
+  }
+
+  const lines = text.split('\n');
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    if (lines[index]?.trim() !== '{') {
+      continue;
+    }
+    try {
+      return JSON.parse(lines.slice(index).join('\n').trim()) as unknown;
+    } catch {
+      // Keep looking for an earlier candidate.
+    }
+  }
+
+  return undefined;
+}
+
 function errorResult(
   input: BrudInitInput,
   projectPath: string,
@@ -368,16 +400,14 @@ export async function runBrudInit(input: BrudInitInput, options: BrudInitOptions
     });
   }
 
-  let parsed: Record<string, unknown> = {};
-  try {
-    const value: unknown = JSON.parse(cliRun.stdout);
-    parsed = isRecord(value) ? value : {};
-  } catch {
+  const parsedValue = parseCliJson(cliRun.stdout);
+  if (!isRecord(parsedValue)) {
     return errorResult(input, projectPath, name, createdAt, {
       code: 'INIT_OUTPUT_INVALID',
       message: 'brud init did not print the expected JSON result',
     });
   }
+  const parsed = parsedValue;
 
   const resultName = typeof parsed.name === 'string' && parsed.name.length > 0 ? parsed.name : name;
   const files = Array.isArray(parsed.files) ? parsed.files.filter((file): file is string => typeof file === 'string') : [];

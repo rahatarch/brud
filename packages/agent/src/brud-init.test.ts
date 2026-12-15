@@ -173,3 +173,41 @@ test('normalizeName trims hyphen runs without regex backtracking', { timeout: 20
   const pathological = `a${'-'.repeat(100_000)}b`;
   assert.equal(normalizeName(pathological), pathological);
 });
+
+test('brud_init parses the JSON result after npm install output', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'brud-agent-init-npm-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const run = async (args: readonly string[]) => {
+    if (args[0] === '--version') {
+      return { code: 0, stdout: '0.1.2\n', stderr: '' };
+    }
+    if (args[0] === 'init') {
+      return {
+        code: 0,
+        stdout: [
+          'npm notice created a lockfile',
+          'added 42 packages, and audited 43 packages in 2s',
+          '{',
+          `  "dir": ${JSON.stringify(dir)},`,
+          '  "name": "demo",',
+          '  "kind": false,',
+          '  "files": ["package.json", "brud.config.json"],',
+          '  "configWritten": true',
+          '}',
+          '',
+        ].join('\n'),
+        stderr: '',
+      };
+    }
+    return { code: 1, stdout: '', stderr: 'unexpected' };
+  };
+
+  const result = await runBrudInit({ path: dir, install: true }, { run });
+
+  assert.equal(result.ok, true, result.error?.message);
+  assert.equal(result.configWritten, true);
+  assert.equal(result.phase, 'installed');
+  assert.deepEqual(result.files, ['package.json', 'brud.config.json']);
+  assert.ok(existsSync(join(dir, '.brudos', 'manifest.json')));
+});
