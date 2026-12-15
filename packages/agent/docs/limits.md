@@ -7,7 +7,8 @@ source: src/brud-init.ts
 
 # Limits
 
-- **Six tools.** `brud_init`, `brud_analyze`, `brud_graph_read`, `brud_judge_save`, `brud_wrap`, and `brud_list_exposed`. There is no daemon download, client registration, or skill installation yet.
+- **Seven tools.** `brud_init`, `brud_analyze`, `brud_graph_read`, `brud_judge_save`, `brud_wrap`, `brud_list_exposed`, and `brud_inspect`. There is no daemon download, client registration, or skill installation yet.
+- **`brud_inspect` needs a kernel.** The CLI boots the composition in a scratch kernel, so the project must have `@brud/kernel` installed and a valid `brud.config.json`. The agent does not boot anything itself and writes nothing.
 - **Graphify is provisioned.** `brud_analyze` installs `graphifyy` through pipx or uv when `graphify` is not on `PATH`. If the install succeeds but `PATH` still misses it, the agent resolves the binary from known install directories (`PIPX_BIN_DIR`, `UV_TOOL_BIN_DIR`, `XDG_BIN_HOME`, `~/.local/bin`, `~/.cargo/bin`, pipx venvs, uv tools) and uses that absolute path. If it cannot be found, it returns `GRAPHIFY_UNAVAILABLE` listing the attempts and every path searched. The agent never writes `.brud/`; graph output goes to `.brudos/cache/`.
 - **npm only.** No pnpm, yarn, bun, or cargo. `packageManager` accepts only `npm`.
 - **No Rust guest.** `language` is `as`, `js`, or `ts`. Rust scaffolding is out of scope.

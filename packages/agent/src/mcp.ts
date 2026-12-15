@@ -20,6 +20,7 @@ import {
   type WrapInput,
   type WrapResult,
 } from './expose.js';
+import { runBrudInspect, type InspectInput, type InspectResult } from './inspect.js';
 
 /** The agent's package version, reported in the MCP handshake. */
 export const AGENT_VERSION = '0.1.0';
@@ -193,6 +194,30 @@ export const BRUD_LIST_EXPOSED_TOOL = {
   },
 } as const;
 
+/** The MCP tool definition for `brud_inspect`. */
+export const BRUD_INSPECT_TOOL = {
+  name: 'brud_inspect',
+  description:
+    'Run `brud inspect <config> --json` and return the project participants, kinds, and package exposures, '
+    + 'optionally probing each exposure with one or more capabilities. Read-only.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      path: {
+        type: 'string',
+        description: 'The project directory, or the composition file itself.',
+      },
+      capabilities: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Capabilities to probe, mirroring repeated --cap flags.',
+      },
+    },
+    required: ['path'],
+    additionalProperties: false,
+  },
+} as const;
+
 /** Every tool the server advertises. */
 export const BRUD_TOOLS = [
   BRUD_INIT_TOOL,
@@ -201,6 +226,7 @@ export const BRUD_TOOLS = [
   BRUD_JUDGE_SAVE_TOOL,
   BRUD_WRAP_TOOL,
   BRUD_LIST_EXPOSED_TOOL,
+  BRUD_INSPECT_TOOL,
 ] as const;
 
 /** A JSON-RPC 2.0 request, response, or notification. */
@@ -221,6 +247,7 @@ export interface AgentServerOptions {
   readonly runJudgeSave?: (input: JudgeSaveInput) => Promise<JudgeSaveResult>;
   readonly runWrap?: (input: WrapInput) => Promise<WrapResult>;
   readonly runListExposed?: (input: ListExposedInput) => Promise<ListExposedResult>;
+  readonly runInspect?: (input: InspectInput) => Promise<InspectResult>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -330,6 +357,17 @@ function pathInput(args: Record<string, unknown>): { readonly path: string } {
   return { path: args.path };
 }
 
+function inspectInput(args: Record<string, unknown>): InspectInput {
+  const base = pathInput(args);
+  if (args.capabilities !== undefined && (!Array.isArray(args.capabilities) || args.capabilities.some((item) => typeof item !== 'string'))) {
+    throw new Error('arguments.capabilities must be an array of strings');
+  }
+  return {
+    ...base,
+    ...(Array.isArray(args.capabilities) ? { capabilities: args.capabilities as string[] } : {}),
+  };
+}
+
 async function dispatchTool(name: string, args: Record<string, unknown>, options: AgentServerOptions): Promise<Record<string, unknown>> {
   switch (name) {
     case BRUD_INIT_TOOL.name:
@@ -344,6 +382,8 @@ async function dispatchTool(name: string, args: Record<string, unknown>, options
       return toolResult(await (options.runWrap ?? runBrudWrap)(pathInput(args)));
     case BRUD_LIST_EXPOSED_TOOL.name:
       return toolResult(await (options.runListExposed ?? runBrudListExposed)(pathInput(args)));
+    case BRUD_INSPECT_TOOL.name:
+      return toolResult(await (options.runInspect ?? runBrudInspect)(inspectInput(args)));
     default:
       return {
         content: [{ type: 'text', text: `Unknown tool: ${name}` }],

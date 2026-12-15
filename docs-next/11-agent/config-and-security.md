@@ -19,6 +19,8 @@ source: src/brud-init.ts
 
 `brud_list_exposed` writes nothing; it only reads `brud.mcp.json` and `brud.config.json`.
 
+`brud_inspect` writes nothing. It spawns `brud inspect <brud.config.json> --json`, which boots the composition in the CLI's own scratch kernel; the agent does not read or write `.brud/`.
+
 ## What the agent never touches
 
 - `.brud/` — the kernel and daemon runtime directory (state, identity, tokens, history). The agent does not create, read, or change it.

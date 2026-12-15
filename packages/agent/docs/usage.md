@@ -104,6 +104,18 @@ If no judgment is marked `expose`, the tool is a clean no-op (`noOp: true`, no C
 
 Read-only. Reads the written `brud.mcp.json` and `brud.config.json` and reports every risk entry: operation key, derived MCP tool name, risk level (`allow`/`ask`/`block`), whether it is exposed, the default risk, any `expose`/`hide` policy, and the composition services. Wildcard keys (for example `*.purge`) report `toolName: null` because they do not map to one tool.
 
+## Inspect the project
+
+```json
+{ "name": "brud_inspect", "arguments": { "path": "/work/demo", "capabilities": ["vault:read"] } }
+```
+
+Read-only. Resolves `path` (a project directory or the composition file) and runs `brud inspect <brud.config.json> --json`, adding one `--cap` per entry in `capabilities`. The CLI boots the composition in a scratch kernel, so the project needs `@brud/kernel` installed.
+
+Result: `{ ok, target, configPath, participants, kinds, packages, findings?, cliExitCode?, error? }`. `participants` are `{ id, tier, initialized }`, `kinds` are `{ kind, description?, operations? }`, and `packages` carry their exposures and capability probes (`resolves.none`, `resolves.policy`, and `resolves.given` when a capability was supplied).
+
+A missing composition returns `NO_COMPOSITION`; a failed inspect returns `INSPECT_FAILED` with the first failing finding's cause.
+
 ## State
 
 ```text
