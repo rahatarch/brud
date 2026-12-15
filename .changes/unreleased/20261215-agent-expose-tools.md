@@ -4,7 +4,7 @@ component: agent
 type: Added
 bump: minor
 issue: 192
-pr: 0
+pr: 193
 breaking: false
 ---
 
