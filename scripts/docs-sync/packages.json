@@ -3,7 +3,8 @@
     "@brud/db",
     "@brud/workspace",
     "@brud/mcp",
-    "@brud/cli"
+    "@brud/cli",
+    "@brud/agent"
   ],
   "packages": {
     "@brud/db": {
@@ -21,6 +22,10 @@
     "@brud/cli": {
       "source": "packages/cli/docs",
       "target": "docs-next/04-cli"
+    },
+    "@brud/agent": {
+      "source": "packages/agent/docs",
+      "target": "docs-next/11-agent"
     }
   }
 }
