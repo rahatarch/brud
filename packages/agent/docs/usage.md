@@ -2,7 +2,7 @@
 package: "@brud/agent"
 version: "0.1.0"
 status: beta
-source: src/brud-init.ts
+source: src/understand.ts
 ---
 
 # Usage
@@ -13,60 +13,84 @@ source: src/brud-init.ts
 brud-agent
 ```
 
-`brud-agent` speaks newline-delimited JSON-RPC on stdin/stdout. Point an MCP client at it, or run it directly for debugging. It needs the Brud CLI available: either `brud` on `PATH`, or `BRUD_CLI_PATH` set to the CLI's `dist/cli.js`.
+`brud-agent` speaks newline-delimited JSON-RPC on stdin/stdout. Point an MCP client at it, or run it directly for debugging. `brud_init` needs the Brud CLI (`brud` on `PATH`, or `BRUD_CLI_PATH`); `brud_analyze` needs Graphify (`graphify` on `PATH`, from the `graphifyy` package).
 
-## Call `brud_init`
+## Initialize a project
+
+```json
+{ "name": "brud_init", "arguments": { "path": "/work/demo", "install": false } }
+```
+
+`path` is the project directory. The participant name is the folder's base name, tidied the same way `brud init` does. `install` defaults to `false`.
+
+If `configWritten` is `false`, the kernel was not installed. Run `npm install` in the project and `brud init --finish` before using it.
+
+## Understand the codebase
+
+The understand phase is three steps: analyze, read or skip every group, then save judgments.
+
+### 1. Analyze
+
+```json
+{ "name": "brud_analyze", "arguments": { "path": "/work/demo", "groupSize": 500 } }
+```
+
+Graphify builds a code graph under `.brudos/cache/`. The agent compresses it to nodes `{ label, file, degree }` and edges `{ from, to, relation }`, then slices the nodes into numbered groups of `groupSize` (default 500). The total is fixed at slice time.
+
+Result: `{ ok, totalNodes, totalEdges, totalGroups, groupSize, graphPath, groupsPath, manifestPath }`.
+
+### 2. Read or skip every group
+
+```json
+{ "name": "brud_graph_read", "arguments": { "path": "/work/demo", "group": 1 } }
+```
+
+Returns the group's nodes and the edges touching them, and marks the group `read`. To skip a group deliberately:
+
+```json
+{ "name": "brud_graph_read", "arguments": { "path": "/work/demo", "group": 2, "skip": true } }
+```
+
+A skipped group returns no nodes or edges and is marked `skipped`. Skipping satisfies the save gate exactly as reading does, but is recorded distinctly.
+
+An out-of-range group returns `GROUP_OUT_OF_RANGE` with the valid range, for example `Group 99 out of range. Valid groups: 1..21.`
+
+### 3. Save judgments
 
 ```json
 {
-  "name": "brud_init",
+  "name": "brud_judge_save",
   "arguments": {
     "path": "/work/demo",
-    "install": false
+    "judgments": [
+      { "operation": "openInvoice", "file": "src/invoice.ts", "decision": "expose", "reason": "public API" },
+      { "operation": "formatDate", "file": "src/utils.ts", "decision": "internal", "reason": "utility" }
+    ]
   }
 }
 ```
 
-`path` is the project directory. The participant name is the folder's base name, tidied the same way `brud init` does (lower-case, hyphens). `install` defaults to `false`, so the tool never reaches the network unless you ask it to.
+The gate runs first. If any group is neither read nor skipped, nothing is saved and the error is:
 
-The result is returned as both text and structured content:
-
-```json
-{
-  "ok": true,
-  "alreadyInitialized": false,
-  "projectPath": "/work/demo",
-  "name": "demo",
-  "kind": false,
-  "guest": false,
-  "language": null,
-  "packageManager": "npm",
-  "install": false,
-  "configWritten": false,
-  "needsFinish": true,
-  "files": ["package.json", "README.md", "..."],
-  "phase": "scaffolded",
-  "stateDir": "/work/demo/.brudos",
-  "createdAt": "2026-12-15T00:00:00.000Z"
-}
+```text
+Group 1 not read. Read it or confirm the skip is intentional.
 ```
 
-`configWritten: false` means the kernel was not installed, so `brud.config.json` was not written. Install the project's dependencies (`npm install`) and run `brud init --finish` before using the project.
-
-## Run it again
-
-The tool is idempotent. Calling it on a project it already created returns `alreadyInitialized: true` and does not rewrite the manifest.
+When the gate passes, each judgment is keyed by `file` + `operation`, hashed from the file's current content, and written to `.brudos/judgments.json`. The result is `{ ok, saved, refused, judgmentsPath }`.
 
 ## State
 
-After a successful init, `.brudos/` holds the agent's record of the project:
-
 ```text
 .brudos/
-  manifest.json   # name, path, package manager, kind/guest/language, CLI version, createdAt
-  state.json      # phase (scaffolded | installed), last command, last result
-  logs/
+  manifest.json                     # project record from brud_init
+  state.json                        # init phase and last result
+  judgments.json                    # brud_judge_save output
+  graph/
+    manifest.json                   # total, group size, per-group read/skipped status
+    groups.json                     # the sliced compressed graph
   cache/
+    graphify-out/graph.json         # Graphify's raw graph
+  logs/
 ```
 
 `.brudos/` is separate from `.brud/` (the kernel and daemon runtime directory). The agent never creates or touches `.brud/`.

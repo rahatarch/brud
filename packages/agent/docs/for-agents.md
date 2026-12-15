@@ -28,6 +28,15 @@ Precise instructions for an AI client driving `@brud/agent`.
    - `ok: false` — read `error.code` and act below.
 4. If `needsFinish` is true, the project has no `brud.config.json`. Install dependencies (`npm install`) and run `brud init --finish` before using it.
 
+## Understand phase
+
+1. Call `brud_analyze` with `path` (and optionally `groupSize`, default 500). Read `totalGroups`.
+2. For each serial from 1 to `totalGroups`, call `brud_graph_read`. Read the group, or pass `skip: true` when the group is irrelevant to exposure.
+3. Only after every group is `read` or `skipped`, call `brud_judge_save` with the judgments. The tool refuses while any group is unread and names it.
+4. Each judgment is `{ operation, file, decision, reason? }` with `decision` one of `expose`, `internal`, `skip`.
+
+Do not call `brud_judge_save` early. Its gate is the contract that the whole graph was considered.
+
 ## Errors and actions
 
 | Code | Action |
@@ -40,6 +49,11 @@ Precise instructions for an AI client driving `@brud/agent`.
 | `MUTUALLY_EXCLUSIVE` | Pick `kind` or `guest`, not both. |
 | `LANGUAGE_REQUIRES_GUEST` | Drop `language`, or set `guest: true`. |
 | `INVALID_NAME` | Pick a directory whose name has letters or digits. |
+| `GRAPHIFY_UNAVAILABLE` | Install `graphifyy` and put `graphify` on PATH; the agent does not install it. |
+| `NOT_ANALYZED` | Run `brud_analyze` first. |
+| `GROUP_OUT_OF_RANGE` | Use a serial in the reported valid range. |
+| `UNREAD_GROUPS` | Read or skip the named groups, then call `brud_judge_save` again. |
+| `FILE_NOT_READABLE` | Fix the relative `file` path or move it inside the project. |
 
 ## Rules
 

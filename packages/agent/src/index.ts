@@ -10,5 +10,53 @@ export type {
   BrudInitResult,
   CliRun,
 } from './brud-init.js';
-export { AGENT_VERSION, BRUD_INIT_TOOL, handleLine, handleMessage, serveStdio } from './mcp.js';
+export {
+  DEFAULT_GROUP_SIZE,
+  agentPaths,
+  runBrudAnalyze,
+  runBrudGraphRead,
+  runBrudJudgeSave,
+} from './understand.js';
+export type {
+  AgentError,
+  AgentPaths,
+  AnalyzeInput,
+  AnalyzeResult,
+  GraphGroup,
+  GraphReadInput,
+  GraphReadResult,
+  JudgeRefusal,
+  JudgeSaveInput,
+  JudgeSaveResult,
+  JudgmentInput,
+  SavedJudgment,
+  UnderstandOptions,
+} from './understand.js';
+export {
+  compressGraph,
+  defaultCommandRunner,
+  ensureGraph,
+  graphCacheDir,
+  graphCachePath,
+  GraphifyError,
+  readGraph,
+} from './graphify.js';
+export type {
+  CommandRun,
+  CommandRunner,
+  CompressedEdge,
+  CompressedGraph,
+  CompressedNode,
+} from './graphify.js';
+export {
+  AGENT_VERSION,
+  BRUD_ANALYZE_TOOL,
+  BRUD_GRAPH_READ_TOOL,
+  BRUD_INIT_TOOL,
+  BRUD_JUDGE_SAVE_TOOL,
+  BRUD_TOOLS,
+  handleLine,
+  handleMessage,
+  serveStdio,
+} from './mcp.js';
 export type { AgentServerOptions, JsonRpcMessage } from './mcp.js';
