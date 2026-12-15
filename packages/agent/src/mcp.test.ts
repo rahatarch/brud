@@ -42,7 +42,14 @@ test('tools/list advertises the four understand-phase tools', async () => {
   const tools = (response.result as {
     tools: { name: string; inputSchema: { required?: string[]; properties: Record<string, { type?: string }> } }[];
   }).tools;
-  assert.deepEqual(tools.map((tool) => tool.name).sort(), ['brud_analyze', 'brud_graph_read', 'brud_init', 'brud_judge_save']);
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), [
+    'brud_analyze',
+    'brud_graph_read',
+    'brud_init',
+    'brud_judge_save',
+    'brud_list_exposed',
+    'brud_wrap',
+  ]);
 
   const init = tools.find((tool) => tool.name === 'brud_init');
   assert.ok(init);
@@ -56,6 +63,53 @@ test('tools/list advertises the four understand-phase tools', async () => {
   const read = tools.find((tool) => tool.name === 'brud_graph_read');
   assert.ok(read);
   assert.deepEqual(read.inputSchema.required, ['path', 'group']);
+});
+
+test('tools/call dispatches brud_wrap and brud_list_exposed', async () => {
+  const seen: unknown[] = [];
+  const wrapped = await handleMessage(
+    { jsonrpc: '2.0', id: 21, method: 'tools/call', params: { name: 'brud_wrap', arguments: { path: '/tmp/demo' } } },
+    {
+      runWrap: async (input) => {
+        seen.push(input);
+        return {
+          ok: true,
+          target: '/tmp/demo',
+          exposedCount: 2,
+          noOp: false,
+          allowListPath: '/tmp/demo/.brudos/wrap-allow-list.json',
+          mcpConfigPath: '/tmp/demo/brud.mcp.json',
+        };
+      },
+    },
+  );
+
+  assert.ok(wrapped);
+  assert.equal((wrapped.result as { structuredContent: { exposedCount: number } }).structuredContent.exposedCount, 2);
+
+  const listed = await handleMessage(
+    { jsonrpc: '2.0', id: 22, method: 'tools/call', params: { name: 'brud_list_exposed', arguments: { path: '/tmp/demo' } } },
+    {
+      runListExposed: async (input) => {
+        seen.push(input);
+        return {
+          ok: true,
+          target: '/tmp/demo',
+          mcpConfigPath: '/tmp/demo/brud.mcp.json',
+          compositionPath: '/tmp/demo/brud.config.json',
+          defaultRisk: 'ask',
+          expose: [],
+          hide: [],
+          entries: [],
+          composition: null,
+        };
+      },
+    },
+  );
+
+  assert.ok(listed);
+  assert.equal((listed.result as { structuredContent: { defaultRisk: string } }).structuredContent.defaultRisk, 'ask');
+  assert.deepEqual(seen, [{ path: '/tmp/demo' }, { path: '/tmp/demo' }]);
 });
 
 test('tools/call dispatches brud_analyze with parsed arguments', async () => {

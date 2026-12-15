@@ -52,13 +52,26 @@ export type {
   EnsureGraphResult,
   GraphifyProvision,
 } from './graphify.js';
+export { runBrudCli } from './brud-cli.js';
+export type { BrudCliRun, BrudCliRunner } from './brud-cli.js';
+export { allowListKey, kindFromFile, runBrudListExposed, runBrudWrap } from './expose.js';
+export type {
+  ExposeOptions,
+  ExposedEntry,
+  ListExposedInput,
+  ListExposedResult,
+  WrapInput,
+  WrapResult,
+} from './expose.js';
 export {
   AGENT_VERSION,
   BRUD_ANALYZE_TOOL,
   BRUD_GRAPH_READ_TOOL,
   BRUD_INIT_TOOL,
   BRUD_JUDGE_SAVE_TOOL,
+  BRUD_LIST_EXPOSED_TOOL,
   BRUD_TOOLS,
+  BRUD_WRAP_TOOL,
   handleLine,
   handleMessage,
   serveStdio,

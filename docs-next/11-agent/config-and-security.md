@@ -13,7 +13,11 @@ source: src/brud-init.ts
 - `.brudos/` inside the project: `manifest.json`, `state.json`, `logs/`, `cache/`.
 - `.brudos/graph/` from `brud_analyze`: `groups.json` and `manifest.json`.
 - `.brudos/judgments.json` from `brud_judge_save`.
+- `.brudos/wrap-allow-list.json` from `brud_wrap`.
+- `brud.config.json`, `brud.mcp.json`, and the `brudos/` output tree, written by `brud wrap` when `brud_wrap` runs it.
 - One line, `.brudos/`, in the project's `.gitignore`.
+
+`brud_list_exposed` writes nothing; it only reads `brud.mcp.json` and `brud.config.json`.
 
 ## What the agent never touches
 

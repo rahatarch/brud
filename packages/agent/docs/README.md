@@ -7,7 +7,7 @@ source: src/index.ts
 
 # `@brud/agent`
 
-`@brud/agent` is the end-user-facing BrudOS agent. It exposes BrudOS workflows to an AI client over MCP. The understand phase is `brud_init` (scaffold), `brud_analyze` (build and slice a code graph), `brud_graph_read` (read or skip a group), and `brud_judge_save` (persist exposure judgments).
+`@brud/agent` is the end-user-facing BrudOS agent. It exposes BrudOS workflows to an AI client over MCP. The understand phase is `brud_init` (scaffold), `brud_analyze` (build and slice a code graph), `brud_graph_read` (read or skip a group), and `brud_judge_save` (persist exposure judgments). The expose phase is `brud_wrap` (translate judgments and run `brud wrap --mcp`) and `brud_list_exposed` (report the written policy).
 
 The central copy of these docs lives in [`docs-next/11-agent/`](../../docs-next/11-agent/README.md).
 
@@ -17,11 +17,13 @@ Partial. The understand-phase tools and a stdio MCP server are implemented. The 
 
 ## What works
 
-- `brud-agent` — a stdio MCP server that advertises `brud_init`, `brud_analyze`, `brud_graph_read`, and `brud_judge_save`.
+- `brud-agent` — a stdio MCP server that advertises `brud_init`, `brud_analyze`, `brud_graph_read`, `brud_judge_save`, `brud_wrap`, and `brud_list_exposed`.
 - `brud_init` — scaffolds a project non-interactively (`brud init`), then creates the agent-owned `.brudos/` state directory.
 - `brud_analyze` — runs Graphify, compresses the graph, and slices it into numbered groups under `.brudos/graph/`.
 - `brud_graph_read` — serves one group and records it as read or skipped.
 - `brud_judge_save` — saves the AI's exposure judgments after every group is read or skipped.
+- `brud_wrap` — translates the `expose` judgments into an allow-list and runs `brud wrap --mcp`.
+- `brud_list_exposed` — reports what `brud.mcp.json` and the composition actually expose.
 
 ## What does not work yet
 
