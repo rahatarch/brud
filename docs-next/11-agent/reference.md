@@ -2,14 +2,14 @@
 package: "@brud/agent"
 version: "0.1.0"
 status: beta
-source: src/brud-init.ts
+source: src/understand.ts
 ---
 
 # Reference
 
 ## MCP server
 
-`brud-agent` serves MCP over stdio (newline-delimited JSON-RPC 2.0). It advertises `tools/listChanged: false` and one tool.
+`brud-agent` serves MCP over stdio (newline-delimited JSON-RPC 2.0). It advertises `tools/listChanged: false` and four tools: `brud_init`, `brud_analyze`, `brud_graph_read`, `brud_judge_save`.
 
 Supported methods: `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`. Unknown methods return JSON-RPC `-32601`; malformed JSON returns `-32700`.
 
@@ -26,39 +26,88 @@ Supported methods: `initialize`, `notifications/initialized`, `ping`, `tools/lis
 
 `kind` and `guest` are mutually exclusive. Rust is not supported.
 
-## Result
+Result: `{ ok, alreadyInitialized, projectPath, name, kind, guest, language, packageManager, install, configWritten, needsFinish, files, phase, stateDir, createdAt, error? }`.
 
-| Field | Meaning |
-|---|---|
-| `ok` | Whether the call succeeded. |
-| `alreadyInitialized` | The directory was already a project made by `brud init`. |
-| `projectPath` | Absolute project directory. |
-| `name` | Participant/project name (normalized folder base name). |
-| `kind`, `guest`, `language` | What was scaffolded. |
-| `packageManager` | Always `npm`. |
-| `install` | Whether install was requested. |
-| `configWritten` | Whether `brud.config.json` was written (requires an installed kernel). |
-| `needsFinish` | `true` when `configWritten` is false. Run `brud init --finish` after installing dependencies. |
-| `files` | Files reported by `brud init --json`. Empty on an already-initialized result. |
-| `phase` | `scaffolded` or `installed`. |
-| `stateDir` | The `.brudos/` directory. |
-| `createdAt` | When this call recorded the project. |
-| `error` | `{ code, message }` when `ok` is false. |
+## Tool `brud_analyze`
+
+| Field | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `path` | string | yes | — | Project directory to analyze. |
+| `groupSize` | integer | no | `500` | Nodes per group. Must be positive. |
+| `refresh` | boolean | no | `false` | Rebuild the graph even when a cached one exists. |
+
+Graphify is invoked as `<graphify> extract <path> --code-only --no-viz --out <path>/.brudos/cache`, so the raw graph lands at `<path>/.brudos/cache/graphify-out/graph.json`. If `graphify` is not on `PATH`, the agent runs `pipx install graphifyy`, then `uv tool install graphifyy`, and re-checks. If the installed binary is still not on `PATH`, it searches `PIPX_BIN_DIR`, `UV_TOOL_BIN_DIR`, `XDG_BIN_HOME`, `~/.local/bin`, `~/.cargo/bin`, `~/.local/pipx/venvs/graphifyy/bin`, and `~/.local/share/uv/tools/graphifyy/bin` (Windows uses `Scripts`), then uses the first runnable absolute path for the extract. If it cannot be found, it returns `GRAPHIFY_UNAVAILABLE` with the attempts and every path searched. It never writes `.brud/`. If a cached graph exists, it is reused unless `refresh` is true.
+
+The graph is compressed to nodes `{ label, file, degree }` and edges `{ from, to, relation }`. Nodes are sorted by label then file; edges by from, to, relation. Metadata (`_origin`, `_ts_fields`, `norm_label`, community, confidence) is dropped.
+
+Result: `{ ok, target, graphPath, totalNodes, totalEdges, totalGroups, groupSize, groupsPath, manifestPath, graphify?, error? }`. `graphify` is `{ installedNow, command, version, path }`, where `path` is `graphify` when it was on `PATH`, an absolute path when resolved from a known install directory, or `null` when a cached graph was reused. The total is fixed at slice time.
+
+## Tool `brud_graph_read`
+
+| Field | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `path` | string | yes | — | The project directory that was analyzed. |
+| `group` | integer | yes | — | The group serial to read. |
+| `skip` | boolean | no | `false` | Mark the group skipped instead of reading it. |
+
+A read returns the group's nodes and the edges touching those nodes, and marks the group `read`. A skip returns no nodes or edges and marks the group `skipped`. Both satisfy the `brud_judge_save` gate.
+
+Result: `{ ok, group, status: 'read'|'skipped', totalGroups, skipped, nodes, edges, manifestPath, error? }`.
+
+Out of range: `{ ok: false, error: { code: 'GROUP_OUT_OF_RANGE', message: 'Group N out of range. Valid groups: 1..T.' } }`.
+
+## Tool `brud_judge_save`
+
+| Field | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `path` | string | yes | — | The project directory that was analyzed. |
+| `judgments` | array | yes | — | Entries of `{ operation, file, decision, reason? }`. |
+
+`decision` is `expose`, `internal`, or `skip`. The gate runs before any save: every group must be `read` or `skipped`. Otherwise nothing is saved and the error is `UNREAD_GROUPS` with a message naming the groups:
+
+```text
+Group 1 not read. Read it or confirm the skip is intentional.
+Groups 1, 2, 3 not read. Read them or confirm the skip is intentional.
+```
+
+Each accepted judgment is keyed by `file` + `operation` and stored as `{ operation, file, decision, reason, hash }`, where `hash` is the SHA-256 of the file's current content. Files outside the project and unreadable files are refused with `FILE_NOT_READABLE`; unreadable entries do not stop the others.
+
+Result: `{ ok, saved, refused: [{ operation, file, reason }], judgmentsPath, error? }`.
+
+## State files
+
+| Path | Written by | Contents |
+|---|---|---|
+| `.brudos/graph/groups.json` | `brud_analyze` | `{ schemaVersion, target, groupSize, groups: [{ serial, nodes, edges }] }` |
+| `.brudos/graph/manifest.json` | `brud_analyze`, `brud_graph_read` | `{ schemaVersion, target, totalNodes, totalEdges, totalGroups, groupSize, createdAt, updatedAt, groups: [{ serial, status }] }` |
+| `.brudos/judgments.json` | `brud_judge_save` | `{ schemaVersion, target, updatedAt, judgments: [{ operation, file, decision, reason, hash }] }` |
+| `.brudos/cache/graphify-out/graph.json` | Graphify via `brud_analyze` | The raw, compressed-at-read graph |
 
 ## Error codes
 
-| Code | Meaning |
-|---|---|
-| `UNSUPPORTED_PACKAGE_MANAGER` | A package manager other than npm was requested. |
-| `MUTUALLY_EXCLUSIVE` | `kind` and `guest` were both true. |
-| `LANGUAGE_REQUIRES_GUEST` | `language` was given without `guest`. |
-| `INVALID_NAME` | The folder name normalizes to an empty participant name. |
-| `PROJECT_NOT_EMPTY` | The directory has files and is not a project made by `brud init`. |
-| `INIT_EXISTS` | The CLI refused to overwrite existing files. |
-| `INIT_FAILED` | `brud init` exited non-zero. |
-| `INIT_OUTPUT_INVALID` | `brud init` did not print the expected JSON. |
-| `CLI_NOT_FOUND` | The Brud CLI could not be run. |
+| Code | Tool | Meaning |
+|---|---|---|
+| `UNSUPPORTED_PACKAGE_MANAGER` | init | A package manager other than npm was requested. |
+| `MUTUALLY_EXCLUSIVE` | init | `kind` and `guest` were both true. |
+| `LANGUAGE_REQUIRES_GUEST` | init | `language` was given without `guest`. |
+| `INVALID_NAME` | init | The folder name normalizes to an empty participant name. |
+| `PROJECT_NOT_EMPTY` | init | The directory has files and is not a project made by `brud init`. |
+| `INIT_EXISTS` | init | The CLI refused to overwrite existing files. |
+| `INIT_FAILED` | init | `brud init` exited non-zero. |
+| `INIT_OUTPUT_INVALID` | init | `brud init` did not print the expected JSON. |
+| `CLI_NOT_FOUND` | init | The Brud CLI could not be run. |
+| `GRAPHIFY_UNAVAILABLE` | analyze | Graphify is not on `PATH`. |
+| `GRAPHIFY_EXTRACT_FAILED` | analyze | Graphify failed or wrote no graph. |
+| `GRAPH_INVALID`, `GRAPH_READ_FAILED` | analyze | The graph could not be parsed or read. |
+| `INVALID_GROUP_SIZE` | analyze | `groupSize` is not a positive integer. |
+| `NOT_ANALYZED` | read, judge | No analysis exists for the project. |
+| `GROUP_OUT_OF_RANGE` | read | The group is outside `1..totalGroups`. |
+| `GROUP_NOT_FOUND` | read | The group is missing from `groups.json`. |
+| `UNREAD_GROUPS` | judge | At least one group is neither read nor skipped. |
+| `FILE_NOT_READABLE` | judge | A judgment's file is missing, unreadable, or outside the project. |
+| `INVALID_DECISION` | judge | The decision is not `expose`, `internal`, or `skip`. |
+| `OPERATION_AND_FILE_REQUIRED` | judge | `operation` or `file` is empty. |
 
 ## Programmatic API
 
-`runBrudInit(input, options?)` returns `BrudInitResult`. `options.run(args, cwd)` overrides how the CLI is invoked; `options.now()` overrides the clock. Both exist for tests.
+`runBrudInit(input, options?)`, `runBrudAnalyze(input, options?)`, `runBrudGraphRead(input, options?)`, and `runBrudJudgeSave(input, options?)`. `options.run` overrides the external command runner and `options.now` overrides the clock; both exist for tests.

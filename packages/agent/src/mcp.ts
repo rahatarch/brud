@@ -1,11 +1,22 @@
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { runBrudInit, type BrudInitInput, type BrudInitResult } from './brud-init.js';
+import {
+  runBrudAnalyze,
+  runBrudGraphRead,
+  runBrudJudgeSave,
+  type AnalyzeInput,
+  type AnalyzeResult,
+  type GraphReadInput,
+  type GraphReadResult,
+  type JudgeSaveInput,
+  type JudgeSaveResult,
+} from './understand.js';
 
 /** The agent's package version, reported in the MCP handshake. */
 export const AGENT_VERSION = '0.1.0';
 
-/** The MCP tool definition advertised by `tools/list`. */
+/** The MCP tool definition for `brud_init`. */
 export const BRUD_INIT_TOOL = {
   name: 'brud_init',
   description:
@@ -46,6 +57,99 @@ export const BRUD_INIT_TOOL = {
   },
 } as const;
 
+/** The MCP tool definition for `brud_analyze`. */
+export const BRUD_ANALYZE_TOOL = {
+  name: 'brud_analyze',
+  description:
+    'Build a code graph with Graphify, compress it to nodes and edges, and slice it into numbered groups stored under .brudos/graph/. '
+    + 'Returns the total node count, group count, and group size.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      path: {
+        type: 'string',
+        description: 'The project directory to analyze.',
+      },
+      groupSize: {
+        type: 'integer',
+        minimum: 1,
+        description: 'Nodes per group. Defaults to 500.',
+      },
+      refresh: {
+        type: 'boolean',
+        description: 'Rebuild the graph even when a cached one exists.',
+      },
+    },
+    required: ['path'],
+    additionalProperties: false,
+  },
+} as const;
+
+/** The MCP tool definition for `brud_graph_read`. */
+export const BRUD_GRAPH_READ_TOOL = {
+  name: 'brud_graph_read',
+  description:
+    'Return one numbered group of the compressed graph and mark it read. Set skip=true to mark the group skipped without returning it. '
+    + 'Skipping satisfies the brud_judge_save gate.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      path: {
+        type: 'string',
+        description: 'The project directory that was analyzed.',
+      },
+      group: {
+        type: 'integer',
+        minimum: 1,
+        description: 'The group serial to read.',
+      },
+      skip: {
+        type: 'boolean',
+        description: 'Mark the group skipped instead of reading it.',
+      },
+    },
+    required: ['path', 'group'],
+    additionalProperties: false,
+  },
+} as const;
+
+/** The MCP tool definition for `brud_judge_save`. */
+export const BRUD_JUDGE_SAVE_TOOL = {
+  name: 'brud_judge_save',
+  description:
+    'Persist the AI judgments for symbols once every graph group has been read or skipped. '
+    + 'Each saved entry records the decision and a content hash for staleness detection.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      path: {
+        type: 'string',
+        description: 'The project directory that was analyzed.',
+      },
+      judgments: {
+        type: 'array',
+        description: 'The judgments to save.',
+        items: {
+          type: 'object',
+          properties: {
+            operation: { type: 'string', description: 'The symbol or operation name.' },
+            file: { type: 'string', description: 'The file the symbol lives in, relative to the project.' },
+            decision: { type: 'string', enum: ['expose', 'internal', 'skip'] },
+            reason: { type: 'string', description: 'Why this decision was made.' },
+          },
+          required: ['operation', 'file', 'decision'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['path', 'judgments'],
+    additionalProperties: false,
+  },
+} as const;
+
+/** Every tool the server advertises. */
+export const BRUD_TOOLS = [BRUD_INIT_TOOL, BRUD_ANALYZE_TOOL, BRUD_GRAPH_READ_TOOL, BRUD_JUDGE_SAVE_TOOL] as const;
+
 /** A JSON-RPC 2.0 request, response, or notification. */
 export interface JsonRpcMessage {
   readonly jsonrpc: '2.0';
@@ -59,13 +163,16 @@ export interface JsonRpcMessage {
 /** What the server needs to dispatch a tool call. */
 export interface AgentServerOptions {
   readonly runInit?: (input: BrudInitInput) => Promise<BrudInitResult>;
+  readonly runAnalyze?: (input: AnalyzeInput) => Promise<AnalyzeResult>;
+  readonly runGraphRead?: (input: GraphReadInput) => Promise<GraphReadResult>;
+  readonly runJudgeSave?: (input: JudgeSaveInput) => Promise<JudgeSaveResult>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function textResult(result: BrudInitResult): Record<string, unknown> {
+function toolResult(result: { readonly ok: boolean }): Record<string, unknown> {
   return {
     content: [{ type: 'text', text: JSON.stringify(result) }],
     structuredContent: result,
@@ -73,12 +180,14 @@ function textResult(result: BrudInitResult): Record<string, unknown> {
   };
 }
 
-function argumentsOf(params: unknown): BrudInitInput {
+function toolArguments(params: unknown): Record<string, unknown> {
   if (!isRecord(params) || !isRecord(params.arguments)) {
     throw new Error('tools/call requires an arguments object');
   }
+  return params.arguments;
+}
 
-  const args = params.arguments;
+function initInput(args: Record<string, unknown>): BrudInitInput {
   if (typeof args.path !== 'string' || args.path.length === 0) {
     throw new Error('arguments.path must be a non-empty string');
   }
@@ -93,10 +202,91 @@ function argumentsOf(params: unknown): BrudInitInput {
   };
 }
 
-/**
- * Handles one decoded JSON-RPC message. Returns the response to write, or
- * `null` for a notification (no id).
- */
+function analyzeInput(args: Record<string, unknown>): AnalyzeInput {
+  if (typeof args.path !== 'string' || args.path.length === 0) {
+    throw new Error('arguments.path must be a non-empty string');
+  }
+  if (args.groupSize !== undefined && (typeof args.groupSize !== 'number' || !Number.isInteger(args.groupSize))) {
+    throw new Error('arguments.groupSize must be an integer');
+  }
+  if (args.refresh !== undefined && typeof args.refresh !== 'boolean') {
+    throw new Error('arguments.refresh must be a boolean');
+  }
+
+  return {
+    path: args.path,
+    ...(typeof args.groupSize === 'number' ? { groupSize: args.groupSize } : {}),
+    ...(typeof args.refresh === 'boolean' ? { refresh: args.refresh } : {}),
+  };
+}
+
+function graphReadInput(args: Record<string, unknown>): GraphReadInput {
+  if (typeof args.path !== 'string' || args.path.length === 0) {
+    throw new Error('arguments.path must be a non-empty string');
+  }
+  if (typeof args.group !== 'number' || !Number.isInteger(args.group)) {
+    throw new Error('arguments.group must be an integer');
+  }
+  if (args.skip !== undefined && typeof args.skip !== 'boolean') {
+    throw new Error('arguments.skip must be a boolean');
+  }
+
+  return {
+    path: args.path,
+    group: args.group,
+    ...(typeof args.skip === 'boolean' ? { skip: args.skip } : {}),
+  };
+}
+
+function judgeSaveInput(args: Record<string, unknown>): JudgeSaveInput {
+  if (typeof args.path !== 'string' || args.path.length === 0) {
+    throw new Error('arguments.path must be a non-empty string');
+  }
+  if (!Array.isArray(args.judgments)) {
+    throw new Error('arguments.judgments must be an array');
+  }
+
+  const judgments = args.judgments.map((entry, index) => {
+    if (!isRecord(entry) || typeof entry.operation !== 'string' || typeof entry.file !== 'string') {
+      throw new Error(`arguments.judgments[${String(index)}] needs operation and file strings`);
+    }
+    if (entry.decision !== 'expose' && entry.decision !== 'internal' && entry.decision !== 'skip') {
+      throw new Error(`arguments.judgments[${String(index)}].decision must be expose, internal, or skip`);
+    }
+    if (entry.reason !== undefined && typeof entry.reason !== 'string') {
+      throw new Error(`arguments.judgments[${String(index)}].reason must be a string`);
+    }
+
+    return {
+      operation: entry.operation,
+      file: entry.file,
+      decision: entry.decision,
+      ...(typeof entry.reason === 'string' ? { reason: entry.reason } : {}),
+    } as const;
+  });
+
+  return { path: args.path, judgments };
+}
+
+async function dispatchTool(name: string, args: Record<string, unknown>, options: AgentServerOptions): Promise<Record<string, unknown>> {
+  switch (name) {
+    case BRUD_INIT_TOOL.name:
+      return toolResult(await (options.runInit ?? runBrudInit)(initInput(args)));
+    case BRUD_ANALYZE_TOOL.name:
+      return toolResult(await (options.runAnalyze ?? runBrudAnalyze)(analyzeInput(args)));
+    case BRUD_GRAPH_READ_TOOL.name:
+      return toolResult(await (options.runGraphRead ?? runBrudGraphRead)(graphReadInput(args)));
+    case BRUD_JUDGE_SAVE_TOOL.name:
+      return toolResult(await (options.runJudgeSave ?? runBrudJudgeSave)(judgeSaveInput(args)));
+    default:
+      return {
+        content: [{ type: 'text', text: `Unknown tool: ${name}` }],
+        isError: true,
+      };
+  }
+}
+
+/** Handles one decoded JSON-RPC message. Returns the response to write, or `null` for a notification. */
 export async function handleMessage(message: JsonRpcMessage, options: AgentServerOptions = {}): Promise<JsonRpcMessage | null> {
   const isNotification = message.id === undefined;
   const id = message.id ?? null;
@@ -125,22 +315,15 @@ export async function handleMessage(message: JsonRpcMessage, options: AgentServe
     case 'ping':
       return respond({});
     case 'tools/list':
-      return respond({ tools: [BRUD_INIT_TOOL] });
+      return respond({ tools: BRUD_TOOLS });
     case 'tools/call': {
       if (!isRecord(message.params) || typeof message.params.name !== 'string') {
         return fail(-32602, 'Invalid params: tools/call requires a tool name');
       }
 
-      if (message.params.name !== BRUD_INIT_TOOL.name) {
-        return respond({
-          content: [{ type: 'text', text: `Unknown tool: ${message.params.name}` }],
-          isError: true,
-        });
-      }
-
-      let input: BrudInitInput;
+      let args: Record<string, unknown>;
       try {
-        input = argumentsOf(message.params);
+        args = toolArguments(message.params);
       } catch (error: unknown) {
         return respond({
           content: [{ type: 'text', text: error instanceof Error ? error.message : 'Invalid arguments' }],
@@ -148,9 +331,14 @@ export async function handleMessage(message: JsonRpcMessage, options: AgentServe
         });
       }
 
-      const runInit = options.runInit ?? runBrudInit;
-      const result = await runInit(input);
-      return respond(textResult(result));
+      try {
+        return respond(await dispatchTool(message.params.name, args, options));
+      } catch (error: unknown) {
+        return respond({
+          content: [{ type: 'text', text: error instanceof Error ? error.message : 'Invalid arguments' }],
+          isError: true,
+        });
+      }
     }
     default:
       return isNotification ? null : fail(-32601, `Method not found: ${message.method}`);

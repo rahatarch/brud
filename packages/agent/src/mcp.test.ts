@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { runBrudInit, type BrudInitResult } from './brud-init.js';
-import { BRUD_INIT_TOOL, handleLine, handleMessage, serveStdio } from './mcp.js';
+import { handleLine, handleMessage, serveStdio } from './mcp.js';
 
 function fakeResult(overrides: Partial<BrudInitResult> = {}): BrudInitResult {
   return {
@@ -35,15 +35,56 @@ test('initialize reports the agent server identity', async () => {
   assert.deepEqual(result.capabilities.tools, { listChanged: false });
 });
 
-test('tools/list advertises brud_init with a required path', async () => {
+test('tools/list advertises the four understand-phase tools', async () => {
   const response = await handleMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
 
   assert.ok(response);
-  const tools = (response.result as { tools: typeof BRUD_INIT_TOOL[] }).tools;
-  assert.equal(tools.length, 1);
-  assert.equal(tools[0]!.name, 'brud_init');
-  assert.deepEqual(tools[0]!.inputSchema.required, ['path']);
-  assert.equal(tools[0]!.inputSchema.properties.install.type, 'boolean');
+  const tools = (response.result as {
+    tools: { name: string; inputSchema: { required?: string[]; properties: Record<string, { type?: string }> } }[];
+  }).tools;
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), ['brud_analyze', 'brud_graph_read', 'brud_init', 'brud_judge_save']);
+
+  const init = tools.find((tool) => tool.name === 'brud_init');
+  assert.ok(init);
+  assert.deepEqual(init.inputSchema.required, ['path']);
+  assert.equal(init.inputSchema.properties.install.type, 'boolean');
+
+  const analyze = tools.find((tool) => tool.name === 'brud_analyze');
+  assert.ok(analyze);
+  assert.deepEqual(analyze.inputSchema.required, ['path']);
+
+  const read = tools.find((tool) => tool.name === 'brud_graph_read');
+  assert.ok(read);
+  assert.deepEqual(read.inputSchema.required, ['path', 'group']);
+});
+
+test('tools/call dispatches brud_analyze with parsed arguments', async () => {
+  const seen: unknown[] = [];
+  const response = await handleMessage(
+    { jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name: 'brud_analyze', arguments: { path: '/tmp/demo', groupSize: 10 } } },
+    {
+      runAnalyze: async (input) => {
+        seen.push(input);
+        return {
+          ok: true,
+          target: '/tmp/demo',
+          graphPath: '/tmp/demo/.brudos/cache/graphify-out/graph.json',
+          totalNodes: 5,
+          totalEdges: 4,
+          totalGroups: 1,
+          groupSize: 10,
+          groupsPath: '/tmp/demo/.brudos/graph/groups.json',
+          manifestPath: '/tmp/demo/.brudos/graph/manifest.json',
+        };
+      },
+    },
+  );
+
+  assert.ok(response);
+  const result = response.result as { structuredContent: { totalGroups: number }; isError?: boolean };
+  assert.equal(result.isError, undefined);
+  assert.equal(result.structuredContent.totalGroups, 1);
+  assert.deepEqual(seen, [{ path: '/tmp/demo', groupSize: 10 }]);
 });
 
 test('tools/call runs brud_init and returns structured content', async () => {
