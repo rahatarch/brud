@@ -4,7 +4,7 @@ component: agent
 type: Fixed
 bump: patch
 issue: 196
-pr: 0
+pr: 197
 breaking: false
 ---
 
