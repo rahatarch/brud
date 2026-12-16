@@ -116,6 +116,58 @@ Result: `{ ok, target, configPath, participants, kinds, packages, findings?, cli
 
 A missing composition returns `NO_COMPOSITION`; a failed inspect returns `INSPECT_FAILED` with the first failing finding's cause.
 
+## Verify the project
+
+### Check the composition
+
+```json
+{ "name": "brud_check", "arguments": { "path": "/work/demo" } }
+```
+
+Runs `brud check <brud.config.json> --json`. The CLI boots the composition in a scratch kernel and returns its checklist. Pass `options: ["key=value"]` to mirror repeated `--option` flags.
+
+Result: `{ ok, target, configPath, findings, cliExitCode?, error? }`, where each finding is `{ id, title, status, cause?, fix? }`. A failing checklist returns `ok: false` with the findings intact.
+
+### Check the machine and daemon
+
+```json
+{ "name": "brud_doctor", "arguments": { "path": "/work/demo", "home": "/work/demo/.brud" } }
+```
+
+Runs `brud doctor <brud.config.json> --json` and returns machine, composition, and daemon findings in the same shape as `brud_check`.
+
+### Route a Brud document
+
+```json
+{
+  "name": "brud_call",
+  "arguments": {
+    "path": "/work/demo",
+    "text": "[BRUD]\n[CALL note list]\n[END]\n[/BRUD]"
+  }
+}
+```
+
+Runs `brud call <text> --json`. Provide `text` or `file`; optional flags mirror the CLI (`config`, `state`, `daemon`, `tier`, `home`, `capabilities`, `options`). Result: `{ ok, target, configPath, status, operations, dispatched, failed, parseError?, cliExitCode?, error? }`. A route that does not succeed exits 1 and is still returned with `ok: false` and its operations.
+
+## Connect a client
+
+```json
+{
+  "name": "brud_connect",
+  "arguments": {
+    "path": "/work/demo",
+    "client": "cursor",
+    "configFile": "/work/demo/.cursor/mcp.json",
+    "home": "/work/demo/.brud"
+  }
+}
+```
+
+Runs `brud connect <client> --json`, writing the client's MCP config and a `.bak` backup when the file already exists. `client` is one of `claude`, `claude-code`, `cursor`, `windsurf`, `antigravity`, `kilo`, `hermes`, `zed`, `dsh`, `deepseek`, `cline`. The result reports `{ ok, client, mode, serverName, configPath, url?, envVar?, tokenFile?, backupPath?, cliExitCode?, error? }`.
+
+Pass `configFile` (and `home`) to keep the write inside a known location; the CLI's default client paths and `global: true` write the user's real client config.
+
 ## State
 
 ```text

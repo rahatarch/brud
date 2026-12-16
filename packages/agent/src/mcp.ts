@@ -21,6 +21,22 @@ import {
   type WrapResult,
 } from './expose.js';
 import { runBrudInspect, type InspectInput, type InspectResult } from './inspect.js';
+import {
+  CONNECT_CLIENTS,
+  runBrudCall,
+  runBrudCheck,
+  runBrudConnect,
+  runBrudDoctor,
+  type CallInput,
+  type CallResult,
+  type CheckInput,
+  type CheckResult,
+  type ConnectClient,
+  type ConnectInput,
+  type ConnectResult,
+  type DoctorInput,
+  type DoctorResult,
+} from './verify.js';
 
 /** The agent's package version, reported in the MCP handshake. */
 export const AGENT_VERSION = '0.1.0';
@@ -218,6 +234,170 @@ export const BRUD_INSPECT_TOOL = {
   },
 } as const;
 
+/** The MCP tool definition for `brud_check`. */
+export const BRUD_CHECK_TOOL = {
+  name: 'brud_check',
+  description:
+    'Run `brud check <config> --json`: boot the composition in a scratch kernel and return the findings checklist. Read-only.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      path: {
+        type: 'string',
+        description: 'The project directory, or the composition file itself.',
+      },
+      options: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Composition options, each a key=value pair mirroring repeated --option flags.',
+      },
+    },
+    required: ['path'],
+    additionalProperties: false,
+  },
+} as const;
+
+/** The MCP tool definition for `brud_doctor`. */
+export const BRUD_DOCTOR_TOOL = {
+  name: 'brud_doctor',
+  description:
+    'Run `brud doctor <config> --json`: check this machine, the composition, and the daemon, and return the findings checklist. Read-only.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      path: {
+        type: 'string',
+        description: 'The project directory, or the composition file itself.',
+      },
+      options: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Composition options, each a key=value pair mirroring repeated --option flags.',
+      },
+      home: {
+        type: 'string',
+        description: 'Daemon home directory, mirroring --home.',
+      },
+    },
+    required: ['path'],
+    additionalProperties: false,
+  },
+} as const;
+
+/** The MCP tool definition for `brud_call`. */
+export const BRUD_CALL_TOOL = {
+  name: 'brud_call',
+  description:
+    'Run `brud call <text|-> --json` to route one Brud document through the composition and return the route result. '
+    + 'Supply text or a file; optional flags mirror the CLI.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      path: {
+        type: 'string',
+        description: 'The project directory to run in (the CLI cwd).',
+      },
+      text: {
+        type: 'string',
+        description: 'Brud document text to route. Provide text or file.',
+      },
+      file: {
+        type: 'string',
+        description: 'Path to a Brud document file, mirroring --file. Provide text or file.',
+      },
+      config: {
+        type: 'string',
+        description: 'Composition path, mirroring --config.',
+      },
+      state: {
+        type: 'string',
+        description: 'Kernel state directory, mirroring --state.',
+      },
+      daemon: {
+        type: 'boolean',
+        description: 'Route through the daemon, mirroring --daemon.',
+      },
+      tier: {
+        type: 'string',
+        enum: ['ui', 'ai'],
+        description: 'Daemon tier, mirroring --tier.',
+      },
+      home: {
+        type: 'string',
+        description: 'Daemon home directory, mirroring --home.',
+      },
+      capabilities: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Host capabilities, each mirroring one --cap flag.',
+      },
+      options: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Composition options, each a key=value pair mirroring repeated --option flags.',
+      },
+    },
+    required: ['path'],
+    additionalProperties: false,
+  },
+} as const;
+
+/** The MCP tool definition for `brud_connect`. */
+export const BRUD_CONNECT_TOOL = {
+  name: 'brud_connect',
+  description:
+    'Run `brud connect <client> --json` to register the BrudOS MCP server in an AI client config. '
+    + 'Returns the client preset, written config path, mode, server name, and any backup path.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      path: {
+        type: 'string',
+        description: 'The project directory to run in (the CLI cwd).',
+      },
+      client: {
+        type: 'string',
+        enum: [...CONNECT_CLIENTS],
+        description: 'The client preset to configure.',
+      },
+      global: {
+        type: 'boolean',
+        description: 'Write the user-global client config instead of the project-local one.',
+      },
+      force: {
+        type: 'boolean',
+        description: 'Overwrite an existing entry that points at a different app.',
+      },
+      home: {
+        type: 'string',
+        description: 'Brud daemon home directory, mirroring --home.',
+      },
+      name: {
+        type: 'string',
+        description: 'Server entry name, mirroring --name.',
+      },
+      configFile: {
+        type: 'string',
+        description: 'Explicit client config file, mirroring --config-file.',
+      },
+      url: {
+        type: 'string',
+        description: 'HTTP MCP endpoint instead of stdio, mirroring --url.',
+      },
+      tokenFile: {
+        type: 'string',
+        description: 'Token file for HTTP mode, mirroring --token-file.',
+      },
+      config: {
+        type: 'string',
+        description: 'Composition path, mirroring --config.',
+      },
+    },
+    required: ['path', 'client'],
+    additionalProperties: false,
+  },
+} as const;
+
 /** Every tool the server advertises. */
 export const BRUD_TOOLS = [
   BRUD_INIT_TOOL,
@@ -227,6 +407,10 @@ export const BRUD_TOOLS = [
   BRUD_WRAP_TOOL,
   BRUD_LIST_EXPOSED_TOOL,
   BRUD_INSPECT_TOOL,
+  BRUD_CHECK_TOOL,
+  BRUD_DOCTOR_TOOL,
+  BRUD_CALL_TOOL,
+  BRUD_CONNECT_TOOL,
 ] as const;
 
 /** A JSON-RPC 2.0 request, response, or notification. */
@@ -248,6 +432,10 @@ export interface AgentServerOptions {
   readonly runWrap?: (input: WrapInput) => Promise<WrapResult>;
   readonly runListExposed?: (input: ListExposedInput) => Promise<ListExposedResult>;
   readonly runInspect?: (input: InspectInput) => Promise<InspectResult>;
+  readonly runCheck?: (input: CheckInput) => Promise<CheckResult>;
+  readonly runDoctor?: (input: DoctorInput) => Promise<DoctorResult>;
+  readonly runCall?: (input: CallInput) => Promise<CallResult>;
+  readonly runConnect?: (input: ConnectInput) => Promise<ConnectResult>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -368,6 +556,113 @@ function inspectInput(args: Record<string, unknown>): InspectInput {
   };
 }
 
+function optionalString(args: Record<string, unknown>, key: string): string | undefined {
+  const value = args[key];
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new Error(`arguments.${key} must be a non-empty string`);
+  }
+  return value;
+}
+
+function optionalBoolean(args: Record<string, unknown>, key: string): boolean | undefined {
+  const value = args[key];
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== 'boolean') {
+    throw new Error(`arguments.${key} must be a boolean`);
+  }
+  return value;
+}
+
+function optionalStrings(args: Record<string, unknown>, key: string): string[] | undefined {
+  const value = args[key];
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
+    throw new Error(`arguments.${key} must be an array of strings`);
+  }
+  return value as string[];
+}
+
+function checkInput(args: Record<string, unknown>): CheckInput {
+  const base = pathInput(args);
+  const options = optionalStrings(args, 'options');
+  return { ...base, ...(options === undefined ? {} : { options }) };
+}
+
+function doctorInput(args: Record<string, unknown>): DoctorInput {
+  const check = checkInput(args);
+  const home = optionalString(args, 'home');
+  return { ...check, ...(home === undefined ? {} : { home }) };
+}
+
+function callInput(args: Record<string, unknown>): CallInput {
+  const base = pathInput(args);
+  const text = optionalString(args, 'text');
+  const file = optionalString(args, 'file');
+  if (text === undefined && file === undefined) {
+    throw new Error('arguments.text or arguments.file is required');
+  }
+
+  const config = optionalString(args, 'config');
+  const state = optionalString(args, 'state');
+  const home = optionalString(args, 'home');
+  const daemon = optionalBoolean(args, 'daemon');
+  const capabilities = optionalStrings(args, 'capabilities');
+  const options = optionalStrings(args, 'options');
+
+  if (args.tier !== undefined && args.tier !== 'ui' && args.tier !== 'ai') {
+    throw new Error('arguments.tier must be ui or ai');
+  }
+
+  return {
+    ...base,
+    ...(text === undefined ? {} : { text }),
+    ...(file === undefined ? {} : { file }),
+    ...(config === undefined ? {} : { config }),
+    ...(state === undefined ? {} : { state }),
+    ...(daemon === undefined ? {} : { daemon }),
+    ...(args.tier === 'ui' || args.tier === 'ai' ? { tier: args.tier } : {}),
+    ...(home === undefined ? {} : { home }),
+    ...(capabilities === undefined ? {} : { capabilities }),
+    ...(options === undefined ? {} : { options }),
+  };
+}
+
+function connectInput(args: Record<string, unknown>): ConnectInput {
+  const base = pathInput(args);
+  if (typeof args.client !== 'string' || !(CONNECT_CLIENTS as readonly string[]).includes(args.client)) {
+    throw new Error(`arguments.client must be one of ${CONNECT_CLIENTS.join(', ')}`);
+  }
+
+  const global = optionalBoolean(args, 'global');
+  const force = optionalBoolean(args, 'force');
+  const home = optionalString(args, 'home');
+  const name = optionalString(args, 'name');
+  const configFile = optionalString(args, 'configFile');
+  const url = optionalString(args, 'url');
+  const tokenFile = optionalString(args, 'tokenFile');
+  const config = optionalString(args, 'config');
+
+  return {
+    ...base,
+    client: args.client as ConnectClient,
+    ...(global === undefined ? {} : { global }),
+    ...(force === undefined ? {} : { force }),
+    ...(home === undefined ? {} : { home }),
+    ...(name === undefined ? {} : { name }),
+    ...(configFile === undefined ? {} : { configFile }),
+    ...(url === undefined ? {} : { url }),
+    ...(tokenFile === undefined ? {} : { tokenFile }),
+    ...(config === undefined ? {} : { config }),
+  };
+}
+
 async function dispatchTool(name: string, args: Record<string, unknown>, options: AgentServerOptions): Promise<Record<string, unknown>> {
   switch (name) {
     case BRUD_INIT_TOOL.name:
@@ -384,6 +679,14 @@ async function dispatchTool(name: string, args: Record<string, unknown>, options
       return toolResult(await (options.runListExposed ?? runBrudListExposed)(pathInput(args)));
     case BRUD_INSPECT_TOOL.name:
       return toolResult(await (options.runInspect ?? runBrudInspect)(inspectInput(args)));
+    case BRUD_CHECK_TOOL.name:
+      return toolResult(await (options.runCheck ?? runBrudCheck)(checkInput(args)));
+    case BRUD_DOCTOR_TOOL.name:
+      return toolResult(await (options.runDoctor ?? runBrudDoctor)(doctorInput(args)));
+    case BRUD_CALL_TOOL.name:
+      return toolResult(await (options.runCall ?? runBrudCall)(callInput(args)));
+    case BRUD_CONNECT_TOOL.name:
+      return toolResult(await (options.runConnect ?? runBrudConnect)(connectInput(args)));
     default:
       return {
         content: [{ type: 'text', text: `Unknown tool: ${name}` }],

@@ -37,6 +37,16 @@ Precise instructions for an AI client driving `@brud/agent`.
 
 Do not call `brud_judge_save` early. Its gate is the contract that the whole graph was considered.
 
+## Verify phase
+
+1. Call `brud_check` with `path` to boot the composition in a scratch kernel and inspect its `findings`. A failing finding carries `cause` and `fix`.
+2. Call `brud_doctor` with `path` (and optionally `home`) for machine, composition, and daemon health.
+3. Call `brud_call` with `path` and `text` (or `file`) to route one Brud document. A failed route returns `ok: false` with its operations; read `status` and `failed`.
+
+## Deliver phase
+
+Call `brud_connect` with `path` and `client` to register the BrudOS MCP server in an AI client config. Pass `configFile` (and `home`) to keep the write in a known location; without it the CLI writes its default client path, and `global: true` writes the user-global config.
+
 ## Errors and actions
 
 | Code | Action |
@@ -54,6 +64,10 @@ Do not call `brud_judge_save` early. Its gate is the contract that the whole gra
 | `GROUP_OUT_OF_RANGE` | Use a serial in the reported valid range. |
 | `UNREAD_GROUPS` | Read or skip the named groups, then call `brud_judge_save` again. |
 | `FILE_NOT_READABLE` | Fix the relative `file` path or move it inside the project. |
+| `CHECK_FAILED`, `DOCTOR_FAILED` | Show `error.message` (CLI stderr); fix the cause before retrying. |
+| `CALL_TEXT_REQUIRED` | Supply `text` or `file` to `brud_call`. |
+| `CALL_FAILED` | Show `error.message`; the route could not run. |
+| `CONNECT_FAILED` | Show `error.message`; for `CONNECT_CONFLICT`, use another `name` or pass `force`. |
 
 ## Rules
 
