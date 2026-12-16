@@ -160,8 +160,8 @@ test('a second identical publication reuses the cache and produces the same gene
   const second = compileAndPublish({ root, units, cache });
 
   assert.equal(first.generationId, second.generationId);
-  assert.equal(second.compiled, 0);
-  assert.equal(second.hits, 1);
+  assert.equal(second.stats.compiled, 0);
+  assert.equal(second.stats.hits, 1);
 });
 
 test('a deleted source unit is pruned from the active generation and its manifest', (t) => {
@@ -213,7 +213,7 @@ test('a parse failure is omitted and never published', (t) => {
     cache,
   });
 
-  assert.equal(published.omitted, 1);
+  assert.equal(published.stats.omitted, 1);
   assert.deepEqual(published.manifest.services.map((entry) => entry.path), ['.participants/src/a.participant.ts']);
 });
 
