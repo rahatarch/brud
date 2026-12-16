@@ -35,7 +35,7 @@ test('initialize reports the agent server identity', async () => {
   assert.deepEqual(result.capabilities.tools, { listChanged: false });
 });
 
-test('tools/list advertises all eleven tools', async () => {
+test('tools/list advertises all twelve tools', async () => {
   const response = await handleMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
 
   assert.ok(response);
@@ -53,6 +53,7 @@ test('tools/list advertises all eleven tools', async () => {
     'brud_inspect',
     'brud_judge_save',
     'brud_list_exposed',
+    'brud_verify',
     'brud_wrap',
   ]);
 
@@ -308,6 +309,40 @@ test('tools/call rejects missing call text and invalid connect clients', async (
   );
   assert.ok(badClient);
   assert.equal((badClient.result as { isError?: boolean }).isError, true);
+});
+
+test('tools/call dispatches brud_verify', async () => {
+  const seen: unknown[] = [];
+  const response = await handleMessage(
+    {
+      jsonrpc: '2.0',
+      id: 36,
+      method: 'tools/call',
+      params: { name: 'brud_verify', arguments: { path: '/tmp/demo', home: '/tmp/home', options: ['a=1'] } },
+    },
+    {
+      runVerify: async (input) => {
+        seen.push(input);
+        return {
+          ok: true,
+          target: '/tmp/demo',
+          configPath: '/tmp/demo/brud.config.json',
+          verdict: 'pass',
+          checks: {
+            check: { ok: true, target: '/tmp/demo', configPath: '/tmp/demo/brud.config.json', findings: [] },
+            doctor: { ok: true, target: '/tmp/demo', configPath: '/tmp/demo/brud.config.json', findings: [] },
+          },
+          failures: [],
+        };
+      },
+    },
+  );
+
+  assert.ok(response);
+  const result = response.result as { structuredContent: { verdict: string }; isError?: boolean };
+  assert.equal(result.isError, undefined);
+  assert.equal(result.structuredContent.verdict, 'pass');
+  assert.deepEqual(seen, [{ path: '/tmp/demo', home: '/tmp/home', options: ['a=1'] }]);
 });
 
 test('tools/call rejects an unknown tool and missing arguments', async () => {

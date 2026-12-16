@@ -7,17 +7,17 @@ source: src/index.ts
 
 # `@brud/agent`
 
-`@brud/agent` is the end-user-facing BrudOS agent. It exposes BrudOS workflows to an AI client over MCP. The understand phase is `brud_init` (scaffold), `brud_analyze` (build and slice a code graph), `brud_graph_read` (read or skip a group), and `brud_judge_save` (persist exposure judgments). The expose phase is `brud_wrap` (translate judgments and run `brud wrap --mcp`) and `brud_list_exposed` (report the written policy). `brud_inspect` reports the project's participants, kinds, and capability probes through `brud inspect`. The verify phase is `brud_check`, `brud_doctor`, and `brud_call`, and the deliver phase is `brud_connect`.
+`@brud/agent` is the end-user-facing BrudOS agent. It exposes BrudOS workflows to an AI client over MCP. The understand phase is `brud_init` (scaffold), `brud_analyze` (build and slice a code graph), `brud_graph_read` (read or skip a group), and `brud_judge_save` (persist exposure judgments). The expose phase is `brud_wrap` (translate judgments and run `brud wrap --mcp`) and `brud_list_exposed` (report the written policy). `brud_inspect` reports the project's participants, kinds, and capability probes through `brud inspect`. The verify phase is `brud_check`, `brud_doctor`, `brud_call`, and `brud_verify` (one call combining check and doctor into a verdict), and the deliver phase is `brud_connect`.
 
 The central copy of these docs lives in [`docs-next/11-agent/`](../../docs-next/11-agent/README.md).
 
 ## Status
 
-Partial. The understand, expose, verify, and deliver CLI-wrapper tools and a stdio MCP server are implemented. The rest of the setup flow is not: there is no daemon download or skill installation yet.
+Complete tool surface. The understand, expose, verify, and deliver CLI-wrapper tools (twelve tools) and the stdio MCP server are implemented. Not included: daemon download and skill installation.
 
 ## What works
 
-- `brud-agent` — a stdio MCP server that advertises `brud_init`, `brud_analyze`, `brud_graph_read`, `brud_judge_save`, `brud_wrap`, `brud_list_exposed`, `brud_inspect`, `brud_check`, `brud_doctor`, `brud_call`, and `brud_connect`.
+- `brud-agent` — a stdio MCP server that advertises `brud_init`, `brud_analyze`, `brud_graph_read`, `brud_judge_save`, `brud_wrap`, `brud_list_exposed`, `brud_inspect`, `brud_check`, `brud_doctor`, `brud_call`, `brud_connect`, and `brud_verify`.
 - `brud_init` — scaffolds a project non-interactively (`brud init`), then creates the agent-owned `.brudos/` state directory.
 - `brud_analyze` — runs Graphify, compresses the graph, and slices it into numbered groups under `.brudos/graph/`.
 - `brud_graph_read` — serves one group and records it as read or skipped.
@@ -29,6 +29,7 @@ Partial. The understand, expose, verify, and deliver CLI-wrapper tools and a std
 - `brud_doctor` — runs `brud doctor --json` and returns machine, composition, and daemon findings.
 - `brud_call` — routes one Brud document through `brud call --json` and returns the route result.
 - `brud_connect` — runs `brud connect --json` to register the BrudOS MCP server in an AI client config.
+- `brud_verify` — runs `brud check` and `brud doctor` and aggregates both checklists into one pass/fail verdict.
 
 ## What does not work yet
 

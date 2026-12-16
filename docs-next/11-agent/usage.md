@@ -136,6 +136,14 @@ Result: `{ ok, target, configPath, findings, cliExitCode?, error? }`, where each
 
 Runs `brud doctor <brud.config.json> --json` and returns machine, composition, and daemon findings in the same shape as `brud_check`.
 
+### Verify everything in one call
+
+```json
+{ "name": "brud_verify", "arguments": { "path": "/work/demo", "home": "/work/demo/.brud" } }
+```
+
+Runs both `brud_check` and `brud_doctor` and returns one report: `{ ok, target, configPath, verdict: 'pass' | 'fail', checks: { check, doctor }, failures }`. Each check entry is the same findings result returned by its individual tool. `failures` names every failing finding with its `source` (`check` or `doctor`); if a CLI command failed without findings, an entry carries that wrapper's error. Warnings and info findings do not fail the verdict.
+
 ### Route a Brud document
 
 ```json

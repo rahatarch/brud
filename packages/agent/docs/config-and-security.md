@@ -21,7 +21,7 @@ source: src/brud-init.ts
 
 `brud_inspect` writes nothing. It spawns `brud inspect <brud.config.json> --json`, which boots the composition in the CLI's own scratch kernel; the agent does not read or write `.brud/`.
 
-`brud_check` and `brud_doctor` write nothing beyond the CLI's throw-away scratch folders.
+`brud_check`, `brud_doctor`, and `brud_verify` write nothing beyond the CLI's throw-away scratch folders.
 
 `brud_call` delegates to `brud call`, whose kernel state defaults to `.brud/state` beside the composition unless the caller supplies `state`. The agent's own code never reads or writes `.brud/`.
 

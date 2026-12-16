@@ -185,6 +185,91 @@ export async function runBrudDoctor(input: DoctorInput, options: DoctorOptions =
   return runFindingsTool('doctor', input, options.run ?? runBrudCli);
 }
 
+/** What `brud_verify` accepts. */
+export interface VerifyInput extends DoctorInput {}
+
+/** One check bundled in the verify report. */
+export type VerifyCheck = FindingsResult;
+
+/** One failing item in the verify report, naming the check it came from. */
+export interface VerifyFailure {
+  readonly source: 'check' | 'doctor';
+  readonly id: string;
+  readonly title: string;
+  readonly cause?: string;
+  readonly fix?: string;
+  readonly error?: AgentError;
+}
+
+/** What `brud_verify` returns: both checklists plus one overall verdict. */
+export interface VerifyResult {
+  readonly ok: boolean;
+  readonly target: string;
+  readonly configPath: string;
+  readonly verdict: 'pass' | 'fail';
+  readonly checks: {
+    readonly check: CheckResult;
+    readonly doctor: DoctorResult;
+  };
+  readonly failures: readonly VerifyFailure[];
+}
+
+/** Options for tests and embedding. */
+export interface VerifyOptions {
+  readonly run?: BrudCliRunner;
+}
+
+function failuresFor(source: 'check' | 'doctor', result: FindingsResult): VerifyFailure[] {
+  const failures: VerifyFailure[] = [];
+
+  for (const finding of result.findings) {
+    if (finding.status === 'fail') {
+      failures.push({
+        source,
+        id: finding.id,
+        title: finding.title,
+        ...(finding.cause === undefined ? {} : { cause: finding.cause }),
+        ...(finding.fix === undefined ? {} : { fix: finding.fix }),
+      });
+    }
+  }
+
+  if (!result.ok && failures.length === 0) {
+    failures.push(
+      result.error === undefined
+        ? { source, id: `${source}.failed`, title: `brud ${source} did not pass` }
+        : { source, id: result.error.code, title: `brud ${source} failed`, cause: result.error.message, error: result.error },
+    );
+  }
+
+  return failures;
+}
+
+/**
+ * Runs both `brud check` and `brud doctor` for one target and aggregates their
+ * checklists into a single pass/fail verdict. Read-only: the CLI writes only
+ * its scratch folders.
+ */
+export async function runBrudVerify(input: VerifyInput, options: VerifyOptions = {}): Promise<VerifyResult> {
+  const checkInput: CheckInput = {
+    path: input.path,
+    ...(input.options === undefined ? {} : { options: input.options }),
+  };
+  const check = await runBrudCheck(checkInput, options);
+  const doctor = await runBrudDoctor(input, options);
+  const failures = [...failuresFor('check', check), ...failuresFor('doctor', doctor)];
+  const ok = check.ok && doctor.ok && failures.length === 0;
+
+  return {
+    ok,
+    target: check.target,
+    configPath: check.configPath,
+    verdict: ok ? 'pass' : 'fail',
+    checks: { check, doctor },
+    failures,
+  };
+}
+
 /** What `brud_call` accepts. */
 export interface CallInput {
   /** The project directory to run in (the CLI's cwd). */

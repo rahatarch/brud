@@ -39,8 +39,8 @@ Do not call `brud_judge_save` early. Its gate is the contract that the whole gra
 
 ## Verify phase
 
-1. Call `brud_check` with `path` to boot the composition in a scratch kernel and inspect its `findings`. A failing finding carries `cause` and `fix`.
-2. Call `brud_doctor` with `path` (and optionally `home`) for machine, composition, and daemon health.
+1. Call `brud_verify` with `path` (and optionally `home`) for one `verdict` covering both checks. Read `failures` to see which check failed and why.
+2. Or call `brud_check` and `brud_doctor` separately when you need their individual checklists. `brud_check` boots the composition in a scratch kernel; a failing finding carries `cause` and `fix`. `brud_doctor` adds machine and daemon health.
 3. Call `brud_call` with `path` and `text` (or `file`) to route one Brud document. A failed route returns `ok: false` with its operations; read `status` and `failed`.
 
 ## Deliver phase

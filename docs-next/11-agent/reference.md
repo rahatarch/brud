@@ -9,7 +9,7 @@ source: src/understand.ts
 
 ## MCP server
 
-`brud-agent` serves MCP over stdio (newline-delimited JSON-RPC 2.0). It advertises `tools/listChanged: false` and eleven tools: `brud_init`, `brud_analyze`, `brud_graph_read`, `brud_judge_save`, `brud_wrap`, `brud_list_exposed`, `brud_inspect`, `brud_check`, `brud_doctor`, `brud_call`, and `brud_connect`.
+`brud-agent` serves MCP over stdio (newline-delimited JSON-RPC 2.0). It advertises `tools/listChanged: false` and twelve tools: `brud_init`, `brud_analyze`, `brud_graph_read`, `brud_judge_save`, `brud_wrap`, `brud_list_exposed`, `brud_inspect`, `brud_check`, `brud_doctor`, `brud_call`, `brud_connect`, and `brud_verify`.
 
 Supported methods: `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`. Unknown methods return JSON-RPC `-32601`; malformed JSON returns `-32700`.
 
@@ -170,6 +170,22 @@ Runs `brud call <text> --json` (or `brud call --file <file> --json`) and returns
 
 Runs `brud connect <client> --json` and returns the CLI's result: `{ ok, target, client?, mode?, serverName?, configPath?, url?, envVar?, tokenFile?, backupPath?, cliExitCode?, error? }`. A CLI failure returns `CONNECT_FAILED` with stderr; unexpected output returns `CONNECT_OUTPUT_INVALID`. Pass `configFile` (and `home`) when the write must stay inside a specific location; the client's user-global config is written only when the CLI's defaults or `global: true` select it.
 
+## Tool `brud_verify`
+
+| Field | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `path` | string | yes | — | The project directory, or the composition file itself. |
+| `options` | string[] | no | — | Composition options, each `key=value`, one `--option` per entry. |
+| `home` | string | no | CLI default | Daemon home directory for doctor, mirroring `--home`. |
+
+Runs `brud_check` and `brud_doctor` for the same target, one after the other, and aggregates them into one report. `home` is forwarded only to doctor.
+
+Result: `{ ok, target, configPath, verdict: 'pass' | 'fail', checks: { check, doctor }, failures }`.
+
+- `checks.check` and `checks.doctor` are the individual wrapper results: `{ ok, target, configPath, findings, cliExitCode?, error? }`.
+- `failures` lists every finding with `status: 'fail'` as `{ source: 'check' | 'doctor', id, title, cause?, fix? }`. When a wrapper failed without a failing finding (for example a CLI error), one entry is added with `source`, `id` equal to the wrapper error code, `title`, `cause`, and `error`.
+- `verdict` is `pass` only when both checks succeed and `failures` is empty; warnings and info findings do not fail the verdict.
+
 ## State files
 
 | Path | Written by | Contents |
@@ -229,4 +245,4 @@ Runs `brud connect <client> --json` and returns the CLI's result: `{ ok, target,
 
 ## Programmatic API
 
-`runBrudInit(input, options?)`, `runBrudAnalyze(input, options?)`, `runBrudGraphRead(input, options?)`, `runBrudJudgeSave(input, options?)`, `runBrudWrap(input, options?)`, `runBrudListExposed(input)`, `runBrudInspect(input, options?)`, `runBrudCheck(input, options?)`, `runBrudDoctor(input, options?)`, `runBrudCall(input, options?)`, and `runBrudConnect(input, options?)`. `options.run` overrides the external command runner and `options.now` overrides the clock; both exist for tests.
+`runBrudInit(input, options?)`, `runBrudAnalyze(input, options?)`, `runBrudGraphRead(input, options?)`, `runBrudJudgeSave(input, options?)`, `runBrudWrap(input, options?)`, `runBrudListExposed(input)`, `runBrudInspect(input, options?)`, `runBrudCheck(input, options?)`, `runBrudDoctor(input, options?)`, `runBrudCall(input, options?)`, `runBrudConnect(input, options?)`, and `runBrudVerify(input, options?)`. `options.run` overrides the external command runner and `options.now` overrides the clock; both exist for tests.

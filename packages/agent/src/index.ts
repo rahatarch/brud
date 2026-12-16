@@ -79,6 +79,7 @@ export {
   runBrudCheck,
   runBrudConnect,
   runBrudDoctor,
+  runBrudVerify,
 } from './verify.js';
 export type {
   CallInput,
@@ -96,6 +97,11 @@ export type {
   DoctorOptions,
   DoctorResult,
   FindingsResult,
+  VerifyCheck,
+  VerifyFailure,
+  VerifyInput,
+  VerifyOptions,
+  VerifyResult,
 } from './verify.js';
 export {
   AGENT_VERSION,
@@ -110,6 +116,7 @@ export {
   BRUD_JUDGE_SAVE_TOOL,
   BRUD_LIST_EXPOSED_TOOL,
   BRUD_TOOLS,
+  BRUD_VERIFY_TOOL,
   BRUD_WRAP_TOOL,
   handleLine,
   handleMessage,
