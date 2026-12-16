@@ -16,6 +16,7 @@ source: src/brud-init.ts
 - `.brudos/wrap-allow-list.json` from `brud_wrap`.
 - `brud.config.json`, `brud.mcp.json`, and the `brudos/` output tree, written by `brud wrap` when `brud_wrap` runs it.
 - One line, `.brudos/`, in the project's `.gitignore`.
+- The selected AI client's MCP config and a timestamped `.bak` backup, written by `brud-agent setup` when it registers the `brud-agent` server entry.
 
 `brud_list_exposed` writes nothing; it only reads `brud.mcp.json` and `brud.config.json`.
 
@@ -41,4 +42,4 @@ source: src/brud-init.ts
 
 ## Injection surface
 
-`path` becomes a child-process cwd, and the participant name is derived from its base name. The name is normalized to `[a-z0-9-]`. `brud_call` passes the document as one positional argument (or `--file`) and only confirmed CLI flags; `brud_connect` restricts `client` to the fixed preset enum and only forwards confirmed flags. The tools do not accept arbitrary extra CLI arguments.
+`path` becomes a child-process cwd, and the participant name is derived from its base name. The name is normalized to `[a-z0-9-]`. `brud_call` passes the document as one positional argument (or `--file`) and only confirmed CLI flags; `brud_connect` restricts `client` to the fixed preset enum and only forwards confirmed flags. The tools do not accept arbitrary extra CLI arguments. `brud-agent setup` accepts only `--client`, `--config-file`, and `--global`; `--client` is restricted to the preset list, and `configFile` is the only way to choose an arbitrary config path.

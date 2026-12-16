@@ -26,7 +26,29 @@ brud-agent
 
 ## Connect an MCP client
 
-Use a stdio server entry that runs the binary:
+Run the setup command and pick your AI client:
+
+```bash
+npx @brud/agent setup
+```
+
+It lists the supported clients (`claude`, `claude-code`, `cursor`, `windsurf`, `antigravity`, `kilo`, `hermes`, `zed`, `dsh`, `deepseek`, `cline`), writes a `brud-agent` stdio entry to that client's config, backs up any existing config first, and prints the config path (and backup path, if one was written). Running it again when the entry is already present reports that it is already registered and writes nothing.
+
+Select a client without the prompt:
+
+```bash
+npx @brud/agent setup --client cursor
+```
+
+Write a specific config file instead of the client's default path:
+
+```bash
+npx @brud/agent setup --client cursor --config-file ./mcp.json
+```
+
+`--global` selects the user-global config path where the client preset has one. The written entry points at the `brud-agent` command.
+
+Or add the stdio server entry yourself:
 
 ```json
 {

@@ -7,6 +7,24 @@ source: src/understand.ts
 
 # Usage
 
+## Set up an AI client
+
+```bash
+npx @brud/agent setup
+```
+
+Setup asks which AI client you want to use, writes that client's MCP config with a `brud-agent` stdio server entry, backs up any existing config first, and prints a summary (client, config path, backup path when present): `Ready — open your AI client and prompt it.`
+
+Non-interactive flags:
+
+```bash
+npx @brud/agent setup --client cursor
+npx @brud/agent setup --client claude-code --config-file ./mcp.json
+npx @brud/agent setup --client zed --global
+```
+
+Supported clients: `claude`, `claude-code`, `cursor`, `windsurf`, `antigravity`, `kilo`, `hermes`, `zed`, `dsh`, `deepseek` (alias of `dsh`), and `cline`. Each preset uses the same config path, section key, and entry shape as `brud connect`, but the entry runs the agent's own `brud-agent` command with no arguments. An existing `brud-agent` entry is left in place and reported as already registered; other config entries are preserved, and an existing config is backed up to a timestamped `.bak` file before writing.
+
 ## Start the MCP server
 
 ```bash

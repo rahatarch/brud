@@ -17,6 +17,7 @@ Complete tool surface. The understand, expose, verify, and deliver CLI-wrapper t
 
 ## What works
 
+- `brud-agent setup` — interactive (or `--client <name>`) setup that writes the selected AI client's MCP config with a `brud-agent` stdio entry, backing up an existing config and staying idempotent.
 - `brud-agent` — a stdio MCP server that advertises `brud_init`, `brud_analyze`, `brud_graph_read`, `brud_judge_save`, `brud_wrap`, `brud_list_exposed`, `brud_inspect`, `brud_check`, `brud_doctor`, `brud_call`, `brud_connect`, and `brud_verify`.
 - `brud_init` — scaffolds a project non-interactively (`brud init`), then creates the agent-owned `.brudos/` state directory.
 - `brud_analyze` — runs Graphify, compresses the graph, and slices it into numbered groups under `.brudos/graph/`.
