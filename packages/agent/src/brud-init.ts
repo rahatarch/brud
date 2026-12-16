@@ -67,8 +67,23 @@ const NAME_PATTERN = /^[a-z][a-z0-9-]*$/u;
 const STATE_DIR = '.brudos';
 const SCHEMA_VERSION = 1;
 
-function normalizeName(raw: string): string {
-  return raw.toLowerCase().replace(/[^a-z0-9-]+/gu, '-').replace(/^-+|-+$/gu, '');
+/** Trims leading and trailing hyphens in linear time, without regex backtracking on long runs. */
+function trimHyphens(value: string): string {
+  let start = 0;
+  let end = value.length;
+
+  while (start < end && value[start] === '-') {
+    start += 1;
+  }
+  while (end > start && value[end - 1] === '-') {
+    end -= 1;
+  }
+
+  return value.slice(start, end);
+}
+
+export function normalizeName(raw: string): string {
+  return trimHyphens(raw.toLowerCase().replace(/[^a-z0-9-]+/gu, '-'));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
