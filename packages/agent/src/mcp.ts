@@ -27,6 +27,7 @@ import {
   runBrudCheck,
   runBrudConnect,
   runBrudDoctor,
+  runBrudVerify,
   type CallInput,
   type CallResult,
   type CheckInput,
@@ -36,6 +37,8 @@ import {
   type ConnectResult,
   type DoctorInput,
   type DoctorResult,
+  type VerifyInput,
+  type VerifyResult,
 } from './verify.js';
 
 /** The agent's package version, reported in the MCP handshake. */
@@ -398,6 +401,34 @@ export const BRUD_CONNECT_TOOL = {
   },
 } as const;
 
+/** The MCP tool definition for `brud_verify`. */
+export const BRUD_VERIFY_TOOL = {
+  name: 'brud_verify',
+  description:
+    'Run `brud check` and `brud doctor` for one project and aggregate both checklists into a single pass/fail verdict '
+    + 'with the failing items named. Read-only.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      path: {
+        type: 'string',
+        description: 'The project directory, or the composition file itself.',
+      },
+      options: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Composition options, each a key=value pair mirroring repeated --option flags.',
+      },
+      home: {
+        type: 'string',
+        description: 'Daemon home directory for doctor, mirroring --home.',
+      },
+    },
+    required: ['path'],
+    additionalProperties: false,
+  },
+} as const;
+
 /** Every tool the server advertises. */
 export const BRUD_TOOLS = [
   BRUD_INIT_TOOL,
@@ -411,6 +442,7 @@ export const BRUD_TOOLS = [
   BRUD_DOCTOR_TOOL,
   BRUD_CALL_TOOL,
   BRUD_CONNECT_TOOL,
+  BRUD_VERIFY_TOOL,
 ] as const;
 
 /** A JSON-RPC 2.0 request, response, or notification. */
@@ -436,6 +468,7 @@ export interface AgentServerOptions {
   readonly runDoctor?: (input: DoctorInput) => Promise<DoctorResult>;
   readonly runCall?: (input: CallInput) => Promise<CallResult>;
   readonly runConnect?: (input: ConnectInput) => Promise<ConnectResult>;
+  readonly runVerify?: (input: VerifyInput) => Promise<VerifyResult>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -601,6 +634,10 @@ function doctorInput(args: Record<string, unknown>): DoctorInput {
   return { ...check, ...(home === undefined ? {} : { home }) };
 }
 
+function verifyInput(args: Record<string, unknown>): VerifyInput {
+  return doctorInput(args);
+}
+
 function callInput(args: Record<string, unknown>): CallInput {
   const base = pathInput(args);
   const text = optionalString(args, 'text');
@@ -687,6 +724,8 @@ async function dispatchTool(name: string, args: Record<string, unknown>, options
       return toolResult(await (options.runCall ?? runBrudCall)(callInput(args)));
     case BRUD_CONNECT_TOOL.name:
       return toolResult(await (options.runConnect ?? runBrudConnect)(connectInput(args)));
+    case BRUD_VERIFY_TOOL.name:
+      return toolResult(await (options.runVerify ?? runBrudVerify)(verifyInput(args)));
     default:
       return {
         content: [{ type: 'text', text: `Unknown tool: ${name}` }],

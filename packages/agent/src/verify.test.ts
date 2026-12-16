@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { BrudCliRunner } from './brud-cli.js';
-import { runBrudCall, runBrudCheck, runBrudConnect, runBrudDoctor } from './verify.js';
+import { runBrudCall, runBrudCheck, runBrudConnect, runBrudDoctor, runBrudVerify } from './verify.js';
 
 function project(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), 'brud-agent-verify-'));
@@ -285,4 +285,133 @@ test('brud_connect does not require the client config to exist yet', async (t) =
   assert.equal(result.ok, true, result.error?.message);
   assert.equal(seenCwd, dir);
   assert.equal(result.configPath, join(dir, '.cline', 'mcp_settings.json'));
+});
+
+const CHECK_PASS = [
+  { id: 'composition.parse', title: 'The composition parses', status: 'pass' },
+  { id: 'composition.boot', title: 'The composition boots', status: 'pass' },
+];
+
+const DOCTOR_PASS = [
+  { id: 'node', title: 'Node.js', status: 'pass' },
+  { id: 'daemon.home', title: 'Daemon home does not exist yet', status: 'info' },
+];
+
+function findingsRunner(
+  dir: string,
+  check: { code: number; findings: readonly unknown[] },
+  doctor: { code: number; findings: readonly unknown[] },
+  calls: string[][],
+): BrudCliRunner {
+  return async (args) => {
+    calls.push([...args]);
+    if (args[0] === 'check') {
+      return { code: check.code, stdout: JSON.stringify({ ok: check.code === 0, config: join(dir, 'brud.config.json'), findings: check.findings }), stderr: '' };
+    }
+    return { code: doctor.code, stdout: JSON.stringify({ ok: doctor.code === 0, cwd: dir, findings: doctor.findings }), stderr: '' };
+  };
+}
+
+test('brud_verify passes when both check and doctor pass', async (t) => {
+  const dir = project(t);
+  const calls: string[][] = [];
+  const run = findingsRunner(dir, { code: 0, findings: CHECK_PASS }, { code: 0, findings: DOCTOR_PASS }, calls);
+
+  const result = await runBrudVerify({ path: dir, home: join(dir, 'home'), options: ['a=1'] }, { run });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.verdict, 'pass');
+  assert.deepEqual(result.failures, []);
+  assert.equal(result.target, dir);
+  assert.equal(result.configPath, join(dir, 'brud.config.json'));
+  assert.equal(result.checks.check.ok, true);
+  assert.equal(result.checks.doctor.ok, true);
+  assert.equal(result.checks.doctor.findings.length, 2);
+  assert.deepEqual(calls, [
+    ['check', join(dir, 'brud.config.json'), '--json', '--option', 'a=1'],
+    ['doctor', join(dir, 'brud.config.json'), '--json', '--home', join(dir, 'home'), '--option', 'a=1'],
+  ]);
+});
+
+test('brud_verify fails and surfaces the failure when one check fails', async (t) => {
+  const dir = project(t);
+  const calls: string[][] = [];
+  const run = findingsRunner(
+    dir,
+    { code: 1, findings: [...CHECK_PASS, { id: 'composition.boot', title: 'The composition boots', status: 'fail', cause: 'boom', fix: 'fix it' }] },
+    { code: 0, findings: DOCTOR_PASS },
+    calls,
+  );
+
+  const result = await runBrudVerify({ path: dir }, { run });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.verdict, 'fail');
+  assert.equal(result.checks.check.ok, false);
+  assert.equal(result.checks.doctor.ok, true);
+  assert.deepEqual(result.failures, [{
+    source: 'check',
+    id: 'composition.boot',
+    title: 'The composition boots',
+    cause: 'boom',
+    fix: 'fix it',
+  }]);
+});
+
+test('brud_verify collects failures from both check and doctor', async (t) => {
+  const dir = project(t);
+  const calls: string[][] = [];
+  const run = findingsRunner(
+    dir,
+    { code: 1, findings: [{ id: 'composition.parse', title: 'The composition parses', status: 'fail', cause: 'bad config' }] },
+    { code: 1, findings: [{ id: 'kernel', title: '@brud/kernel was not found', status: 'fail', cause: 'missing kernel' }] },
+    calls,
+  );
+
+  const result = await runBrudVerify({ path: dir }, { run });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.verdict, 'fail');
+  assert.deepEqual(result.failures.map((failure) => [failure.source, failure.id]), [
+    ['check', 'composition.parse'],
+    ['doctor', 'kernel'],
+  ]);
+});
+
+test('brud_verify surfaces a CLI error from one check cleanly', async (t) => {
+  const dir = project(t);
+  const run: BrudCliRunner = async (args) => {
+    if (args[0] === 'check') {
+      return { code: 0, stdout: JSON.stringify({ ok: true, config: join(dir, 'brud.config.json'), findings: CHECK_PASS }), stderr: '' };
+    }
+    return { code: 1, stdout: '', stderr: 'brud doctor: PACKAGE_NOT_FOUND missing kernel\n' };
+  };
+
+  const result = await runBrudVerify({ path: dir }, { run });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.verdict, 'fail');
+  assert.equal(result.checks.check.ok, true);
+  assert.equal(result.checks.doctor.error?.code, 'DOCTOR_FAILED');
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.failures[0]?.source, 'doctor');
+  assert.equal(result.failures[0]?.error?.code, 'DOCTOR_FAILED');
+  assert.match(result.failures[0]?.cause ?? '', /PACKAGE_NOT_FOUND/u);
+});
+
+test('brud_verify still passes when findings only warn or inform', async (t) => {
+  const dir = project(t);
+  const calls: string[][] = [];
+  const run = findingsRunner(
+    dir,
+    { code: 0, findings: CHECK_PASS },
+    { code: 0, findings: [...DOCTOR_PASS, { id: 'warning', title: 'A warning', status: 'warn' }] },
+    calls,
+  );
+
+  const result = await runBrudVerify({ path: dir }, { run });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.verdict, 'pass');
+  assert.deepEqual(result.failures, []);
 });
