@@ -63,10 +63,21 @@ export type {
   WrapInput,
   WrapResult,
 } from './expose.js';
+export { resolveInspectTarget, runBrudInspect } from './inspect.js';
+export type {
+  InspectExposure,
+  InspectInput,
+  InspectKind,
+  InspectOptions,
+  InspectPackage,
+  InspectParticipant,
+  InspectResult,
+} from './inspect.js';
 export {
   AGENT_VERSION,
   BRUD_ANALYZE_TOOL,
   BRUD_GRAPH_READ_TOOL,
+  BRUD_INSPECT_TOOL,
   BRUD_INIT_TOOL,
   BRUD_JUDGE_SAVE_TOOL,
   BRUD_LIST_EXPOSED_TOOL,

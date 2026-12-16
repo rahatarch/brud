@@ -9,7 +9,7 @@ source: src/understand.ts
 
 ## MCP server
 
-`brud-agent` serves MCP over stdio (newline-delimited JSON-RPC 2.0). It advertises `tools/listChanged: false` and six tools: `brud_init`, `brud_analyze`, `brud_graph_read`, `brud_judge_save`, `brud_wrap`, `brud_list_exposed`.
+`brud-agent` serves MCP over stdio (newline-delimited JSON-RPC 2.0). It advertises `tools/listChanged: false` and seven tools: `brud_init`, `brud_analyze`, `brud_graph_read`, `brud_judge_save`, `brud_wrap`, `brud_list_exposed`, `brud_inspect`.
 
 Supported methods: `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`. Unknown methods return JSON-RPC `-32601`; malformed JSON returns `-32700`.
 
@@ -98,6 +98,23 @@ Read-only. Reads `brud.mcp.json` (root or nested under `mcp`) and `brud.config.j
 
 Result: `{ ok, target, mcpConfigPath, compositionPath, defaultRisk, expose, hide, entries, composition, error? }`.
 
+## Tool `brud_inspect`
+
+| Field | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `path` | string | yes | — | The project directory, or the composition file itself. |
+| `capabilities` | string[] | no | — | Capabilities to probe, one `--cap` per entry. |
+
+Resolves a directory to `<dir>/brud.config.json` (a `.json` path is used as-is), then runs `brud inspect <config> --json` with the project directory as cwd. The CLI boots the composition in a scratch kernel, so the project needs `@brud/kernel` installed. Read-only: nothing is written.
+
+Result: `{ ok, target, configPath, participants, kinds, packages, findings?, cliExitCode?, error? }`.
+
+- `participants`: `{ id, tier, initialized }`
+- `kinds`: `{ kind, description?, operations? }`
+- `packages`: `{ id?, path, official, requires, exposures }`, where each exposure is `{ name, capabilities, resolves: { none, policy, given? } }`
+
+A missing composition returns `NO_COMPOSITION` without invoking the CLI. A CLI failure returns `INSPECT_FAILED` with the first failing finding's cause and the raw `findings`.
+
 ## State files
 
 | Path | Written by | Contents |
@@ -140,7 +157,10 @@ Result: `{ ok, target, mcpConfigPath, compositionPath, defaultRisk, expose, hide
 | `WRAP_NO_MCP_CONFIG` | wrap | `brud wrap` did not write `brud.mcp.json`. |
 | `NOT_WRAPPED` | list exposed | `brud.mcp.json` does not exist. |
 | `INVALID_MCP_CONFIG` | list exposed | `brud.mcp.json` is not a JSON object. |
+| `NO_COMPOSITION` | inspect | No `brud.config.json` at the resolved path. |
+| `INSPECT_FAILED` | inspect | `brud inspect` exited non-zero; `findings` carries the CLI's checklist. |
+| `INSPECT_OUTPUT_INVALID` | inspect | `brud inspect` did not print `participants` and `kinds` arrays. |
 
 ## Programmatic API
 
-`runBrudInit(input, options?)`, `runBrudAnalyze(input, options?)`, `runBrudGraphRead(input, options?)`, `runBrudJudgeSave(input, options?)`, `runBrudWrap(input, options?)`, and `runBrudListExposed(input)`. `options.run` overrides the external command runner and `options.now` overrides the clock; both exist for tests.
+`runBrudInit(input, options?)`, `runBrudAnalyze(input, options?)`, `runBrudGraphRead(input, options?)`, `runBrudJudgeSave(input, options?)`, `runBrudWrap(input, options?)`, `runBrudListExposed(input)`, and `runBrudInspect(input, options?)`. `options.run` overrides the external command runner and `options.now` overrides the clock; both exist for tests.

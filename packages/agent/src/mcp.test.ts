@@ -46,6 +46,7 @@ test('tools/list advertises the four understand-phase tools', async () => {
     'brud_analyze',
     'brud_graph_read',
     'brud_init',
+    'brud_inspect',
     'brud_judge_save',
     'brud_list_exposed',
     'brud_wrap',
@@ -63,6 +64,37 @@ test('tools/list advertises the four understand-phase tools', async () => {
   const read = tools.find((tool) => tool.name === 'brud_graph_read');
   assert.ok(read);
   assert.deepEqual(read.inputSchema.required, ['path', 'group']);
+});
+
+test('tools/call dispatches brud_inspect with capabilities', async () => {
+  const seen: unknown[] = [];
+  const response = await handleMessage(
+    {
+      jsonrpc: '2.0',
+      id: 23,
+      method: 'tools/call',
+      params: { name: 'brud_inspect', arguments: { path: '/tmp/demo', capabilities: ['vault:read'] } },
+    },
+    {
+      runInspect: async (input) => {
+        seen.push(input);
+        return {
+          ok: true,
+          target: '/tmp/demo',
+          configPath: '/tmp/demo/brud.config.json',
+          participants: [{ id: 'demo.vault', tier: 'userland', initialized: true }],
+          kinds: [{ kind: 'note' }],
+          packages: [],
+        };
+      },
+    },
+  );
+
+  assert.ok(response);
+  const result = response.result as { structuredContent: { kinds: { kind: string }[] }; isError?: boolean };
+  assert.equal(result.isError, undefined);
+  assert.equal(result.structuredContent.kinds[0]?.kind, 'note');
+  assert.deepEqual(seen, [{ path: '/tmp/demo', capabilities: ['vault:read'] }]);
 });
 
 test('tools/call dispatches brud_wrap and brud_list_exposed', async () => {

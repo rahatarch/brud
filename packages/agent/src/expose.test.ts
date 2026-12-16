@@ -195,7 +195,8 @@ test('brud_wrap end-to-end matches the compiler kind name', { skip: !existsSync(
   assert.equal(mcp.defaultRisk, 'block');
 
   // The compiler's own generated participant is the ground truth for kind and operation.
-  const generated = readFileSync(join(dir, 'brudos', 'src', 'invoice.participant.ts'), 'utf8');
+  const generation = readFileSync(join(dir, 'brudos', 'current'), 'utf8').trim();
+  const generated = readFileSync(join(dir, 'brudos', 'generations', generation, 'src', 'invoice.participant.js'), 'utf8');
   assert.match(generated, /kind: 'invoice'/u);
   assert.match(generated, /'openInvoice':/u);
 
