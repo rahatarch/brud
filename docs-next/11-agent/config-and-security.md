@@ -16,7 +16,7 @@ source: src/brud-init.ts
 - `.brudos/wrap-allow-list.json` from `brud_wrap`.
 - `brud.config.json`, `brud.mcp.json`, and the `brudos/` output tree, written by `brud wrap` when `brud_wrap` runs it.
 - One line, `.brudos/`, in the project's `.gitignore`.
-- The selected AI client's MCP config and a timestamped `.bak` backup, written by `brud-agent setup` when it registers the `brud-agent` server entry.
+- The selected AI client's MCP config and a timestamped `.bak` backup, written by `brud-agent setup` when it registers the `brud-agent` server entry. Setup writes a locally resolved `brud-agent` launch when available, or an `npx -y @brud/agent@<version>` fallback entry; it does not run `npx` itself.
 
 `brud_list_exposed` writes nothing; it only reads `brud.mcp.json` and `brud.config.json`.
 

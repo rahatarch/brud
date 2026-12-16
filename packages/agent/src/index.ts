@@ -58,12 +58,15 @@ export {
   AGENT_COMMAND,
   AGENT_SERVER_NAME,
   SETUP_CLIENTS,
+  agentPackageVersion,
   formatSetupSummary,
   normalizeSetupClient,
+  resolveAgentLaunch,
   resolveClientConfigPath,
   runSetup,
 } from './setup.js';
 export type {
+  AgentLaunch,
   SetupClient,
   SetupClientName,
   SetupOptions,

@@ -245,7 +245,7 @@ Result: `{ ok, target, configPath, verdict: 'pass' | 'fail', checks: { check, do
 
 ## CLI `brud-agent setup`
 
-`brud-agent setup [--client <name>] [--config-file <path>] [--global]` asks which AI client to configure (or selects it with `--client`), backs up an existing config, writes a `brud-agent` stdio entry, and prints a summary. It supports the same eleven client presets and config paths as `brud connect`; `deepseek` maps to `dsh`. The entry is `{ command: 'brud-agent', args: [] }` (Kilo uses its `local` command-array form, Zed adds `env`, Cline adds `env`/`disabled`/`autoApprove`, Hermes and DSH use their YAML shapes). Re-running when `brud-agent` is already registered reports it and writes nothing.
+`brud-agent setup [--client <name>] [--config-file <path>] [--global]` asks which AI client to configure (or selects it with `--client`), backs up an existing config, writes a `brud-agent` stdio entry, and prints a summary. It supports the same eleven client presets and config paths as `brud connect`; `deepseek` maps to `dsh`. The launch command mirrors the CLI's stdio fallback: a locally resolvable agent (project `node_modules/.bin/brud-agent` or installed `@brud/agent` entrypoint) is written directly, otherwise setup writes `{ command: 'npx', args: ['-y', '@brud/agent@<version>'] }`. Kilo uses its local command-array form, Zed adds `env`, Cline adds `env`/`disabled`/`autoApprove`, and Hermes and DSH use their YAML shapes with the same command/args. Re-running when the same entry is already registered reports it and writes nothing.
 
 ## Programmatic API
 

@@ -23,7 +23,7 @@ npx @brud/agent setup --client claude-code --config-file ./mcp.json
 npx @brud/agent setup --client zed --global
 ```
 
-Supported clients: `claude`, `claude-code`, `cursor`, `windsurf`, `antigravity`, `kilo`, `hermes`, `zed`, `dsh`, `deepseek` (alias of `dsh`), and `cline`. Each preset uses the same config path, section key, and entry shape as `brud connect`, but the entry runs the agent's own `brud-agent` command with no arguments. An existing `brud-agent` entry is left in place and reported as already registered; other config entries are preserved, and an existing config is backed up to a timestamped `.bak` file before writing.
+Supported clients: `claude`, `claude-code`, `cursor`, `windsurf`, `antigravity`, `kilo`, `hermes`, `zed`, `dsh`, `deepseek` (alias of `dsh`), and `cline`. Each preset uses the same config path, section key, and entry shape as `brud connect`, but the entry launches the agent's own stdio server: when `brud-agent` is locally resolvable (project `node_modules/.bin` or an installed `@brud/agent` entrypoint), setup writes that command; otherwise (not installed, or running under npx/tmp) it writes the fallback `npx -y @brud/agent@<version>`. An existing matching `brud-agent` entry is left in place and reported as already registered; other config entries are preserved, and an existing config is backed up to a timestamped `.bak` file before writing.
 
 ## Start the MCP server
 

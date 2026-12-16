@@ -46,7 +46,7 @@ Write a specific config file instead of the client's default path:
 npx @brud/agent setup --client cursor --config-file ./mcp.json
 ```
 
-`--global` selects the user-global config path where the client preset has one. The written entry points at the `brud-agent` command.
+`--global` selects the user-global config path where the client preset has one. The written entry launches the agent: when `brud-agent` is locally resolvable (the project's `node_modules/.bin/brud-agent` or an installed `@brud/agent` entrypoint), setup writes that command; otherwise — including when run through `npx` or from a temporary directory — it writes `npx -y @brud/agent@<version>` so the client can launch the agent without a global install. Setup does not run `npx` itself.
 
 Or add the stdio server entry yourself:
 

@@ -1,5 +1,5 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { mergeDshMcpEntry, readDshMcpEntries, type DshMcpEntry } from './dshYaml.js';
@@ -10,6 +10,104 @@ export const AGENT_SERVER_NAME = 'brud-agent';
 
 /** The command the client runs to start the agent's stdio MCP server. */
 export const AGENT_COMMAND = 'brud-agent';
+
+/** The command and arguments a client entry launches. */
+export interface AgentLaunch {
+  readonly command: string;
+  readonly args: readonly string[];
+}
+
+/** Reads the agent package version for the npx launch specifier. */
+export function agentPackageVersion(): string {
+  const raw = readFileSync(new URL('../package.json', import.meta.url), 'utf8');
+  const parsed = JSON.parse(raw) as { version?: unknown };
+
+  if (typeof parsed.version !== 'string' || parsed.version.length === 0) {
+    throw new Error('package.json has no version');
+  }
+
+  return parsed.version;
+}
+
+function isEphemeralPath(targetPath: string): boolean {
+  const normalized = resolve(targetPath);
+  const tmpRoot = resolve(tmpdir());
+
+  return normalized.startsWith(tmpRoot) || normalized.includes(`${join('_npx')}`);
+}
+
+function npxLaunch(version: string): AgentLaunch {
+  return { command: 'npx', args: ['-y', `@brud/agent@${version}`] };
+}
+
+/**
+ * Resolves how an AI client should launch the agent's stdio server, copying
+ * the CLI's stdio command fallback: a locally installed binary or entrypoint
+ * when present, otherwise `npx -y @brud/agent@<version>` (including when
+ * running from an npx/temp location).
+ */
+export function resolveAgentLaunch(
+  cwd = process.cwd(),
+  platform = process.platform,
+  argv1 = process.argv[1],
+  version = agentPackageVersion(),
+): AgentLaunch {
+  if (isEphemeralPath(cwd)) {
+    return npxLaunch(version);
+  }
+
+  if (platform === 'win32') {
+    const installedCliJs = join(cwd, 'node_modules', '@brud', 'agent', 'dist', 'cli.js');
+    if (existsSync(installedCliJs) && !isEphemeralPath(installedCliJs)) {
+      return { command: process.execPath, args: [resolve(installedCliJs)] };
+    }
+
+    const localBin = join(cwd, 'node_modules', '.bin', 'brud-agent');
+    if (existsSync(localBin)) {
+      try {
+        const target = realpathSync(localBin);
+        if (target.endsWith('.js') && !isEphemeralPath(target)) {
+          return { command: process.execPath, args: [target] };
+        }
+      } catch {
+        // Fall through
+      }
+    }
+
+    if (argv1 && existsSync(argv1)) {
+      const resolvedArgv = resolve(argv1);
+      if (!isEphemeralPath(resolvedArgv)) {
+        if (resolvedArgv.endsWith('.js')) {
+          return { command: process.execPath, args: [resolvedArgv] };
+        }
+        if (resolvedArgv.endsWith('brud-agent.cmd') || resolvedArgv.endsWith('brud-agent.exe')) {
+          return { command: resolvedArgv, args: [] };
+        }
+      }
+    }
+
+    const localCmd = join(cwd, 'node_modules', '.bin', 'brud-agent.cmd');
+    if (existsSync(localCmd) && !isEphemeralPath(localCmd)) {
+      return { command: resolve(localCmd), args: [] };
+    }
+
+    return npxLaunch(version);
+  }
+
+  const localBin = join(cwd, 'node_modules', '.bin', 'brud-agent');
+  if (existsSync(localBin) && !isEphemeralPath(localBin)) {
+    return { command: resolve(localBin), args: [] };
+  }
+
+  if (argv1 && existsSync(argv1)) {
+    const resolvedArgv = resolve(argv1);
+    if (!isEphemeralPath(resolvedArgv) && (resolvedArgv.endsWith('cli.js') || resolvedArgv.endsWith('brud-agent'))) {
+      return { command: resolvedArgv, args: [] };
+    }
+  }
+
+  return npxLaunch(version);
+}
 
 /** The client presets `brud-agent setup` offers, in list order. */
 export const SETUP_CLIENTS = [
@@ -39,6 +137,7 @@ export interface SetupResult {
   readonly configPath?: string;
   readonly serverName: string;
   readonly command: string;
+  readonly args: readonly string[];
   readonly alreadyRegistered: boolean;
   readonly written: boolean;
   readonly backupPath?: string;
@@ -53,6 +152,7 @@ export interface SetupOptions {
   readonly cwd?: string;
   readonly homeDir?: string;
   readonly platform?: NodeJS.Platform;
+  readonly argv1?: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -288,11 +388,16 @@ function jsonServersKey(client: SetupClient): 'mcpServers' | 'mcp' | 'context_se
   return 'mcpServers';
 }
 
-function agentJsonEntry(client: SetupClient): Record<string, unknown> {
+function sameStrings(left: readonly string[] | undefined, right: readonly string[]): boolean {
+  const values = left ?? [];
+  return values.length === right.length && values.every((value, index) => value === right[index]);
+}
+
+function agentJsonEntry(client: SetupClient, launch: AgentLaunch): Record<string, unknown> {
   if (client === 'kilo') {
-    return { type: 'local', command: [AGENT_COMMAND], enabled: true };
+    return { type: 'local', command: [launch.command, ...launch.args], enabled: true };
   }
-  const base: Record<string, unknown> = { command: AGENT_COMMAND, args: [] };
+  const base: Record<string, unknown> = { command: launch.command, args: [...launch.args] };
   if (client === 'zed') {
     return { ...base, env: {} };
   }
@@ -302,14 +407,20 @@ function agentJsonEntry(client: SetupClient): Record<string, unknown> {
   return base;
 }
 
-function isAgentJsonEntry(client: SetupClient, entry: unknown): boolean {
+function isAgentJsonEntry(client: SetupClient, entry: unknown, launch: AgentLaunch): boolean {
   if (!isRecord(entry)) {
     return false;
   }
   if (client === 'kilo') {
-    return entry.type === 'local' && Array.isArray(entry.command) && entry.command[0] === AGENT_COMMAND;
+    if (entry.type !== 'local' || !Array.isArray(entry.command) || entry.command.some((item) => typeof item !== 'string')) {
+      return false;
+    }
+    return sameStrings(entry.command as string[], [launch.command, ...launch.args]);
   }
-  return entry.command === AGENT_COMMAND;
+  const args = Array.isArray(entry.args) && entry.args.every((item) => typeof item === 'string')
+    ? (entry.args as string[])
+    : undefined;
+  return entry.command === launch.command && sameStrings(args, launch.args);
 }
 
 interface ConfigureContext {
@@ -318,11 +429,13 @@ interface ConfigureContext {
   readonly platform: NodeJS.Platform;
   readonly configFile: string | undefined;
   readonly global: boolean;
+  readonly argv1: string | undefined;
 }
 
 function successResult(
   client: SetupClient,
   configPath: string,
+  launch: AgentLaunch,
   state: { readonly alreadyRegistered: boolean; readonly backupPath?: string },
 ): SetupResult {
   return {
@@ -330,14 +443,15 @@ function successResult(
     client,
     configPath,
     serverName: AGENT_SERVER_NAME,
-    command: AGENT_COMMAND,
+    command: launch.command,
+    args: launch.args,
     alreadyRegistered: state.alreadyRegistered,
     written: !state.alreadyRegistered,
     ...(state.backupPath === undefined ? {} : { backupPath: state.backupPath }),
   };
 }
 
-function configureJsonClient(client: SetupClient, configPath: string): SetupResult {
+function configureJsonClient(client: SetupClient, configPath: string, launch: AgentLaunch): SetupResult {
   let existing: Record<string, unknown> = {};
   let raw: string | undefined;
 
@@ -354,7 +468,8 @@ function configureJsonClient(client: SetupClient, configPath: string): SetupResu
         client,
         configPath,
         serverName: AGENT_SERVER_NAME,
-        command: AGENT_COMMAND,
+        command: launch.command,
+        args: launch.args,
         alreadyRegistered: false,
         written: false,
         error: { code: 'INVALID_CLIENT_CONFIG', message: `client config at ${configPath} is not valid JSON: ${error instanceof Error ? error.message : String(error)}` },
@@ -367,58 +482,60 @@ function configureJsonClient(client: SetupClient, configPath: string): SetupResu
     ? { ...(existing[serversKey] as Record<string, unknown>) }
     : {};
 
-  if (isAgentJsonEntry(client, servers[AGENT_SERVER_NAME])) {
-    return successResult(client, configPath, { alreadyRegistered: true });
+  if (isAgentJsonEntry(client, servers[AGENT_SERVER_NAME], launch)) {
+    return successResult(client, configPath, launch, { alreadyRegistered: true });
   }
 
   const backupPath = raw === undefined ? undefined : createTimestampedBackup(configPath);
-  servers[AGENT_SERVER_NAME] = agentJsonEntry(client);
+  servers[AGENT_SERVER_NAME] = agentJsonEntry(client, launch);
   const next = { ...existing, [serversKey]: servers };
 
   mkdirSync(dirname(configPath), { recursive: true });
   writeFileSync(configPath, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
 
-  return successResult(client, configPath, {
+  return successResult(client, configPath, launch, {
     alreadyRegistered: false,
     ...(backupPath === undefined ? {} : { backupPath }),
   });
 }
 
-function configureHermesClient(configPath: string): SetupResult {
+function configureHermesClient(configPath: string, launch: AgentLaunch): SetupResult {
   const raw = existsSync(configPath) ? readFileSync(configPath, 'utf8') : undefined;
   const existing = readHermesMcpServers(raw ?? '');
+  const current = existing[AGENT_SERVER_NAME];
 
-  if (existing[AGENT_SERVER_NAME]?.command === AGENT_COMMAND) {
-    return successResult('hermes', configPath, { alreadyRegistered: true });
+  if (current?.command === launch.command && sameStrings(current.args, launch.args)) {
+    return successResult('hermes', configPath, launch, { alreadyRegistered: true });
   }
 
   const backupPath = raw === undefined ? undefined : createTimestampedBackup(configPath);
-  const updated = mergeHermesMcpServer(raw ?? '', AGENT_SERVER_NAME, { command: AGENT_COMMAND });
+  const updated = mergeHermesMcpServer(raw ?? '', AGENT_SERVER_NAME, { command: launch.command, args: launch.args });
 
   mkdirSync(dirname(configPath), { recursive: true });
   writeFileSync(configPath, updated, 'utf8');
 
-  return successResult('hermes', configPath, {
+  return successResult('hermes', configPath, launch, {
     alreadyRegistered: false,
     ...(backupPath === undefined ? {} : { backupPath }),
   });
 }
 
-function configureDshClient(configPath: string): SetupResult {
+function configureDshClient(configPath: string, launch: AgentLaunch): SetupResult {
   const raw = existsSync(configPath) ? readFileSync(configPath, 'utf8') : undefined;
   const existing = readDshMcpEntries(raw ?? '');
   const targetId = `mcp-${AGENT_SERVER_NAME}`;
+  const current = existing.get(targetId);
 
-  if (existing.get(targetId)?.command === AGENT_COMMAND) {
-    return successResult('dsh', configPath, { alreadyRegistered: true });
+  if (current?.command === launch.command && sameStrings(current.args, launch.args)) {
+    return successResult('dsh', configPath, launch, { alreadyRegistered: true });
   }
 
   const backupPath = raw === undefined ? undefined : createTimestampedBackup(configPath);
   const entry: DshMcpEntry = {
     serverName: AGENT_SERVER_NAME,
     transport: 'stdio',
-    command: AGENT_COMMAND,
-    args: [],
+    command: launch.command,
+    args: launch.args,
     env: {},
   };
   const updated = mergeDshMcpEntry(raw ?? '', entry);
@@ -426,7 +543,7 @@ function configureDshClient(configPath: string): SetupResult {
   mkdirSync(dirname(configPath), { recursive: true });
   writeFileSync(configPath, updated, 'utf8');
 
-  return successResult('dsh', configPath, {
+  return successResult('dsh', configPath, launch, {
     alreadyRegistered: false,
     ...(backupPath === undefined ? {} : { backupPath }),
   });
@@ -436,14 +553,15 @@ function configureClient(client: SetupClient, context: ConfigureContext): SetupR
   const configPath = context.configFile === undefined
     ? resolve(resolveClientConfigPath(client, context.platform, context.homeDir, context.cwd, context.global))
     : resolve(context.cwd, context.configFile);
+  const launch = resolveAgentLaunch(context.cwd, context.platform, context.argv1);
 
   if (client === 'hermes') {
-    return configureHermesClient(configPath);
+    return configureHermesClient(configPath, launch);
   }
   if (client === 'dsh') {
-    return configureDshClient(configPath);
+    return configureDshClient(configPath, launch);
   }
-  return configureJsonClient(client, configPath);
+  return configureJsonClient(client, configPath, launch);
 }
 
 /** Formats the confirmation summary printed by setup. */
@@ -458,7 +576,7 @@ export function formatSetupSummary(result: SetupResult): string {
     '',
     `  Client:  ${result.client ?? ''}`,
     `  Config:  ${result.configPath ?? ''}`,
-    `  Server:  ${result.serverName} (command: ${result.command})`,
+    `  Server:  ${result.serverName} (command: ${[result.command, ...result.args].join(' ')})`,
   ];
 
   if (result.backupPath !== undefined) {
@@ -600,6 +718,7 @@ export async function runSetup(argv: readonly string[], options: SetupOptions = 
   const cwd = options.cwd ?? process.cwd();
   const homeDir = options.homeDir ?? homedir();
   const platform = options.platform ?? process.platform;
+  const argv1 = options.argv1 ?? process.argv[1];
 
   let closePrompt: (() => void) | undefined;
   let prompt = options.prompt;
@@ -632,6 +751,7 @@ export async function runSetup(argv: readonly string[], options: SetupOptions = 
       platform,
       configFile: parsed.args.configFile,
       global: parsed.args.global,
+      argv1,
     });
 
     if (result.ok) {

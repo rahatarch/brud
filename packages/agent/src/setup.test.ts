@@ -1,31 +1,57 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import {
   SETUP_CLIENTS,
+  agentPackageVersion,
   normalizeSetupClient,
+  resolveAgentLaunch,
   resolveClientConfigPath,
   runSetup,
   type SetupClient,
   type SetupOptions,
 } from './setup.js';
 
+const VERSION = agentPackageVersion();
+const NPX_ARGS = ['-y', `@brud/agent@${VERSION}`];
+
+function npxEntry(): { command: string; args: string[] } {
+  return { command: 'npx', args: [...NPX_ARGS] };
+}
+
 interface Sandbox {
   readonly root: string;
   readonly cwd: string;
   readonly homeDir: string;
+  readonly localAgentPath: string;
   readonly options: (overrides?: Partial<SetupOptions>) => SetupOptions;
 }
 
-function sandbox(t: TestContext): Sandbox {
-  const root = mkdtempSync(join(tmpdir(), 'brud-agent-setup-'));
+interface SandboxOptions {
+  readonly local?: boolean;
+  readonly nonTmp?: boolean;
+  readonly ephemeral?: boolean;
+  readonly platform?: NodeJS.Platform;
+}
+
+function sandbox(t: TestContext, sandboxOptions: SandboxOptions = {}): Sandbox {
+  const parent = sandboxOptions.ephemeral !== true && (sandboxOptions.local === true || sandboxOptions.nonTmp === true)
+    ? process.cwd()
+    : tmpdir();
+  const root = mkdtempSync(join(parent, '.agent-setup-test-'));
   const cwd = join(root, 'project');
   const homeDir = join(root, 'home');
+  const localAgentPath = resolve(join(cwd, 'node_modules', '.bin', 'brud-agent'));
 
   mkdirSync(cwd, { recursive: true });
   mkdirSync(homeDir, { recursive: true });
+
+  if (sandboxOptions.local === true) {
+    mkdirSync(join(cwd, 'node_modules', '.bin'), { recursive: true });
+    writeFileSync(localAgentPath, '#!/usr/bin/env node\n', 'utf8');
+  }
 
   t.after(() => {
     rmSync(root, { recursive: true, force: true });
@@ -35,7 +61,14 @@ function sandbox(t: TestContext): Sandbox {
     root,
     cwd,
     homeDir,
-    options: (overrides = {}) => ({ cwd, homeDir, platform: 'linux', ...overrides }),
+    localAgentPath,
+    options: (overrides = {}) => ({
+      cwd,
+      homeDir,
+      platform: sandboxOptions.platform ?? 'linux',
+      argv1: join(root, 'not-a-cli'),
+      ...overrides,
+    }),
   };
 }
 
@@ -56,7 +89,48 @@ function readJson(path: string): Record<string, unknown> {
   return JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
 }
 
-test('setup writes the brud-agent entry for every client preset in a temp sandbox', async (t) => {
+function assertPresetEntry(
+  rawClient: string,
+  client: SetupClient,
+  configPath: string,
+  launch: { readonly command: string; readonly args: readonly string[] },
+): void {
+  if (client === 'hermes') {
+    const raw = readFileSync(configPath, 'utf8');
+    assert.match(raw, /^mcp_servers:/mu);
+    assert.match(raw, /^ {2}brud-agent:/mu);
+    assert.ok(raw.includes(`command: ${JSON.stringify(launch.command)}`), `${rawClient}: command`);
+    if (launch.args.length > 0) {
+      assert.ok(raw.includes(`      - ${JSON.stringify(launch.args[0])}`), `${rawClient}: first arg`);
+    }
+  } else if (client === 'dsh') {
+    const raw = readFileSync(configPath, 'utf8');
+    assert.match(raw, /id: "mcp-brud-agent"/u);
+    assert.match(raw, /serverName: "brud-agent"/u);
+    assert.match(raw, /transport: stdio/u);
+    assert.ok(raw.includes(`command: ${JSON.stringify(launch.command)}`), `${rawClient}: command`);
+    if (launch.args.length > 0) {
+      assert.ok(raw.includes(`      - ${JSON.stringify(launch.args[0])}`), `${rawClient}: first arg`);
+    }
+  } else {
+    const config = readJson(configPath);
+    const key = client === 'kilo' ? 'mcp' : client === 'zed' ? 'context_servers' : 'mcpServers';
+    const servers = config[key] as Record<string, unknown>;
+    const entry = servers['brud-agent'];
+
+    if (client === 'kilo') {
+      assert.deepEqual(entry, { type: 'local', command: [launch.command, ...launch.args], enabled: true });
+    } else if (client === 'zed') {
+      assert.deepEqual(entry, { command: launch.command, args: [...launch.args], env: {} });
+    } else if (client === 'cline') {
+      assert.deepEqual(entry, { command: launch.command, args: [...launch.args], env: {}, disabled: false, autoApprove: [] });
+    } else {
+      assert.deepEqual(entry, { command: launch.command, args: [...launch.args] });
+    }
+  }
+}
+
+function clearPathEnv(t: TestContext): void {
   const previousEnv = {
     XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
     APPDATA: process.env.APPDATA,
@@ -74,6 +148,34 @@ test('setup writes the brud-agent entry for every client preset in a temp sandbo
       }
     }
   });
+}
+
+test('setup writes locally-resolved brud-agent entries for every client preset', async (t) => {
+  clearPathEnv(t);
+
+  for (const rawClient of SETUP_CLIENTS) {
+    const box = sandbox(t, { local: true });
+    const client = normalizeSetupClient(rawClient) as SetupClient;
+    const io = capture();
+    const code = await runSetup(['--client', rawClient], { ...box.options(), ...io.options });
+
+    assert.equal(code, 0, `${rawClient}: ${io.err.join('')}`);
+
+    const configPath = resolveClientConfigPath(client, 'linux', box.homeDir, box.cwd, false);
+    assert.ok(existsSync(configPath), `${rawClient}: expected config at ${configPath}`);
+    assertPresetEntry(rawClient, client, configPath, { command: box.localAgentPath, args: [] });
+
+    const output = io.out.join('');
+    assert.match(output, /Client:/u);
+    assert.match(output, /Config:/u);
+    assert.match(output, /Wrote brud-agent entry/u);
+    assert.ok(output.includes(box.localAgentPath), `${rawClient}: summary names resolved command`);
+    assert.match(output, /Ready — open your AI client and prompt it\./u);
+  }
+});
+
+test('setup writes the npx launch fallback when the agent is not locally resolvable', async (t) => {
+  clearPathEnv(t);
 
   for (const rawClient of SETUP_CLIENTS) {
     const box = sandbox(t);
@@ -85,41 +187,41 @@ test('setup writes the brud-agent entry for every client preset in a temp sandbo
 
     const configPath = resolveClientConfigPath(client, 'linux', box.homeDir, box.cwd, false);
     assert.ok(existsSync(configPath), `${rawClient}: expected config at ${configPath}`);
-
-    if (client === 'hermes') {
-      const raw = readFileSync(configPath, 'utf8');
-      assert.match(raw, /^mcp_servers:/mu);
-      assert.match(raw, /^ {2}brud-agent:/mu);
-      assert.match(raw, /command: "brud-agent"/u);
-    } else if (client === 'dsh') {
-      const raw = readFileSync(configPath, 'utf8');
-      assert.match(raw, /id: "mcp-brud-agent"/u);
-      assert.match(raw, /serverName: "brud-agent"/u);
-      assert.match(raw, /transport: stdio/u);
-      assert.match(raw, /command: "brud-agent"/u);
-    } else {
-      const config = readJson(configPath);
-      const key = client === 'kilo' ? 'mcp' : client === 'zed' ? 'context_servers' : 'mcpServers';
-      const servers = config[key] as Record<string, unknown>;
-      const entry = servers['brud-agent'];
-
-      if (client === 'kilo') {
-        assert.deepEqual(entry, { type: 'local', command: ['brud-agent'], enabled: true });
-      } else if (client === 'zed') {
-        assert.deepEqual(entry, { command: 'brud-agent', args: [], env: {} });
-      } else if (client === 'cline') {
-        assert.deepEqual(entry, { command: 'brud-agent', args: [], env: {}, disabled: false, autoApprove: [] });
-      } else {
-        assert.deepEqual(entry, { command: 'brud-agent', args: [] });
-      }
-    }
-
-    const output = io.out.join('');
-    assert.match(output, /Client:/u);
-    assert.match(output, /Config:/u);
-    assert.match(output, /Wrote brud-agent entry/u);
-    assert.match(output, /Ready — open your AI client and prompt it\./u);
+    assertPresetEntry(rawClient, client, configPath, { command: 'npx', args: NPX_ARGS });
+    assert.ok(io.out.join('').includes(`command: npx -y @brud/agent@${VERSION}`), `${rawClient}: summary names npx command`);
   }
+});
+
+test('resolveAgentLaunch prefers the local binary and falls back to npx', async (t) => {
+  const local = sandbox(t, { local: true });
+  assert.deepEqual(resolveAgentLaunch(local.cwd, 'linux', join(local.root, 'none'), VERSION), {
+    command: local.localAgentPath,
+    args: [],
+  });
+
+  const ephemeral = sandbox(t, { local: true, ephemeral: true });
+  assert.deepEqual(resolveAgentLaunch(ephemeral.cwd, 'linux', join(ephemeral.root, 'none'), VERSION), {
+    command: 'npx',
+    args: NPX_ARGS,
+  });
+
+  const plain = sandbox(t, { nonTmp: true });
+  const cliJs = join(plain.root, 'dist', 'cli.js');
+  mkdirSync(join(plain.root, 'dist'), { recursive: true });
+  writeFileSync(cliJs, '#!/usr/bin/env node\n', 'utf8');
+  assert.deepEqual(resolveAgentLaunch(plain.cwd, 'linux', cliJs, VERSION), {
+    command: resolve(cliJs),
+    args: [],
+  });
+
+  const win = sandbox(t, { nonTmp: true, platform: 'win32' });
+  mkdirSync(join(win.cwd, 'node_modules', '@brud', 'agent', 'dist'), { recursive: true });
+  const installedCli = join(win.cwd, 'node_modules', '@brud', 'agent', 'dist', 'cli.js');
+  writeFileSync(installedCli, '#!/usr/bin/env node\n', 'utf8');
+  assert.deepEqual(resolveAgentLaunch(win.cwd, 'win32', join(win.root, 'none'), VERSION), {
+    command: process.execPath,
+    args: [resolve(installedCli)],
+  });
 });
 
 test('setup backs up an existing config and preserves its other entries', async (t) => {
@@ -138,7 +240,7 @@ test('setup backs up an existing config and preserves its other entries', async 
 
   const config = readJson(configPath) as { mcpServers: Record<string, unknown> };
   assert.deepEqual(config.mcpServers.other, { command: 'echo' });
-  assert.deepEqual(config.mcpServers['brud-agent'], { command: 'brud-agent', args: [] });
+  assert.deepEqual(config.mcpServers['brud-agent'], npxEntry());
 
   const output = io.out.join('');
   assert.match(output, /Backup:/u);
@@ -212,7 +314,7 @@ test('setup supports --config-file and does not prompt in non-interactive mode',
   assert.equal(code, 0, io.err.join(''));
   assert.ok(existsSync(configFile));
   assert.equal(existsSync(join(box.homeDir, '.cursor', 'mcp.json')), false);
-  assert.deepEqual(readJson(configFile), { mcpServers: { 'brud-agent': { command: 'brud-agent', args: [] } } });
+  assert.deepEqual(readJson(configFile), { mcpServers: { 'brud-agent': npxEntry() } });
 });
 
 test('setup rejects unknown clients, unknown flags, and invalid existing configs', async (t) => {
@@ -249,5 +351,5 @@ test('setup parses JSONC client configs and preserves comments-adjacent entries'
   assert.equal(code, 0, io.err.join(''));
   const config = readJson(configFile) as { mcpServers: Record<string, unknown> };
   assert.deepEqual(config.mcpServers.other, { command: 'echo' });
-  assert.deepEqual(config.mcpServers['brud-agent'], { command: 'brud-agent', args: [] });
+  assert.deepEqual(config.mcpServers['brud-agent'], npxEntry());
 });
