@@ -3,7 +3,7 @@ import { WrapCompileError, type FormatFamily, type WrapDiagnostic } from './type
 
 /** The adapter suffix for each recognized format family; one suffix per family. */
 const ADAPTER_SUFFIX: Readonly<Record<string, { readonly family: FormatFamily; readonly suffix: string }>> = {
-  '.ts': { family: 'typescript', suffix: '.participant.ts' },
+  '.ts': { family: 'typescript', suffix: '.participant.js' },
   '.js': { family: 'javascript', suffix: '.participant.js' },
   '.mjs': { family: 'esm', suffix: '.participant.mjs' },
   '.cjs': { family: 'commonjs', suffix: '.participant.cjs' },

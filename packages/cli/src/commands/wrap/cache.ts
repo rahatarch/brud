@@ -228,6 +228,7 @@ export function compilerFingerprint(input: FingerprintInput = {}): string {
   return sha256([
     `nir=${NIR_VERSION}`,
     `parser=typescript-${ts.version}`,
+    'emitter=js-transpile',
     `output=${input.outputDirectory ?? DEFAULT_OUTPUT_DIRECTORY}`,
     `hooks=${(input.setupHooks ?? []).join(',')}`,
   ].join('\n'));

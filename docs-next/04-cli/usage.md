@@ -382,7 +382,7 @@ Wrapped 12 unit(s) from /path/to/project/src
   184 ms
 ```
 
-Each source unit becomes one participant under `./brudos/generations/<id>/`, in the same native extension and the same relative path, so a reader who knows where a function lives in the project knows where it lives in the surface. The active generation is named by the `./brudos/current` pointer; a re-run publishes a new generation and retires older ones. A direct function becomes a callable operation, an Express or Fastify controller is wrapped with a request/reply shim, and a lifecycle operation runs behind an initialization guard. Projects wrapped by an older version keep their flat `./brudos/src` files; remove the old `brudos/` directory once before re-wrapping for a clean tree.
+Each source unit becomes one participant under `./brudos/generations/<id>/`, in the same relative path, emitted as runnable JavaScript. A `.js`, `.mjs`, or `.cjs` source keeps its extension, and a `.ts` source compiles to a `.participant.js` file, so a reader who knows where a function lives in the project knows where it lives in the surface and the generated participant runs under plain Node without a TypeScript loader. The active generation is named by the `./brudos/current` pointer; a re-run publishes a new generation and retires older ones. A direct function becomes a callable operation, an Express or Fastify controller is wrapped with a request/reply shim, and a lifecycle operation runs behind an initialization guard. Projects wrapped by an older version keep their flat `./brudos/src` files; remove the old `brudos/` directory once before re-wrapping for a clean tree.
 
 ### Write the MCP Config Too
 

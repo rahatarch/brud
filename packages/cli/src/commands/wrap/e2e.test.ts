@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -87,14 +88,14 @@ test('wrap discovers, compiles and publishes native-extension participants with 
   const generation = readActiveGeneration(join(dir, 'brudos'));
 
   assert.ok(generation !== undefined, 'an active generation is published');
-  const service = join(dir, 'brudos', 'generations', generation ?? '', 'src', 'service.participant.ts');
-  const users = join(dir, 'brudos', 'generations', generation ?? '', 'src', 'users.participant.ts');
+  const service = join(dir, 'brudos', 'generations', generation ?? '', 'src', 'service.participant.js');
+  const users = join(dir, 'brudos', 'generations', generation ?? '', 'src', 'users.participant.js');
 
-  assert.ok(existsSync(service), 'the service participant keeps the .ts extension');
+  assert.ok(existsSync(service), 'the service participant is emitted as runnable .js');
   assert.ok(existsSync(users));
 
   const usersSource = readFileSync(users, 'utf8');
-  assert.match(usersSource, /import \* as host from '\.\.\/\.\.\/\.\.\/\.\.\/src\/users\.js';/u);
+  assert.match(usersSource, /import \* as host from '\.\.\/\.\.\/\.\.\/\.\.\/src\/users\.ts';/u);
   assert.match(usersSource, /async function callController\(/u, 'a web controller gets the shim');
   assert.ok(!readFileSync(service, 'utf8').includes('callController'), 'a pure function needs no shim');
 });
@@ -113,8 +114,8 @@ test('wrap writes a composition and an mcp config with safe risk levels', async 
 
   assert.ok(generation !== undefined, 'an active generation is published');
   assert.deepEqual(generated.map((entry) => entry.path), [
-    `./brudos/generations/${generation}/src/service.participant.ts`,
-    `./brudos/generations/${generation}/src/users.participant.ts`,
+    `./brudos/generations/${generation}/src/service.participant.js`,
+    `./brudos/generations/${generation}/src/users.participant.js`,
   ]);
   assert.equal(config.services.some((entry) => entry.path.startsWith('kernel:')), true, 'hardcore services are listed');
 
@@ -141,7 +142,7 @@ test('output lands in the cwd, not inside the target', async (t) => {
 
   assert.ok(generation !== undefined, 'an active generation pointer exists');
   const generationRoot = join(dir, 'brudos', 'generations', generation ?? '');
-  const artifact = join(generationRoot, 'service.participant.ts');
+  const artifact = join(generationRoot, 'service.participant.js');
 
   assert.ok(existsSync(artifact), 'the artifact is inside the generation directory');
   assert.ok(!existsSync(join(nested, 'brudos')), 'no output inside the target');
@@ -152,7 +153,8 @@ test('output lands in the cwd, not inside the target', async (t) => {
   const specifier = /import \* as host from '([^']+)';/u.exec(source)?.[1];
 
   assert.ok(specifier !== undefined);
-  assert.ok(existsSync(resolve(generationRoot, specifier.replace(/\.js$/u, '.ts'))), 'the import resolves to the host');
+  assert.ok(specifier.endsWith('.ts'), 'the host import names the real source file');
+  assert.ok(existsSync(resolve(generationRoot, specifier)), 'the import resolves to the host');
 });
 
 test('a second run reports all cache hits and stays fast', async (t) => {
@@ -203,7 +205,7 @@ test('a deleted unit is pruned from the next composition', async (t) => {
   const generation = readActiveGeneration(join(dir, 'brudos'));
 
   assert.ok(generation !== undefined, 'an active generation is published');
-  assert.ok(!existsSync(join(dir, 'brudos', 'generations', generation, 'src', 'users.participant.ts')), 'the orphaned artifact is gone');
+  assert.ok(!existsSync(join(dir, 'brudos', 'generations', generation, 'src', 'users.participant.js')), 'the orphaned artifact is gone');
 
   const config = JSON.parse(readFileSync(join(dir, 'brud.config.json'), 'utf8')) as { services: { path: string }[] };
   assert.ok(!config.services.some((entry) => entry.path.includes('users')), 'the manifest no longer lists it');
@@ -258,6 +260,97 @@ test('the generated composition boots and routes an operation through the kernel
   assert.equal(outcome.list.status, 'success');
   assert.equal(outcome.web.status, 'success');
   assert.equal(outcome.web.operations[0]?.result?.status, 'success');
+});
+
+test('the generated composition boots under plain Node for ts, js, mjs and cjs sources', async (t) => {
+  const dir = makeProject(t);
+
+  writeFileSync(join(dir, 'src', 'plain.js'), 'export function ping() { return "pong"; }\n', 'utf8');
+  writeFileSync(join(dir, 'src', 'module.mjs'), 'export function hello() { return "hi"; }\n', 'utf8');
+  writeFileSync(join(dir, 'src', 'legacy.cjs'), 'exports.shout = function shout() { return "LOUD"; };\n', 'utf8');
+
+  const result = await run(dir, ['wrap', '.']);
+
+  assert.equal(result.code, 0, result.err);
+
+  const generation = readActiveGeneration(join(dir, 'brudos'));
+
+  assert.ok(generation !== undefined, 'an active generation is published');
+  const generationRoot = join(dir, 'brudos', 'generations', generation);
+  const artifacts = [
+    join(generationRoot, 'src', 'service.participant.js'),
+    join(generationRoot, 'src', 'plain.participant.js'),
+    join(generationRoot, 'src', 'module.participant.mjs'),
+    join(generationRoot, 'src', 'legacy.participant.cjs'),
+  ];
+
+  for (const artifact of artifacts) {
+    assert.ok(existsSync(artifact), `expected ${artifact} to exist`);
+    const checked = spawnSync(process.execPath, ['--check', artifact], { encoding: 'utf8' });
+
+    assert.equal(checked.status, 0, `node --check failed for ${artifact}: ${checked.stderr}`);
+  }
+
+  const kernelPath = resolve(REPO, 'packages', 'kernel', 'dist', 'index.js');
+
+  if (!existsSync(kernelPath)) {
+    t.skip('the kernel is not built; run npm run build:kernel to exercise the boot test');
+    return;
+  }
+
+  const bootScript = join(dir, 'boot.mjs');
+
+  writeFileSync(bootScript, [
+    "import { mkdirSync } from 'node:fs';",
+    "import { join } from 'node:path';",
+    "import { pathToFileURL } from 'node:url';",
+    `const kernel = await import(pathToFileURL(${JSON.stringify(kernelPath)}).href);`,
+    'const dir = process.cwd();',
+    "const identity = join(dir, '.brud', 'identity.json');",
+    "mkdirSync(join(dir, '.brud'), { recursive: true });",
+    'kernel.provisionIdentityRegistryStorage(identity);',
+    "const booted = await kernel.bootKernel(join(dir, 'brud.config.json'), {",
+    "  options: { 'identity.registry.path': identity, 'router.root': join(dir, '.brud') },",
+    '});',
+    'const outcome = await booted.runHostCall({ capabilities: [] }, async () => {',
+    "  const registry = booted.requestAccess({ callerId: 'brud.wrap.e2e', tier: 'core', options: {} }, kernel.ExposedApiRegistryToken);",
+    "  const syntax = registry.resolve('syntax.route');",
+    '  const calls = {',
+    "    service: '[BRUD]\\n[CALL service listUsers]\\nlimit: 3\\n[END]\\n[/BRUD]',",
+    "    plain: '[BRUD]\\n[CALL plain ping]\\n[END]\\n[/BRUD]',",
+    "    module: '[BRUD]\\n[CALL module hello]\\n[END]\\n[/BRUD]',",
+    "    legacy: '[BRUD]\\n[CALL legacy shout]\\n[END]\\n[/BRUD]',",
+    "    users: '[BRUD]\\n[CALL users createUser]\\n[END]\\n[/BRUD]',",
+    '  };',
+    '  const results = {};',
+    '  for (const [name, text] of Object.entries(calls)) {',
+    '    results[name] = await syntax.route(text);',
+    '  }',
+    '  return { kinds: [...syntax.kinds()].map((entry) => entry.kind), results };',
+    '});',
+    "if (booted.lifecycleState === 'RUNNING') {",
+    '  await booted.shutdown();',
+    '}',
+    'console.log(JSON.stringify(outcome));',
+  ].join('\n'), 'utf8');
+
+  const booted = spawnSync(process.execPath, [bootScript], { cwd: dir, encoding: 'utf8' });
+
+  assert.equal(booted.status, 0, `plain-node boot failed: ${booted.stderr || booted.stdout}`);
+  const outcome = JSON.parse(booted.stdout.trim()) as {
+    kinds: string[];
+    results: Record<string, { status: string; operations: readonly { result?: { status?: string; data?: unknown } }[] }>;
+  };
+
+  for (const kind of ['service', 'plain', 'module', 'legacy', 'users']) {
+    assert.ok(outcome.kinds.includes(kind), `kind ${kind} registered: ${outcome.kinds.join(', ')}`);
+    assert.equal(outcome.results[kind]?.status, 'success', `${kind} routed`);
+    assert.equal(outcome.results[kind]?.operations[0]?.result?.status, 'success', `${kind} operation ran`);
+  }
+
+  assert.deepEqual(outcome.results.plain?.operations[0]?.result?.data, 'pong');
+  assert.deepEqual(outcome.results.module?.operations[0]?.result?.data, 'hi');
+  assert.deepEqual(outcome.results.legacy?.operations[0]?.result?.data, 'LOUD');
 });
 
 test('the graph bridge never throws when no tool is available', () => {

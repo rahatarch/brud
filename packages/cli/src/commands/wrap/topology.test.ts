@@ -21,18 +21,18 @@ function codeOf(run: () => unknown): string | undefined {
 test('mirrorPath preserves nested directories and mirrors the stem', () => {
   assert.deepEqual(mirrorPath('src/models/user.ts'), {
     sourcePath: 'src/models/user.ts',
-    artifactPath: 'src/models/user.participant.ts',
+    artifactPath: 'src/models/user.participant.js',
     formatFamily: 'typescript',
   });
 
-  assert.equal(mirrorPath('a/b/c/deep/file.ts').artifactPath, 'a/b/c/deep/file.participant.ts');
-  assert.equal(mirrorPath('root.ts').artifactPath, 'root.participant.ts');
-  assert.equal(mirrorPath('./src//order.ts').artifactPath, 'src/order.participant.ts');
+  assert.equal(mirrorPath('a/b/c/deep/file.ts').artifactPath, 'a/b/c/deep/file.participant.js');
+  assert.equal(mirrorPath('root.ts').artifactPath, 'root.participant.js');
+  assert.equal(mirrorPath('./src//order.ts').artifactPath, 'src/order.participant.js');
 });
 
 test('mirrorPath preserves native format fidelity across ts, js, mjs and cjs', () => {
   const cases = [
-    ['src/a.ts', 'src/a.participant.ts', 'typescript'],
+    ['src/a.ts', 'src/a.participant.js', 'typescript'],
     ['src/a.js', 'src/a.participant.js', 'javascript'],
     ['src/a.mjs', 'src/a.participant.mjs', 'esm'],
     ['src/a.cjs', 'src/a.participant.cjs', 'commonjs'],
