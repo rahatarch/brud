@@ -11,7 +11,7 @@ function classified(path: string, text: string, config: ProfileConfig = {}): Nor
 }
 
 function parseErrors(content: string): string[] {
-  const source = ts.createSourceFile('generated.ts', content, ts.ScriptTarget.Latest, true);
+  const source = ts.createSourceFile('generated.js', content, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const diagnostics = (source as unknown as { parseDiagnostics?: readonly ts.Diagnostic[] }).parseDiagnostics ?? [];
 
   return diagnostics.map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, ' '));
@@ -39,13 +39,13 @@ test('emitted imports are relative and never absolute', () => {
 
   assert.ok(specifier.startsWith('.'));
   assert.ok(!specifier.startsWith('/'));
-  assert.ok(specifier.endsWith('.js'));
+  assert.ok(specifier.endsWith('.ts'), 'the host import points at the real source file');
   assert.ok(!artifact.path.startsWith('/'));
 });
 
 test('native extension fidelity is preserved across ts, js, mjs and cjs', () => {
   const cases = [
-    ['src/a.ts', '.participant.ts'],
+    ['src/a.ts', '.participant.js'],
     ['src/a.js', '.participant.js'],
     ['src/a.mjs', '.participant.mjs'],
     ['src/a.cjs', '.participant.cjs'],
@@ -73,9 +73,9 @@ test('a web operation emits the callController shim with status, json and send',
 
   assert.match(artifact.content, /async function callController\(/u);
   assert.match(artifact.content, /case 'createUser': \{\n\s+return await callController\('createUser', parameters\);/u);
-  assert.match(artifact.content, /status\(code: number\): WebReply/u);
-  assert.match(artifact.content, /json\(body: unknown\): WebReply/u);
-  assert.match(artifact.content, /send\(body: unknown\): WebReply/u);
+  assert.match(artifact.content, /status\(code\)/u);
+  assert.match(artifact.content, /json\(body\)/u);
+  assert.match(artifact.content, /send\(body\)/u);
 });
 
 test('a lifecycle operation emits the initialization guard', () => {
@@ -88,7 +88,7 @@ test('a lifecycle operation emits the initialization guard', () => {
   );
 
   assert.match(artifact.content, /let initialized = false;/u);
-  assert.match(artifact.content, /async function ensureInit\(\): Promise<void>/u);
+  assert.match(artifact.content, /async function ensureInit\(\)/u);
   assert.match(artifact.content, /const start = hostTarget\('open'\);/u);
   assert.match(artifact.content, /await ensureInit\(\);/u);
 });
@@ -100,7 +100,7 @@ test('a lifecycle unit without a setup hook still emits a guard', () => {
     }),
   );
 
-  assert.match(artifact.content, /async function ensureInit\(\): Promise<void>/u);
+  assert.match(artifact.content, /async function ensureInit\(\)/u);
   assert.ok(!artifact.content.includes("const start = hostTarget('"), 'no setup hook is called');
 });
 
@@ -109,12 +109,14 @@ test('the emitted participant declares an id, exposure, kind and operation schem
     classified('src/api/orders.ts', 'export function list(limit: number, filter?: string): void {}'),
   );
 
-  assert.match(artifact.content, /export const createService = defineParticipant\(\{/u);
+  assert.match(artifact.content, /export async function createService\(context\)/u);
+  assert.match(artifact.content, /await import\('@brud\/sdk\/participant'\)/u);
+  assert.match(artifact.content, /return defineParticipant\(\{/u);
   assert.match(artifact.content, /id: 'wrap\.src\.api\.orders'/u);
   assert.match(artifact.content, /'brud\.wrap\.src\.api\.orders': \{/u);
   assert.match(artifact.content, /policy: \{ policyVersion: 2 \}/u);
   assert.match(artifact.content, /kind: 'orders'/u);
-  assert.match(artifact.content, /'list': \{ description: 'Invokes list', input: \{"type":"object","properties":\{"limit":\{"type":"number"\},"filter":\{"type":"string"\}\},"required":\["limit"\]\} \}/u);
+  assert.match(artifact.content, /'list': \{ description: 'Invokes list', input: \{ "type": "object", "properties": \{ "limit": \{ "type": "number" \}, "filter": \{ "type": "string" \} \}, "required": \["limit"\] \} \}/u);
 });
 
 test('the generated source parses without syntax errors for every profile', () => {
@@ -132,6 +134,22 @@ test('the generated source parses without syntax errors for every profile', () =
   );
 
   assert.deepEqual(parseErrors(artifact.content), []);
+});
+
+test('emitted ESM keeps the dynamic defineParticipant import and service export intact', () => {
+  const artifact = emitParticipant(classified('src/api/order.ts', 'export function list(): void {}'));
+
+  assert.match(artifact.content, /export async function createService\(context\)/u);
+  assert.match(artifact.content, /await import\('@brud\/sdk\/participant'\)/u);
+  assert.ok(!artifact.content.includes('interface '), 'no type declarations survive');
+});
+
+test('a .cjs source emits CommonJS that Node can load', () => {
+  const artifact = emitParticipant(classified('src/legacy.cjs', 'module.exports = { run() { return 1; } };'));
+
+  assert.match(artifact.content, /require\(['"]@brud\/sdk\/participant['"]\)/u);
+  assert.match(artifact.content, /exports\.createService =/u);
+  assert.ok(!/^\s*(import|export)\s/mu.test(artifact.content), 'no ESM syntax in a .cjs artifact');
 });
 
 test('participant ids are stable and derived from the unit path', () => {
@@ -152,8 +170,8 @@ test('composition manifest lists every emitted participant in sorted order', () 
 
   assert.deepEqual(manifest.services.map((entry) => entry.path), [
     '.participants/lib/c.participant.mjs',
-    '.participants/src/a.participant.ts',
-    '.participants/src/b.participant.ts',
+    '.participants/src/a.participant.js',
+    '.participants/src/b.participant.js',
   ]);
   assert.equal(manifest.services.every((entry) => typeof entry.path === 'string'), true);
 });
@@ -163,12 +181,12 @@ test('an output directory changes artifact paths without breaking the relative i
   const defaultArtifact = emitParticipant(unit);
   const customArtifact = emitParticipant(unit, { outputDirectory: 'generated' });
 
-  assert.equal(defaultArtifact.path, '.participants/src/api/order.participant.ts');
-  assert.equal(customArtifact.path, 'generated/src/api/order.participant.ts');
+  assert.equal(defaultArtifact.path, '.participants/src/api/order.participant.js');
+  assert.equal(customArtifact.path, 'generated/src/api/order.participant.js');
 
   const specifier = /import \* as host from '([^']+)';/u.exec(customArtifact.content)?.[1];
 
-  assert.equal(specifier, '../../../src/api/order.js');
+  assert.equal(specifier, '../../../src/api/order.ts');
 });
 
 test('emission is deterministic for unchanged input', () => {

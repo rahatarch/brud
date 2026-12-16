@@ -147,8 +147,8 @@ test('publication writes the generation and names it from the active pointer', (
   const published = compileAndPublish({ root, units: [unit('src/a.ts', SOURCE_A)], cache });
 
   assert.equal(readActiveGeneration(root), published.generationId);
-  assert.ok(existsSync(join(published.directory, '.participants', 'src', 'a.participant.ts')));
-  assert.deepEqual(readActiveManifest(root)?.services.map((entry) => entry.path), ['.participants/src/a.participant.ts']);
+  assert.ok(existsSync(join(published.directory, '.participants', 'src', 'a.participant.js')));
+  assert.deepEqual(readActiveManifest(root)?.services.map((entry) => entry.path), ['.participants/src/a.participant.js']);
 });
 
 test('a second identical publication reuses the cache and produces the same generation', (t) => {
@@ -172,10 +172,10 @@ test('a deleted source unit is pruned from the active generation and its manifes
 
   const afterDelete = compileAndPublish({ root, units: [unit('src/a.ts', SOURCE_A)], cache });
 
-  assert.deepEqual(afterDelete.pruned, ['.participants/src/b.participant.ts']);
-  assert.deepEqual(afterDelete.manifest.services.map((entry) => entry.path), ['.participants/src/a.participant.ts']);
-  assert.deepEqual(readActiveManifest(root)?.services.map((entry) => entry.path), ['.participants/src/a.participant.ts']);
-  assert.ok(!existsSync(join(afterDelete.directory, '.participants', 'src', 'b.participant.ts')));
+  assert.deepEqual(afterDelete.pruned, ['.participants/src/b.participant.js']);
+  assert.deepEqual(afterDelete.manifest.services.map((entry) => entry.path), ['.participants/src/a.participant.js']);
+  assert.deepEqual(readActiveManifest(root)?.services.map((entry) => entry.path), ['.participants/src/a.participant.js']);
+  assert.ok(!existsSync(join(afterDelete.directory, '.participants', 'src', 'b.participant.js')));
 });
 
 test('a failure during staging leaves the previous active generation intact', (t) => {
@@ -183,7 +183,7 @@ test('a failure during staging leaves the previous active generation intact', (t
   const cache = createUnitCache(join(root, 'cache'));
 
   const first = compileAndPublish({ root, units: [unit('src/a.ts', SOURCE_A)], cache });
-  const activeFile = join(first.directory, '.participants', 'src', 'a.participant.ts');
+  const activeFile = join(first.directory, '.participants', 'src', 'a.participant.js');
   const before = readFileSync(activeFile, 'utf8');
 
   const deps = countingDeps();
@@ -214,7 +214,7 @@ test('a parse failure is omitted and never published', (t) => {
   });
 
   assert.equal(published.stats.omitted, 1);
-  assert.deepEqual(published.manifest.services.map((entry) => entry.path), ['.participants/src/a.participant.ts']);
+  assert.deepEqual(published.manifest.services.map((entry) => entry.path), ['.participants/src/a.participant.js']);
 });
 
 test('an on-disk cache survives a fresh store instance', (t) => {

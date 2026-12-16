@@ -94,7 +94,7 @@ The CLI **never** sets `"official": true` for a participant it installs from a p
 - **Unresolved imported types become an opaque object schema** (`additionalProperties: true`), not a fabricated restrictive one.
 - **Profiles come from structure or configuration, never from names.** An Express `(req, res)` / `(req, res, next)` or Fastify `(request, reply)` pair selects the web profile; a lone `req` or `request` argument stays direct; ambiguous request/response shapes are reported with `WRAP_AMBIGUOUS_WEB_CONTRACT`.
 - **Generated participants are declared `official: true`** in the composition, like a project's own `brud init` participant, because the kernel runs native modules only when they are declared official. They wrap the operator's own source, not a third-party package.
-- **The generated `--out` tree is a stable mirror.** Wrap writes a fresh generation to a staging directory and swaps it into place, so the relative imports stay valid and a failed run leaves the previous output.
+- **The generated `--out` tree is a stable mirror of runnable JavaScript.** Wrap writes a fresh generation to a staging directory and swaps it into place, so the relative imports stay valid and a failed run leaves the previous output. `.ts` sources compile to `.participant.js`; `.js`, `.mjs`, and `.cjs` sources keep their extension, and the generated files boot under plain Node.
 - **Cache and MCP files are local.** The cache lives under `.brud/wrap-cache/`, and `brud.mcp.json` is written only when `--mcp` is given.
 - **Requires `@brud/kernel` and `@brud/sdk`** in the project to write a bootable composition; without them the composition lists only the generated participants.
 

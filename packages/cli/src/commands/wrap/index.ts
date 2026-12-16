@@ -346,7 +346,7 @@ export async function runWrap(io: Io, style: Style, args: ParsedArgs): Promise<n
     : generatedRoot(paths.outputDir, generationIdForPaths(sources.map((source) => source.path)));
 
   const importFrom = (sourcePath: string, artifactPath: string): string =>
-    relativeSpecifier(join(publicationRoot, artifactPath), join(paths.target, sourcePath)).replace(/\.ts$/u, '.js');
+    relativeSpecifier(join(publicationRoot, artifactPath), join(paths.target, sourcePath));
 
   const request = {
     units: sources,
