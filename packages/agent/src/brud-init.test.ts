@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { runBrudInit } from './brud-init.js';
+import { normalizeName, runBrudInit } from './brud-init.js';
 
 const CLI = fileURLToPath(new URL('../../cli/dist/cli.js', import.meta.url));
 
@@ -163,4 +163,13 @@ test('brud_init tidies a folder name the way brud init does', { skip: !hasCli() 
   assert.equal(result.ok, true, result.error?.message);
   assert.equal(result.name, 'bad-name');
   assert.ok(existsSync(join(root, 'Bad_Name!', 'src', 'participants', 'bad-name', 'index.mjs')));
+});
+
+test('normalizeName trims hyphen runs without regex backtracking', { timeout: 2000 }, () => {
+  assert.equal(normalizeName('--Acme__Notes--'), 'acme-notes');
+  assert.equal(normalizeName('-'), '');
+
+  // A long hyphen run used to make /^-+|-+$/ backtrack quadratically.
+  const pathological = `a${'-'.repeat(100_000)}b`;
+  assert.equal(normalizeName(pathological), pathological);
 });
