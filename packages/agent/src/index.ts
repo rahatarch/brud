@@ -54,6 +54,24 @@ export type {
 } from './graphify.js';
 export { runBrudCli } from './brud-cli.js';
 export type { BrudCliRun, BrudCliRunner } from './brud-cli.js';
+export {
+  AGENT_COMMAND,
+  AGENT_SERVER_NAME,
+  SETUP_CLIENTS,
+  agentPackageVersion,
+  formatSetupSummary,
+  normalizeSetupClient,
+  resolveAgentLaunch,
+  resolveClientConfigPath,
+  runSetup,
+} from './setup.js';
+export type {
+  AgentLaunch,
+  SetupClient,
+  SetupClientName,
+  SetupOptions,
+  SetupResult,
+} from './setup.js';
 export { allowListKey, kindFromFile, runBrudListExposed, runBrudWrap } from './expose.js';
 export type {
   ExposeOptions,

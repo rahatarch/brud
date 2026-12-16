@@ -243,6 +243,10 @@ Result: `{ ok, target, configPath, verdict: 'pass' | 'fail', checks: { check, do
 | `CONNECT_FAILED` | connect | `brud connect` exited non-zero; stderr is surfaced. |
 | `CONNECT_OUTPUT_INVALID` | connect | `brud connect` did not print the expected JSON result. |
 
+## CLI `brud-agent setup`
+
+`brud-agent setup [--client <name>] [--config-file <path>] [--global]` asks which AI client to configure (or selects it with `--client`), backs up an existing config, writes a `brud-agent` stdio entry, and prints a summary. It supports the same eleven client presets and config paths as `brud connect`; `deepseek` maps to `dsh`. The launch command mirrors the CLI's stdio fallback: a locally resolvable agent (project `node_modules/.bin/brud-agent` or installed `@brud/agent` entrypoint) is written directly, otherwise setup writes `{ command: 'npx', args: ['-y', '@brud/agent@<version>'] }`. Kilo uses its local command-array form, Zed adds `env`, Cline adds `env`/`disabled`/`autoApprove`, and Hermes and DSH use their YAML shapes with the same command/args. Re-running when the same entry is already registered reports it and writes nothing.
+
 ## Programmatic API
 
-`runBrudInit(input, options?)`, `runBrudAnalyze(input, options?)`, `runBrudGraphRead(input, options?)`, `runBrudJudgeSave(input, options?)`, `runBrudWrap(input, options?)`, `runBrudListExposed(input)`, `runBrudInspect(input, options?)`, `runBrudCheck(input, options?)`, `runBrudDoctor(input, options?)`, `runBrudCall(input, options?)`, `runBrudConnect(input, options?)`, and `runBrudVerify(input, options?)`. `options.run` overrides the external command runner and `options.now` overrides the clock; both exist for tests.
+`runBrudInit(input, options?)`, `runBrudAnalyze(input, options?)`, `runBrudGraphRead(input, options?)`, `runBrudJudgeSave(input, options?)`, `runBrudWrap(input, options?)`, `runBrudListExposed(input)`, `runBrudInspect(input, options?)`, `runBrudCheck(input, options?)`, `runBrudDoctor(input, options?)`, `runBrudCall(input, options?)`, `runBrudConnect(input, options?)`, `runBrudVerify(input, options?)`, and `runSetup(argv, options?)`. `options.run` overrides the external command runner, `options.now` overrides the clock, and `setup` accepts injected `out`, `err`, `prompt`, `cwd`, `homeDir`, and `platform` for tests.
