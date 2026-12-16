@@ -5,7 +5,7 @@ import ts from 'typescript';
 import { scanUnit } from './astScanner.js';
 import { emitParticipant, type EmitOptions } from './emitter.js';
 import { applyProfiles } from './profileClassifier.js';
-import { resolveArtifactPath } from './topology.js';
+import { mirrorPath, resolveArtifactPath } from './topology.js';
 import {
   NIR_VERSION,
   WrapCompileError,
@@ -39,6 +39,10 @@ function cachedOperations(nir: NormalizedInterfaceRepresentation): CachedOperati
 const UNIT_KEY_DOMAIN = 'brud.wrap.unit-key.v1';
 const DEFAULT_OUTPUT_DIRECTORY = '.participants';
 const ACTIVE_POINTER = 'current';
+/** The directory under the output root that holds published generations. */
+export const GENERATION_DIRECTORY = 'generations';
+/** The directory under the output root used to stage a generation before it is published. */
+export const STAGING_DIRECTORY = 'staging';
 
 /** A store of cached unit results, keyed by the unit key. */
 export interface UnitCache {
@@ -282,13 +286,24 @@ function byPath(left: { readonly path: string }, right: { readonly path: string 
   return left.path < right.path ? -1 : left.path > right.path ? 1 : 0;
 }
 
-/** A stable identifier for a generation derived from its artifacts and their digests. */
-export function generationId(units: readonly CompiledUnit[]): string {
-  const parts = [...units]
-    .sort((left, right) => byPath(left, right))
-    .map((unit) => `${unit.artifactPath}\u0000${sha256(unit.content)}`);
+/**
+ * A stable identifier for a generation, derived from the set of artifact paths it
+ * publishes and nothing else. Content is deliberately excluded: each unit already
+ * has its own content digest and cache key, and including content here would make
+ * a one-file edit produce a new generation id, relocate every sibling artifact and
+ * cause the previous generation to be retired.
+ */
+export function generationId(units: readonly { readonly artifactPath: string }[]): string {
+  const parts = units
+    .map((unit) => unit.artifactPath)
+    .sort();
 
   return sha256(parts.join('\n')).slice(0, 16);
+}
+
+/** The generation id a unit path set will publish to, before any unit is compiled. */
+export function generationIdForPaths(unitPaths: readonly string[]): string {
+  return generationId(unitPaths.map((path) => mirrorPath(path)));
 }
 
 function isCacheHit(entry: UnitCacheEntry | undefined, unit: UnitSource, contentDigest: string): entry is UnitCacheEntry {
@@ -389,9 +404,7 @@ export interface PublishResult {
   readonly directory: string;
   readonly units: readonly CompiledUnit[];
   readonly manifest: CompositionManifest;
-  readonly hits: number;
-  readonly compiled: number;
-  readonly omitted: number;
+  readonly stats: CompileStats;
   readonly pruned: readonly string[];
   readonly previousGeneration: string | undefined;
 }
@@ -437,7 +450,7 @@ export function readActiveGeneration(root: string): string | undefined {
 export function readActiveManifest(root: string): CompositionManifest | undefined {
   const id = readActiveGeneration(root);
 
-  return id === undefined ? undefined : readManifestFile(join(resolve(root), 'generations', id, 'manifest.json'));
+  return id === undefined ? undefined : readManifestFile(join(resolve(root), GENERATION_DIRECTORY, id, 'manifest.json'));
 }
 
 function fail(message: string, paths: readonly string[] = []): WrapCompileError {
@@ -489,7 +502,7 @@ function validateStaged(directory: string, generation: Generation): void {
  * reading the generation it observed.
  */
 function retireGenerations(root: string, activeId: string, previousId: string | undefined): void {
-  const stagingDirectory = join(root, 'staging');
+  const stagingDirectory = join(root, STAGING_DIRECTORY);
 
   if (existsSync(stagingDirectory)) {
     for (const name of readdirSync(stagingDirectory)) {
@@ -497,7 +510,7 @@ function retireGenerations(root: string, activeId: string, previousId: string | 
     }
   }
 
-  const generationsDirectory = join(root, 'generations');
+  const generationsDirectory = join(root, GENERATION_DIRECTORY);
 
   if (!existsSync(generationsDirectory)) {
     return;
@@ -524,13 +537,13 @@ export function compileAndPublish(request: PublishRequest): PublishResult {
   validateGeneration(generation);
 
   const id = generation.generationId;
-  const stagingDirectory = join(root, 'staging', id);
-  const generationDirectory = join(root, 'generations', id);
+  const stagingDirectory = join(root, STAGING_DIRECTORY, id);
+  const generationDirectory = join(root, GENERATION_DIRECTORY, id);
   const pointer = join(root, ACTIVE_POINTER);
   const previousGeneration = readActiveGeneration(root);
   const previousManifest = previousGeneration === undefined
     ? undefined
-    : readManifestFile(join(root, 'generations', previousGeneration, 'manifest.json'));
+    : readManifestFile(join(root, GENERATION_DIRECTORY, previousGeneration, 'manifest.json'));
 
   rmSync(stagingDirectory, { recursive: true, force: true });
   mkdirSync(stagingDirectory, { recursive: true });
@@ -572,9 +585,7 @@ export function compileAndPublish(request: PublishRequest): PublishResult {
     directory: generationDirectory,
     units: generation.units,
     manifest: generation.manifest,
-    hits: generation.stats.hits,
-    compiled: generation.stats.compiled,
-    omitted: generation.stats.omitted,
+    stats: generation.stats,
     pruned,
     previousGeneration,
   };

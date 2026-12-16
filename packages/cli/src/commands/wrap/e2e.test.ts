@@ -6,6 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { main } from '../../main.js';
 import type { Io } from '../../core/io.js';
+import { readActiveGeneration } from './cache.js';
 import { curateOperations, PER_FILE_CAP, type CuratedOperation, type GraphHubs } from './curator.js';
 import { discoverSources } from './discover.js';
 import { ensureGraphify, graphCachePath } from './graphifyBridge.js';
@@ -83,14 +84,17 @@ test('wrap discovers, compiles and publishes native-extension participants with 
   assert.match(result.out, /Wrapped 2 unit\(s\)/u);
   assert.match(result.out, /profiles: 3 direct, 1 web, 0 lifecycle/u);
 
-  const service = join(dir, 'brudos', 'src', 'service.participant.ts');
-  const users = join(dir, 'brudos', 'src', 'users.participant.ts');
+  const generation = readActiveGeneration(join(dir, 'brudos'));
+
+  assert.ok(generation !== undefined, 'an active generation is published');
+  const service = join(dir, 'brudos', 'generations', generation ?? '', 'src', 'service.participant.ts');
+  const users = join(dir, 'brudos', 'generations', generation ?? '', 'src', 'users.participant.ts');
 
   assert.ok(existsSync(service), 'the service participant keeps the .ts extension');
   assert.ok(existsSync(users));
 
   const usersSource = readFileSync(users, 'utf8');
-  assert.match(usersSource, /import \* as host from '\.\.\/\.\.\/src\/users\.js';/u);
+  assert.match(usersSource, /import \* as host from '\.\.\/\.\.\/\.\.\/\.\.\/src\/users\.js';/u);
   assert.match(usersSource, /async function callController\(/u, 'a web controller gets the shim');
   assert.ok(!readFileSync(service, 'utf8').includes('callController'), 'a pure function needs no shim');
 });
@@ -104,9 +108,13 @@ test('wrap writes a composition and an mcp config with safe risk levels', async 
   const config = JSON.parse(readFileSync(join(dir, 'brud.config.json'), 'utf8')) as { services: { path: string; official?: boolean }[] };
   const generated = config.services.filter((entry) => entry.path.startsWith('./brudos/'));
 
+  // Every generated entry points into the published generation directory.
+  const generation = readActiveGeneration(join(dir, 'brudos'));
+
+  assert.ok(generation !== undefined, 'an active generation is published');
   assert.deepEqual(generated.map((entry) => entry.path), [
-    './brudos/src/service.participant.ts',
-    './brudos/src/users.participant.ts',
+    `./brudos/generations/${generation}/src/service.participant.ts`,
+    `./brudos/generations/${generation}/src/users.participant.ts`,
   ]);
   assert.equal(config.services.some((entry) => entry.path.startsWith('kernel:')), true, 'hardcore services are listed');
 
@@ -127,16 +135,24 @@ test('output lands in the cwd, not inside the target', async (t) => {
   const result = await run(dir, ['wrap', 'src', '--mcp']);
 
   assert.equal(result.code, 0, result.err);
-  assert.ok(existsSync(join(dir, 'brudos', 'service.participant.ts')), 'output is at the cwd');
+
+  // Published artifacts live in a generation directory under the cwd's output root.
+  const generation = readActiveGeneration(join(dir, 'brudos'));
+
+  assert.ok(generation !== undefined, 'an active generation pointer exists');
+  const generationRoot = join(dir, 'brudos', 'generations', generation ?? '');
+  const artifact = join(generationRoot, 'service.participant.ts');
+
+  assert.ok(existsSync(artifact), 'the artifact is inside the generation directory');
   assert.ok(!existsSync(join(nested, 'brudos')), 'no output inside the target');
   assert.ok(!existsSync(join(nested, 'brud.config.json')), 'no composition inside the target');
 
-  // The emitted import still reaches the host unit from its new location.
-  const source = readFileSync(join(dir, 'brudos', 'service.participant.ts'), 'utf8');
+  // The emitted import reaches the host unit from its generation depth.
+  const source = readFileSync(artifact, 'utf8');
   const specifier = /import \* as host from '([^']+)';/u.exec(source)?.[1];
 
   assert.ok(specifier !== undefined);
-  assert.ok(existsSync(resolve(join(dir, 'brudos'), specifier.replace(/\.js$/u, '.ts'))), 'the import resolves to the host');
+  assert.ok(existsSync(resolve(generationRoot, specifier.replace(/\.js$/u, '.ts'))), 'the import resolves to the host');
 });
 
 test('a second run reports all cache hits and stays fast', async (t) => {
@@ -184,7 +200,10 @@ test('a deleted unit is pruned from the next composition', async (t) => {
   const summary = JSON.parse(result.out) as { pruned: number };
 
   assert.equal(summary.pruned, 1);
-  assert.ok(!existsSync(join(dir, 'brudos', 'src', 'users.participant.ts')), 'the orphaned artifact is gone');
+  const generation = readActiveGeneration(join(dir, 'brudos'));
+
+  assert.ok(generation !== undefined, 'an active generation is published');
+  assert.ok(!existsSync(join(dir, 'brudos', 'generations', generation, 'src', 'users.participant.ts')), 'the orphaned artifact is gone');
 
   const config = JSON.parse(readFileSync(join(dir, 'brud.config.json'), 'utf8')) as { services: { path: string }[] };
   assert.ok(!config.services.some((entry) => entry.path.includes('users')), 'the manifest no longer lists it');

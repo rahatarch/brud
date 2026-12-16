@@ -26,7 +26,7 @@ cd your-project
 brud wrap ./src --mcp
 ```
 
-**Expected**: A summary naming units scanned, cache hits vs compiled, profile counts, and elapsed milliseconds. Generated participants appear under `./brudos`, a composition at `./brud.config.json`, and an MCP config at `./brud.mcp.json`.
+**Expected**: A summary naming units scanned, cache hits vs compiled, profile counts, and elapsed milliseconds. Generated participants appear under `./brudos/generations/<id>/` (the active generation is named by `./brudos/current`), a composition at `./brud.config.json`, and an MCP config at `./brud.mcp.json`.
 
 **Then**: `brud check` boots the generated composition and reports problems with a cause and a fix. Re-run `brud wrap ./src` after code changes; unchanged units are cache hits.
 
