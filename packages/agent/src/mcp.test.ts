@@ -35,15 +35,19 @@ test('initialize reports the agent server identity', async () => {
   assert.deepEqual(result.capabilities.tools, { listChanged: false });
 });
 
-test('tools/list advertises the four understand-phase tools', async () => {
+test('tools/list advertises all eleven tools', async () => {
   const response = await handleMessage({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
 
   assert.ok(response);
   const tools = (response.result as {
-    tools: { name: string; inputSchema: { required?: string[]; properties: Record<string, { type?: string }> } }[];
+    tools: { name: string; inputSchema: { required?: string[]; properties: Record<string, { type?: string; enum?: string[] }> } }[];
   }).tools;
   assert.deepEqual(tools.map((tool) => tool.name).sort(), [
     'brud_analyze',
+    'brud_call',
+    'brud_check',
+    'brud_connect',
+    'brud_doctor',
     'brud_graph_read',
     'brud_init',
     'brud_inspect',
@@ -64,6 +68,11 @@ test('tools/list advertises the four understand-phase tools', async () => {
   const read = tools.find((tool) => tool.name === 'brud_graph_read');
   assert.ok(read);
   assert.deepEqual(read.inputSchema.required, ['path', 'group']);
+
+  const connect = tools.find((tool) => tool.name === 'brud_connect');
+  assert.ok(connect);
+  assert.deepEqual(connect.inputSchema.required, ['path', 'client']);
+  assert.ok(connect.inputSchema.properties.client.enum?.includes('cursor'));
 });
 
 test('tools/call dispatches brud_inspect with capabilities', async () => {
@@ -207,6 +216,98 @@ test('tools/call marks a failed init result as an error', async () => {
 
   assert.ok(response);
   assert.equal((response.result as { isError?: boolean }).isError, true);
+});
+
+test('tools/call dispatches brud_check, brud_doctor, brud_call and brud_connect', async () => {
+  const seen: { tool: string; input: unknown }[] = [];
+  const response = await handleMessage(
+    {
+      jsonrpc: '2.0',
+      id: 30,
+      method: 'tools/call',
+      params: { name: 'brud_check', arguments: { path: '/tmp/demo', options: ['a=1'] } },
+    },
+    {
+      runCheck: async (input) => {
+        seen.push({ tool: 'check', input });
+        return { ok: true, target: '/tmp/demo', configPath: '/tmp/demo/brud.config.json', findings: [{ id: 'composition.parse', title: 'The composition parses', status: 'pass' }], cliExitCode: 0 };
+      },
+    },
+  );
+
+  assert.ok(response);
+  const checked = response.result as { structuredContent: { findings: unknown[] }; isError?: boolean };
+  assert.equal(checked.isError, undefined);
+  assert.equal(checked.structuredContent.findings.length, 1);
+
+  const doctor = await handleMessage(
+    { jsonrpc: '2.0', id: 31, method: 'tools/call', params: { name: 'brud_doctor', arguments: { path: '/tmp/demo', home: '/tmp/home' } } },
+    {
+      runDoctor: async (input) => {
+        seen.push({ tool: 'doctor', input });
+        return { ok: true, target: '/tmp/demo', configPath: '/tmp/demo/brud.config.json', findings: [], cliExitCode: 0 };
+      },
+    },
+  );
+  assert.ok(doctor);
+  assert.equal((doctor.result as { isError?: boolean }).isError, undefined);
+
+  const call = await handleMessage(
+    {
+      jsonrpc: '2.0',
+      id: 32,
+      method: 'tools/call',
+      params: { name: 'brud_call', arguments: { path: '/tmp/demo', text: '[BRUD][/BRUD]', tier: 'ai', capabilities: ['c:read'] } },
+    },
+    {
+      runCall: async (input) => {
+        seen.push({ tool: 'call', input });
+        return { ok: true, target: '/tmp/demo', configPath: '/tmp/demo/brud.config.json', status: 'success', operations: [], dispatched: 0, failed: 0 };
+      },
+    },
+  );
+  assert.ok(call);
+  assert.equal((call.result as { isError?: boolean }).isError, undefined);
+
+  const connect = await handleMessage(
+    {
+      jsonrpc: '2.0',
+      id: 33,
+      method: 'tools/call',
+      params: { name: 'brud_connect', arguments: { path: '/tmp/demo', client: 'cursor', configFile: '/tmp/mcp.json' } },
+    },
+    {
+      runConnect: async (input) => {
+        seen.push({ tool: 'connect', input });
+        return { ok: true, target: '/tmp/demo', client: 'cursor', mode: 'stdio', serverName: 'brud', configPath: '/tmp/mcp.json' };
+      },
+    },
+  );
+  assert.ok(connect);
+  const connected = connect.result as { structuredContent: { configPath: string }; isError?: boolean };
+  assert.equal(connected.isError, undefined);
+  assert.equal(connected.structuredContent.configPath, '/tmp/mcp.json');
+
+  assert.deepEqual(seen, [
+    { tool: 'check', input: { path: '/tmp/demo', options: ['a=1'] } },
+    { tool: 'doctor', input: { path: '/tmp/demo', home: '/tmp/home' } },
+    { tool: 'call', input: { path: '/tmp/demo', text: '[BRUD][/BRUD]', tier: 'ai', capabilities: ['c:read'] } },
+    { tool: 'connect', input: { path: '/tmp/demo', client: 'cursor', configFile: '/tmp/mcp.json' } },
+  ]);
+});
+
+test('tools/call rejects missing call text and invalid connect clients', async () => {
+  const noText = await handleMessage(
+    { jsonrpc: '2.0', id: 34, method: 'tools/call', params: { name: 'brud_call', arguments: { path: '/tmp/demo' } } },
+  );
+  assert.ok(noText);
+  assert.equal((noText.result as { isError?: boolean }).isError, true);
+
+  const badClient = await handleMessage(
+    { jsonrpc: '2.0', id: 35, method: 'tools/call', params: { name: 'brud_connect', arguments: { path: '/tmp/demo', client: 'nope' } } },
+  );
+  assert.ok(badClient);
+  assert.equal((badClient.result as { isError?: boolean }).isError, true);
 });
 
 test('tools/call rejects an unknown tool and missing arguments', async () => {

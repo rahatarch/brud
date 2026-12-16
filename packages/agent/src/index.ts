@@ -74,8 +74,36 @@ export type {
   InspectResult,
 } from './inspect.js';
 export {
+  CONNECT_CLIENTS,
+  runBrudCall,
+  runBrudCheck,
+  runBrudConnect,
+  runBrudDoctor,
+} from './verify.js';
+export type {
+  CallInput,
+  CallOptions,
+  CallResult,
+  CheckInput,
+  CheckOptions,
+  CheckResult,
+  CliFinding,
+  ConnectClient,
+  ConnectInput,
+  ConnectOptions,
+  ConnectResult,
+  DoctorInput,
+  DoctorOptions,
+  DoctorResult,
+  FindingsResult,
+} from './verify.js';
+export {
   AGENT_VERSION,
   BRUD_ANALYZE_TOOL,
+  BRUD_CALL_TOOL,
+  BRUD_CHECK_TOOL,
+  BRUD_CONNECT_TOOL,
+  BRUD_DOCTOR_TOOL,
   BRUD_GRAPH_READ_TOOL,
   BRUD_INSPECT_TOOL,
   BRUD_INIT_TOOL,

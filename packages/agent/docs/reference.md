@@ -9,7 +9,7 @@ source: src/understand.ts
 
 ## MCP server
 
-`brud-agent` serves MCP over stdio (newline-delimited JSON-RPC 2.0). It advertises `tools/listChanged: false` and seven tools: `brud_init`, `brud_analyze`, `brud_graph_read`, `brud_judge_save`, `brud_wrap`, `brud_list_exposed`, `brud_inspect`.
+`brud-agent` serves MCP over stdio (newline-delimited JSON-RPC 2.0). It advertises `tools/listChanged: false` and eleven tools: `brud_init`, `brud_analyze`, `brud_graph_read`, `brud_judge_save`, `brud_wrap`, `brud_list_exposed`, `brud_inspect`, `brud_check`, `brud_doctor`, `brud_call`, and `brud_connect`.
 
 Supported methods: `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`. Unknown methods return JSON-RPC `-32601`; malformed JSON returns `-32700`.
 
@@ -115,6 +115,61 @@ Result: `{ ok, target, configPath, participants, kinds, packages, findings?, cli
 
 A missing composition returns `NO_COMPOSITION` without invoking the CLI. A CLI failure returns `INSPECT_FAILED` with the first failing finding's cause and the raw `findings`.
 
+## Tool `brud_check`
+
+| Field | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `path` | string | yes | — | The project directory, or the composition file itself. |
+| `options` | string[] | no | — | Composition options, each `key=value`, one `--option` per entry. |
+
+Resolves a directory to `<dir>/brud.config.json` (a `.json` path is used as-is) and runs `brud check <config> --json` with the project directory as cwd. The CLI boots the composition in a scratch kernel and is read-only.
+
+Result: `{ ok, target, configPath, findings, cliExitCode?, error? }`. Each finding is `{ id, title, status, cause?, fix? }`, where `status` is `pass`, `fail`, `warn`, or `info`. A failing checklist returns `ok: false` with the findings intact; a CLI failure without JSON returns `CHECK_FAILED` with stderr; unexpected output returns `CHECK_OUTPUT_INVALID`.
+
+## Tool `brud_doctor`
+
+| Field | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `path` | string | yes | — | The project directory, or the composition file itself. |
+| `options` | string[] | no | — | Composition options, each `key=value`, one `--option` per entry. |
+| `home` | string | no | CLI default | Daemon home directory, mirroring `--home`. |
+
+Runs `brud doctor <config> --json` with the project directory as cwd. Machine, composition, and daemon findings are returned in the same shape as `brud_check`. A CLI failure without JSON returns `DOCTOR_FAILED`; unexpected output returns `DOCTOR_OUTPUT_INVALID`.
+
+## Tool `brud_call`
+
+| Field | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `path` | string | yes | — | The project directory to run in (the CLI cwd). |
+| `text` | string | one of | — | Brud document text to route. |
+| `file` | string | one of | — | Path to a Brud document file, mirroring `--file`. Used instead of positional text. |
+| `config` | string | no | `brud.config.json` | Composition path, mirroring `--config`. |
+| `state` | string | no | CLI default | Kernel state directory, mirroring `--state`. |
+| `daemon` | boolean | no | `false` | Route through the daemon, mirroring `--daemon`. |
+| `tier` | `ui` \| `ai` | no | CLI default | Daemon tier, mirroring `--tier`. |
+| `home` | string | no | CLI default | Daemon home directory, mirroring `--home`. |
+| `capabilities` | string[] | no | — | Host capabilities, one `--cap` per entry. |
+| `options` | string[] | no | — | Composition options, each `key=value`, one `--option` per entry. |
+
+Runs `brud call <text> --json` (or `brud call --file <file> --json`) and returns the route result: `{ ok, target, configPath, status?, operations?, dispatched?, failed?, parseError?, cliExitCode?, error? }`. A route that does not succeed exits 1 and is still returned with `ok: false` and its operations. Missing text and file returns `CALL_TEXT_REQUIRED`; a CLI failure without JSON returns `CALL_FAILED`; unexpected output returns `CALL_OUTPUT_INVALID`.
+
+## Tool `brud_connect`
+
+| Field | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `path` | string | yes | — | The project directory to run in (the CLI cwd). |
+| `client` | string | yes | — | One of `claude`, `claude-code`, `cursor`, `windsurf`, `antigravity`, `kilo`, `hermes`, `zed`, `dsh`, `deepseek`, `cline`. |
+| `global` | boolean | no | `false` | Write the user-global client config, mirroring `--global`. |
+| `force` | boolean | no | `false` | Overwrite an entry pointing at a different app, mirroring `--force`. |
+| `home` | string | no | CLI default | Brud daemon home, mirroring `--home`. |
+| `name` | string | no | CLI default | Server entry name, mirroring `--name`. |
+| `configFile` | string | no | CLI default | Explicit client config file, mirroring `--config-file`. |
+| `url` | string | no | — | HTTP MCP endpoint instead of stdio, mirroring `--url`. |
+| `tokenFile` | string | no | CLI default | Token file for HTTP mode, mirroring `--token-file`. |
+| `config` | string | no | CLI default | Composition path, mirroring `--config`. |
+
+Runs `brud connect <client> --json` and returns the CLI's result: `{ ok, target, client?, mode?, serverName?, configPath?, url?, envVar?, tokenFile?, backupPath?, cliExitCode?, error? }`. A CLI failure returns `CONNECT_FAILED` with stderr; unexpected output returns `CONNECT_OUTPUT_INVALID`. Pass `configFile` (and `home`) when the write must stay inside a specific location; the client's user-global config is written only when the CLI's defaults or `global: true` select it.
+
 ## State files
 
 | Path | Written by | Contents |
@@ -125,6 +180,8 @@ A missing composition returns `NO_COMPOSITION` without invoking the CLI. A CLI f
 | `.brudos/wrap-allow-list.json` | `brud_wrap` | A plain JSON array of `kind.operation` keys |
 | `.brudos/cache/graphify-out/graph.json` | Graphify via `brud_analyze` | The raw, compressed-at-read graph |
 | `brud.mcp.json`, `brud.config.json`, `brudos/` | `brud wrap` via `brud_wrap` | The written MCP policy, composition, and generated participants |
+
+`brud_connect` writes the selected AI client's MCP config file (for example `configPath` in its result) and a timestamped `.bak` backup when the file already exists. `brud_call` lets the CLI boot the kernel, whose state defaults to `.brud/state` beside the composition unless `state` is supplied.
 
 ## Error codes
 
@@ -138,7 +195,7 @@ A missing composition returns `NO_COMPOSITION` without invoking the CLI. A CLI f
 | `INIT_EXISTS` | init | The CLI refused to overwrite existing files. |
 | `INIT_FAILED` | init | `brud init` exited non-zero. |
 | `INIT_OUTPUT_INVALID` | init | `brud init` did not print the expected JSON. |
-| `CLI_NOT_FOUND` | init | The Brud CLI could not be run. |
+| `CLI_NOT_FOUND` | init, check, doctor, call, connect | The Brud CLI could not be run. |
 | `GRAPHIFY_UNAVAILABLE` | analyze | Graphify is not on `PATH`. |
 | `GRAPHIFY_EXTRACT_FAILED` | analyze | Graphify failed or wrote no graph. |
 | `GRAPH_INVALID`, `GRAPH_READ_FAILED` | analyze | The graph could not be parsed or read. |
@@ -160,7 +217,16 @@ A missing composition returns `NO_COMPOSITION` without invoking the CLI. A CLI f
 | `NO_COMPOSITION` | inspect | No `brud.config.json` at the resolved path. |
 | `INSPECT_FAILED` | inspect | `brud inspect` exited non-zero; `findings` carries the CLI's checklist. |
 | `INSPECT_OUTPUT_INVALID` | inspect | `brud inspect` did not print `participants` and `kinds` arrays. |
+| `CHECK_FAILED` | check | `brud check` exited non-zero without JSON; stderr is surfaced. |
+| `CHECK_OUTPUT_INVALID` | check | `brud check` did not print the expected JSON findings. |
+| `DOCTOR_FAILED` | doctor | `brud doctor` exited non-zero without JSON; stderr is surfaced. |
+| `DOCTOR_OUTPUT_INVALID` | doctor | `brud doctor` did not print the expected JSON findings. |
+| `CALL_TEXT_REQUIRED` | call | Neither document text nor a file was provided. |
+| `CALL_FAILED` | call | `brud call` exited non-zero without a JSON route result. |
+| `CALL_OUTPUT_INVALID` | call | `brud call` did not print the expected JSON route result. |
+| `CONNECT_FAILED` | connect | `brud connect` exited non-zero; stderr is surfaced. |
+| `CONNECT_OUTPUT_INVALID` | connect | `brud connect` did not print the expected JSON result. |
 
 ## Programmatic API
 
-`runBrudInit(input, options?)`, `runBrudAnalyze(input, options?)`, `runBrudGraphRead(input, options?)`, `runBrudJudgeSave(input, options?)`, `runBrudWrap(input, options?)`, `runBrudListExposed(input)`, and `runBrudInspect(input, options?)`. `options.run` overrides the external command runner and `options.now` overrides the clock; both exist for tests.
+`runBrudInit(input, options?)`, `runBrudAnalyze(input, options?)`, `runBrudGraphRead(input, options?)`, `runBrudJudgeSave(input, options?)`, `runBrudWrap(input, options?)`, `runBrudListExposed(input)`, `runBrudInspect(input, options?)`, `runBrudCheck(input, options?)`, `runBrudDoctor(input, options?)`, `runBrudCall(input, options?)`, and `runBrudConnect(input, options?)`. `options.run` overrides the external command runner and `options.now` overrides the clock; both exist for tests.
