@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { DurableNodeStorageDriver } from '../../../BrudFileSystem/drivers/DurableNodeStorageDriver.js';
+import { DurableNodeStorageDriver } from '@brud/filesystem/drivers/DurableNodeStorageDriver.js';
 import { UnifiedHistoryStore } from '../store/index.js';
 
 const ENTRIES = 100_000;

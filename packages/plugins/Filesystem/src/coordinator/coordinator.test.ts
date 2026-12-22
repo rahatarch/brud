@@ -1,8 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { SessionManifest } from '@brud/kernel';
-import type { FileStats } from '@brud/service-filesystem';
-import type { IBrudFileSystem } from '@brud/service-filesystem';
+import type { FileStats } from '@brud/filesystem';
+import type { IBrudFileSystem } from '@brud/filesystem';
 import type { IUniversalHistoryService } from '@brud/service-history';
 import { KeyedMutex, executeMutation } from './index.js';
 import type { MutationContext } from './index.js';

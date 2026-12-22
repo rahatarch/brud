@@ -6,15 +6,15 @@
  * and accepts schema-validated entries from namespace-bound producers.
  * Not the kernel default until Switch (U-6).
  */
-import type { IBrudFileSystem } from '../../../BrudFileSystem/contracts/IBrudFileSystem/IBrudFileSystem.js';
-import type { FileMutationEvent, IFileMutationJournal } from '../../../BrudFileSystem/events/types.js';
+import type { IBrudFileSystem } from '@brud/filesystem/contracts/IBrudFileSystem/IBrudFileSystem.js';
+import type { FileMutationEvent, IFileMutationJournal } from '@brud/filesystem/events/types.js';
 import { compileJsonSchema } from '../../../ValidationService/engine/jsonSchema/index.js';
 import type { CompiledJsonSchema } from '../../../ValidationService/engine/jsonSchema/index.js';
 import { randomUUID } from 'node:crypto';
 import { sha256Hex } from '../store/cas.js';
 import { UnifiedHistoryDegradedError, UnifiedSessionNotFoundError } from '../store/errors.js';
 import type { UnifiedHistoryStore } from '../store/UnifiedHistoryStore.js';
-import type { IStorageDriver } from '../../../BrudFileSystem/contracts/index.js';
+import type { IStorageDriver } from '@brud/filesystem/contracts/index.js';
 import { LegacyImporter } from '../import/LegacyImporter.js';
 import type { LegacyImportReport } from '../import/LegacyImporter.js';
 import type {

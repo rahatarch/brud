@@ -15,9 +15,9 @@ import type { TestContext } from 'node:test';
 import { createStandardKernel } from '../../../../kernel/src/__tests__/support/standardKernel.js';
 import type { BrudKernel } from '@brud/kernel';
 import type { KernelLogger, ServiceContext } from '@brud/kernel';
-import { FileSystemToken } from '../../../BrudFileSystem/descriptor/tokens.js';
-import { DurableNodeStorageDriver } from '../../../BrudFileSystem/drivers/DurableNodeStorageDriver.js';
-import { createFileMutationJournal } from '../../../BrudFileSystem/events/FileMutationJournal.js';
+import { FileSystemToken } from '@brud/filesystem/descriptor/tokens.js';
+import { DurableNodeStorageDriver } from '@brud/filesystem/drivers/DurableNodeStorageDriver.js';
+import { createFileMutationJournal } from '@brud/filesystem/events/FileMutationJournal.js';
 import { HistoryToken, UniversalHistoryToken } from '../../descriptor/tokens.js';
 import { createUnifiedHistoryDescriptors } from '../descriptor/unifiedHistoryDescriptors.js';
 import {

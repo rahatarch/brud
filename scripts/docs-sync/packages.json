@@ -4,7 +4,8 @@
     "@brud/workspace",
     "@brud/mcp",
     "@brud/cli",
-    "@brud/agent"
+    "@brud/agent",
+    "@brud/filesystem"
   ],
   "packages": {
     "@brud/db": {
@@ -26,6 +27,10 @@
     "@brud/agent": {
       "source": "packages/agent/docs",
       "target": "docs-next/11-agent"
+    },
+    "@brud/filesystem": {
+      "source": "packages/participants/filesystem/docs",
+      "target": "docs-next/09-participants/filesystem"
     }
   }
 }

@@ -8,14 +8,14 @@
  * Registered by `createStandardKernel()`; the only history engine since D-15 U-7.
  */
 import { join } from 'node:path';
-import type { IStorageDriver } from '../../../BrudFileSystem/contracts/index.js';
+import type { IStorageDriver } from '@brud/filesystem/contracts/index.js';
 import type { ExposedApiCaller } from '@brud/kernel';
 import { kernelParticipant } from './kernelParticipant.js';
 import type { ServiceDescriptor, ServiceToken } from '@brud/kernel';
-import type { IBrudFileSystem } from '../../../BrudFileSystem/contracts/IBrudFileSystem/IBrudFileSystem.js';
-import { FILESYSTEM_JOURNAL_EXPOSURE } from '../../../BrudFileSystem/contracts/exposure.js';
+import type { IBrudFileSystem } from '@brud/filesystem/contracts/IBrudFileSystem/IBrudFileSystem.js';
+import { FILESYSTEM_JOURNAL_EXPOSURE } from '@brud/filesystem/contracts/exposure.js';
 import type { SettingsSnapshot } from '../../../SettingsService/contracts/ISettingsService.js';
-import type { IFileMutationJournal } from '../../../BrudFileSystem/events/types.js';
+import type { IFileMutationJournal } from '@brud/filesystem/events/types.js';
 import type { IUniversalHistory } from '../../contracts/IUniversalHistory.js';
 import type { IUniversalHistoryService } from '../../contracts/IUniversalHistoryService/IUniversalHistoryService.js';
 import {
