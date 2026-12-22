@@ -10,7 +10,7 @@
  *   last, one at a time, each bounded by a timeout.
  */
 import { randomUUID } from 'node:crypto';
-import type { IBrudFileSystem } from '../../../BrudFileSystem/contracts/IBrudFileSystem/IBrudFileSystem.js';
+import type { IBrudFileSystem } from '@brud/filesystem/contracts/IBrudFileSystem/IBrudFileSystem.js';
 import { sha256Hex } from '../store/cas.js';
 import {
   UnifiedBlobIntegrityError,

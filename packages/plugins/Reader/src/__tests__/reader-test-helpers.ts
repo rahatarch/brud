@@ -15,12 +15,12 @@ import vm from 'node:vm';
 import type { TestContext } from 'node:test';
 import { createStandardKernel } from '@brud/kernel';
 import { BrudToolsToken } from '@brud/service-tools';
-import { FileSystemToken } from '@brud/service-filesystem';
+import { FileSystemToken } from '@brud/filesystem';
 import { PluginManagerToken } from '@brud/service-plugin-manager';
 import { UtilityToken } from '@brud/service-utility';
 import type {
   BrudKernel, OperationResult, PluginManagerService, ServiceContext } from '@brud/kernel';
-import type { IBrudFileSystem } from '@brud/service-filesystem';
+import type { IBrudFileSystem } from '@brud/filesystem';
 import type { IBrudPlugin } from '@brud/service-plugin-manager';
 import type { IBrudToolsService } from '@brud/service-tools';
 import { searchPlugin } from '../../../Search/src/index.js';

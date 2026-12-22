@@ -13,7 +13,7 @@ const ENTRIES = [
   'UtilityService/serviceModule.ts',
   'kernel:serviceModules/exposedApiRegistry.js',
   'WorkspaceService/serviceModule.ts',
-  'BrudFileSystem/serviceModule.ts',
+  '../participants/filesystem/participant.ts',
   'ValidationService/serviceModule.ts',
   'TerminalService/serviceModule.ts',
   'kernel:serviceModules/parser.js',

@@ -199,7 +199,7 @@ function namespaceFor(file: string): string {
 
   const directory = parts[2] as string;
 
-  if (directory === 'BrudFileSystem') {
+  if (directory === 'filesystem' || directory === 'BrudFileSystem') {
     return 'brud.core.filesystem';
   }
 

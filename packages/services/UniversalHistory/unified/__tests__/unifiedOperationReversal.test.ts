@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
-import { BrudFileSystem } from '../../../BrudFileSystem/orchestrator/BrudFileSystem.js';
-import { createFileMutationJournal } from '../../../BrudFileSystem/events/FileMutationJournal.js';
-import { DurableNodeStorageDriver } from '../../../BrudFileSystem/drivers/DurableNodeStorageDriver.js';
+import { BrudFileSystem } from '@brud/filesystem/orchestrator/BrudFileSystem.js';
+import { createFileMutationJournal } from '@brud/filesystem/events/FileMutationJournal.js';
+import { DurableNodeStorageDriver } from '@brud/filesystem/drivers/DurableNodeStorageDriver.js';
 import { ReversalEngine } from '../engine/ReversalEngine.js';
 import {
   CORE_NAMESPACE,

@@ -1,4 +1,4 @@
-import type { IStorageDriver } from '../BrudFileSystem/contracts/index.js';
+import type { IStorageDriver } from '@brud/filesystem/contracts/index.js';
 import type { KernelServiceModuleContext } from '@brud/kernel';
 import type { WorkspaceDescriptorOptions } from '../WorkspaceService/descriptor/descriptor.js';
 import type { ValidationDescriptorOptions } from './descriptor/ValidationDescriptor.js';

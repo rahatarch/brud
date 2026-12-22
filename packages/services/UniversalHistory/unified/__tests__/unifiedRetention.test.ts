@@ -18,10 +18,10 @@ import { createStandardKernel } from '../../../../kernel/src/__tests__/support/s
 import { waitForChildClose, waitForChildData } from '../../../../kernel/src/__tests__/support/childWithTimeout.js';
 import { safeRm } from '../../../../kernel/src/__tests__/support/cleanup.js';
 import type { ServiceContext } from '@brud/kernel';
-import { BrudFileSystem } from '../../../BrudFileSystem/orchestrator/BrudFileSystem.js';
-import { createFileMutationJournal } from '../../../BrudFileSystem/events/FileMutationJournal.js';
-import { DurableNodeStorageDriver } from '../../../BrudFileSystem/drivers/DurableNodeStorageDriver.js';
-import { FileSystemToken } from '../../../BrudFileSystem/descriptor/tokens.js';
+import { BrudFileSystem } from '@brud/filesystem/orchestrator/BrudFileSystem.js';
+import { createFileMutationJournal } from '@brud/filesystem/events/FileMutationJournal.js';
+import { DurableNodeStorageDriver } from '@brud/filesystem/drivers/DurableNodeStorageDriver.js';
+import { FileSystemToken } from '@brud/filesystem/descriptor/tokens.js';
 import { InMemoryConfigStore } from '../../../SettingsService/storage/InMemoryConfigStore.js';
 import { UniversalHistoryToken } from '../../descriptor/tokens.js';
 import { ReversalEngine } from '../engine/ReversalEngine.js';

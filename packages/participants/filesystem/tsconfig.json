@@ -1,0 +1,13 @@
+{
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist",
+    "declaration": true,
+    "sourceMap": false,
+    "moduleResolution": "Node16",
+    "types": ["node"]
+  },
+  "include": ["contracts", "concurrency", "descriptor", "drivers", "events", "internal", "operations", "orchestrator", "projection", "validation", "index.ts", "participant.ts", "serviceModule.ts"],
+  "exclude": ["dist", "**/dist/**", "**/node_modules/**", "**/*.test.ts", "**/__tests__/**"]
+}

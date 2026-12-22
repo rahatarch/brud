@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
-import { DurableNodeStorageDriver } from '../../../BrudFileSystem/drivers/DurableNodeStorageDriver.js';
+import { DurableNodeStorageDriver } from '@brud/filesystem/drivers/DurableNodeStorageDriver.js';
 import { waitForChildClose } from '../../../../kernel/src/__tests__/support/childWithTimeout.js';
 import {
   CAS_DIRECTORY,
@@ -407,7 +407,7 @@ describe('UnifiedHistoryStore — multi-process', () => {
     await mkdir(historyRoot, { recursive: true });
     const workerPath = join(root, 'store-worker.mts');
     const storeUrl = new URL('../store/index.ts', import.meta.url).href;
-    const driverUrl = new URL('../../../BrudFileSystem/drivers/DurableNodeStorageDriver.ts', import.meta.url).href;
+    const driverUrl = new URL('@brud/filesystem/drivers/DurableNodeStorageDriver.ts', import.meta.url).href;
     await writeFile(workerPath, `
 const { UnifiedHistoryStore } = await import(${JSON.stringify(storeUrl)});
 const { DurableNodeStorageDriver } = await import(${JSON.stringify(driverUrl)});

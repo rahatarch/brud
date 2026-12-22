@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@brud/kernel": "*",
-    "@brud/service-filesystem": "*",
+    "@brud/filesystem": "*",
     "@brud/service-history": "*",
     "@brud/service-plugin-manager": "*",
     "@brud/service-tools": "*"

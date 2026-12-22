@@ -8,7 +8,7 @@
  * engine and the user can retry.
  */
 import type { OperationResult } from '@brud/kernel';
-import type { IBrudFileSystem } from '@brud/service-filesystem';
+import type { IBrudFileSystem } from '@brud/filesystem';
 import type { IUniversalHistoryService } from '@brud/service-history';
 import {
   buildFailureEnvelope,

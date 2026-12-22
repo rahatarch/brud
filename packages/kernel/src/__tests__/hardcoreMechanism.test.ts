@@ -896,15 +896,15 @@ describe('hardcore persistence independence (BC-6)', () => {
     assert.deepEqual(
       persistenceReachViolations({
         files: [
-          resolvePath(KERNEL_ROOT, '..', 'services', 'BrudFileSystem', 'contracts', 'IStorageDriver', 'IStorageDriver.ts'),
-          resolvePath(KERNEL_ROOT, '..', 'services', 'BrudFileSystem', 'serviceModule.ts'),
+          resolvePath(KERNEL_ROOT, '..', 'participants', 'filesystem', 'contracts', 'IStorageDriver', 'IStorageDriver.ts'),
+          resolvePath(KERNEL_ROOT, '..', 'participants', 'filesystem', 'serviceModule.ts'),
         ],
-        bareSpecifiers: ['@brud/service-filesystem', 'node:fs'],
+        bareSpecifiers: ['@brud/filesystem', 'node:fs'],
       }),
       [
-        `outside the kernel folder: ${resolvePath(KERNEL_ROOT, '..', 'services', 'BrudFileSystem', 'contracts', 'IStorageDriver', 'IStorageDriver.ts')}`,
-        `outside the kernel folder: ${resolvePath(KERNEL_ROOT, '..', 'services', 'BrudFileSystem', 'serviceModule.ts')}`,
-        'non-platform package: @brud/service-filesystem',
+        `outside the kernel folder: ${resolvePath(KERNEL_ROOT, '..', 'participants', 'filesystem', 'contracts', 'IStorageDriver', 'IStorageDriver.ts')}`,
+        `outside the kernel folder: ${resolvePath(KERNEL_ROOT, '..', 'participants', 'filesystem', 'serviceModule.ts')}`,
+        'non-platform package: @brud/filesystem',
       ],
     );
   });

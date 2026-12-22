@@ -11,7 +11,6 @@ const tsc = join(repositoryRoot, 'node_modules', 'typescript', 'bin', 'tsc');
 
 const dirToPackage = {
   ActionManager: '@brud/actions',
-  BrudFileSystem: '@brud/filesystem',
   BrudTools: '@brud/tools',
   SettingsService: '@brud/settings',
   TerminalService: '@brud/terminal',
@@ -77,11 +76,27 @@ for (const entry of readdirSync(servicesRoot)) {
   const packageDir = join(servicesRoot, entry);
 
   if (statSync(packageDir).isDirectory()) {
-    rmSync(join(packageDir, 'dist'), { recursive: true, force: true });
+    try {
+      rmSync(join(packageDir, 'dist'), { recursive: true, force: true });
+    } catch (error) {
+      // A stale file held open by another process (or a FUSE placeholder) must
+      // not block the build; the copy step overwrites the files it rebuilds.
+      process.emitWarning(
+        `build-services: could not remove ${entry}/dist: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 }
 
 rmSync(sharedDist, { recursive: true, force: true });
+
+// Services import the filesystem participant through its published package
+// name, so its declarations must exist before the services project compiles.
+execFileSync(
+  process.execPath,
+  [tsc, '-p', join(repositoryRoot, 'packages', 'participants', 'filesystem', 'tsconfig.json')],
+  { stdio: 'inherit', cwd: repositoryRoot },
+);
 
 execFileSync(process.execPath, [tsc, '-p', join(servicesRoot, 'tsconfig.json')], {
   stdio: 'inherit',

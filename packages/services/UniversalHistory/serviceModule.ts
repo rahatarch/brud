@@ -6,8 +6,8 @@
  * participant.
  */
 import type { KernelServiceModuleContext } from '@brud/kernel';
-import type { IStorageDriver } from '../BrudFileSystem/contracts/index.js';
-import { DurableNodeStorageDriver } from '../BrudFileSystem/drivers/DurableNodeStorageDriver.js';
+import type { IStorageDriver } from '@brud/filesystem/contracts/index.js';
+import { DurableNodeStorageDriver } from '@brud/filesystem/drivers/DurableNodeStorageDriver.js';
 import { HISTORY_CONTEXT_SCOPE, HISTORY_ROOT_CONTEXT_FIELD } from './bootOptions.js';
 import { createUnifiedHistoryDescriptors } from './unified/descriptor/unifiedHistoryDescriptors.js';
 

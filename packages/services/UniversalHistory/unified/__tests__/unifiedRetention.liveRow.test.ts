@@ -27,7 +27,7 @@ import type { TestContext } from 'node:test';
 import type { ServiceContext } from '@brud/kernel';
 import { createStandardKernel } from '../../../../kernel/src/__tests__/support/standardKernel.js';
 import { HistoryToken, UniversalHistoryToken } from '../../descriptor/tokens.js';
-import { FileSystemToken } from '../../../BrudFileSystem/descriptor/tokens.js';
+import { FileSystemToken } from '@brud/filesystem/descriptor/tokens.js';
 import { provisionIdentityRegistryStorage } from '@brud/kernel';
 
 import { workspaceContextOptions } from '../../../test-support/workspaceContext.js';
@@ -97,7 +97,7 @@ function sleep(ms: number): Promise<void> {
 
 const BOOTSTRAP_URL = new URL('../../../../kernel/src/__tests__/support/standardKernel.ts', import.meta.url).href;
 const HISTORY_TOKENS_URL = new URL('../../descriptor/tokens.js', import.meta.url).href;
-const FILE_TOKENS_URL = new URL('../../../BrudFileSystem/descriptor/tokens.js', import.meta.url).href;
+const FILE_TOKENS_URL = new URL('@brud/filesystem/descriptor/tokens.js', import.meta.url).href;
 
 const WORKER_SOURCE = `
 import { appendFileSync, readFileSync } from 'node:fs';
