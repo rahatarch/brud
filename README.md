@@ -239,6 +239,35 @@ You own the runtime. You choose its connectivity.
 | [`@brud/daemon`](https://www.npmjs.com/package/@brud/daemon) | Host kernels as a local daemon. |
 | [`@brud/protocol`](https://www.npmjs.com/package/@brud/protocol) | Shared daemon message types. |
 
+## 🌟 Showcase
+
+### Cresco — Built with BrudOS
+
+> *"We built it once—the way we always built software. BrudOS made it AI-compatible."*
+
+**Built by:** [Rahat Hasan](https://github.com/rahatarch)  
+**Live Demo:** <https://cresco.akkharlabs.com/>
+
+[![Cresco Financial Dashboard](docs/assets/cresco-ui.png)](https://cresco.akkharlabs.com/)
+
+Cresco is a full multi-user, multi-currency (**BDT** & **USD**) financial and project management platform. Its business logic was written once as a standard web application, and BrudOS made the entire application AI-compatible automatically—letting an AI Financial Assistant operate the same features with built-in security and boundaries.
+
+→ [Full story](docs/built-with-brudos.md#cresco)
+
+### Finance — Community Build
+
+**Built by:** [@twaseenmustafa](https://github.com/twaseenmustafa)  
+**Repository:** <https://github.com/twaseenmustafa/Finance>
+
+[![Finance interface](docs/assets/finance-ui.jpg)](https://github.com/twaseenmustafa/Finance)
+
+Finance is a local-first personal finance application that runs on your own computer. You can manage your accounts and budgets in the browser, let Claude access your finances over MCP, and receive recaps on Telegram.
+
+- **Shared Human & AI Access:** The browser UI and Claude (via MCP) operate on the same budgets, wallets, projects, and activity tracking through BrudOS.
+- **Local-First Control:** Financial data stays on your own machine, and permissions are enforced on every AI call.
+
+→ [Full story](docs/community-builds.md#finance) · [More community builds](docs/community-builds.md)
+
 ## 📚 Documentation
 
 | Topic | Resource |
